@@ -286,19 +286,20 @@ def main() -> None:
         details_left = _details_left()
         for name, mod, pct in STEPS:
             if name == "서류 보관":
-                continue
+                # 11/29 대표님 「더 늘려요」: 1번 PC 는 서류 보관 몫(+ 빈 단계가 넘긴 몫)을 버리던 것 →
+                #   입찰 14일 안 현황조사서 없는 사건으로(2번 PC 서류 보관과 겹치지 않게 하루 안에 물은 사건은 건너뜀)
+                mod = ["aucs_workers.collectors.court_docs", "--gaps"]
+                name = "현황조사서 빠진 사건(14일 안)"
             if name == "새 사건 물건상세" and new_spare:
                 continue
             if name == "입찰 임박 서류" and soon_spare:
                 continue
-            if pct and name == "서류 보관":
-                pct += soon_spare
+            if pct and name == "현황조사서 빠진 사건(14일 안)":
+                pct += soon_spare + (0 if details_left else 10 + new_spare)
             if pct and name == "물건상세 첫 바퀴":
                 if not details_left:
                     continue
                 pct += new_spare
-            if pct and name == "서류 보관" and not details_left:
-                pct += 10 + new_spare
             print(f"── {name}", flush=True)
             env = dict(os.environ)
             if pct:

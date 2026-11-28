@@ -69,3 +69,5 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
         monkeypatch.setattr(m, f, lambda: True)
     m.main()
     assert "--archive" not in [c[-1] for c in calls] and "--new" in [c[-1] for c in calls]
+    # 11/29: 1번 PC 는 서류 보관 몫으로 14일 안 현황조사서 빠진 사건(--gaps)
+    assert "--gaps" in [c[-1] for c in calls]

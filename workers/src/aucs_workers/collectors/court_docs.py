@@ -44,7 +44,7 @@ from aucs_workers.photos import store as store_photos
 CASE_PAGE = "https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ159M00.xml"
 ARCHIVE_MAX = 300  # 한 번에 꺼낼 사건 수 — 실제 양은 시간 몫이 정함(11/12: 물건상세 있는 사건은 2번만 써서 150 → 300)
 QUEUE_MAX = 10  # 5분마다: 손님이 연 물건의 서류(요청 줄) — 11/4 40 → 10
-NEXT_MAX = 100  # 하루: 유찰된 물건의 다음 회차·사진 미리 받기(11/4, 300 → 100)
+NEXT_MAX = 300  # 하루: 유찰된 물건의 다음 회차·사진 미리 받기(11/4 300 → 100, 11/29 대표님 「더 늘려요」 100 → 300)
 DETAILS_MAX = 300  # 한 번에: 물건상세 첫 바퀴(11/7 — 요항·토지건물 나눔·제시외·대지권을 모든 진행 물건에, 실제 양은 시간 몫이 정함)
 DETAILS_DAYS = 45  # 입찰 이만큼 안의 진행 물건
 NEW_MAX = 300  # 한 번에: 새 사건 물건상세(11/18, 실제 양은 시간 몫이 정함)
@@ -249,6 +249,30 @@ def soon_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, str]]
             limit %(n)s""",
         {"from": today + timedelta(days=1), "to": today + timedelta(days=SOON_DAYS), "days": SOON_DAYS,
          "usages": list(ARCHIVE_USAGES), "n": SOON_MAX},
+    ).fetchall()  # fmt: skip
+    return [(court, case_no) for court, case_no in rows if court in COURTS]
+
+
+GAPS_DAYS = 14  # 현황조사서는 입찰 2주 전쯤 공개(지시 1127a)
+
+
+def gaps_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, str]]:
+    """1번 PC(11/29 대표님 「더 늘려요」): 입찰 14일 안인데 현황조사서가 한 번도 없는 사건 — 입찰 가까운 순.
+    1번 PC 가 서류 보관(2번 PC 몫)을 건너뛰며 버리던 시간 몫으로 받음. 하루 안에 물어본 사건은 건너뜀(2번 PC 와 겹치지 않게)."""
+    rows = conn.execute(
+        f"""select c.court_code, c.case_no
+            from core.items i join core.cases c using (case_id)
+            where {AREA} and {REAL_ESTATE} and i.status_code is distinct from 'gone'
+              and i.sale_date between %(from)s and %(to)s
+              and not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id and r.doc_kind = 'status_report')
+              and coalesce(c.docs_checked_at, '-infinity') < now() - interval '1 day'
+              and not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id
+                              and r.fetched_at > now() - interval '1 day')
+            group by c.case_id, c.court_code, c.case_no
+            order by min(i.sale_date), (count(distinct i.item_no) > 6), min({LIVE_FIRST})
+            limit %(n)s""",
+        {"from": today + timedelta(days=1), "to": today + timedelta(days=GAPS_DAYS),
+         "usages": list(ARCHIVE_USAGES), "n": ARCHIVE_MAX},
     ).fetchall()  # fmt: skip
     return [(court, case_no) for court, case_no in rows if court in COURTS]
 
@@ -522,6 +546,7 @@ def main() -> None:
     ap.add_argument("--details", action="store_true", help="물건상세를 안 받은 진행 물건(11/7)")
     ap.add_argument("--new", action="store_true", help="새 사건 물건상세(11/18)")
     ap.add_argument("--soon", action="store_true", help="입찰 7일 안 서류 빈 것 먼저(11/24)")
+    ap.add_argument("--gaps", action="store_true", help="1번 PC: 입찰 14일 안 현황조사서 없는 사건(11/29)")
     ap.add_argument(
         "--queue", action="store_true", help="손님이 연 물건의 서류 요청(11/4, 5분마다)"
     )
@@ -568,6 +593,8 @@ def _run(a: argparse.Namespace, polite: Polite, req_ids: list[int]) -> None:
             targets = new_targets(conn, date.today())
         elif a.soon:  # 서류 보관과 같이 받음(물건상세가 일주일 안이면 문건송달 · 현황조사만)
             targets = soon_targets(conn, date.today())
+        elif a.gaps:  # 서류 보관과 같은 방식으로 받음(물건상세가 있으면 문건송달 · 현황조사만)
+            targets = gaps_targets(conn, date.today())
         else:
             targets = archive_targets(conn, date.today())
         print(f"대상 {len(targets)}건")
