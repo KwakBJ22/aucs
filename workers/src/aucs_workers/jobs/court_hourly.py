@@ -220,8 +220,14 @@ def heartbeat() -> None:
         from aucs_workers.db import connect
         from aucs_workers.jobs.runlog import run
 
-        with connect() as conn, run(conn, "docs_pc", "2번 PC(서류 보관) 살아 있음"):
-            pass
+        # 11/29 대표님: 2번 PC 장부는 그 PC 안에만 있어 안 보였음 → 살아 있음 기록에 오늘 법원 요청 수(이 시간 시작까지)를 적음
+        try:
+            b = Polite(site="court", jitter=False)._load()[1]
+            today_n = int(b.get("count") or 0) if str(b.get("date")) == datetime.now().date().isoformat() else 0
+        except Exception:  # noqa: BLE001
+            today_n = 0
+        with connect() as conn, run(conn, "docs_pc", "2번 PC(서류 보관) 살아 있음") as job:
+            job.count = today_n
     except Exception as e:  # noqa: BLE001
         print(f"   살아 있음 기록 못 함({type(e).__name__})", flush=True)
 
