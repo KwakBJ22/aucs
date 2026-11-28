@@ -146,6 +146,9 @@ NATIONWIDE_DONE = LOCK.parent / "court_nationwide.done"
 # 11/26 밤 대표님: 전국 보관을 멈춤 — 법원에 막힌 세 번(11/23 · 11/26 2번 PC 14:10 · 1번 PC 19:34)이 모두 전국 보관 중이었음.
 #   다시 할 때는 하루 몇십 쪽씩 아주 천천히 따로 시험한 뒤 켬.
 NATIONWIDE_ON = False
+# 11/29 대표님: 2번 PC 만 매시 조금씩(court_nationwide --slice). 사흘 무사하면 1번 PC 에도 붙일지 봄
+NATIONWIDE_SLICE_ON = True
+NATIONWIDE_SLICE_MIN = 5
 # 11/27 대표님: 2번 PC 명세서 원본 몫 25분 → 50분(지난 60일 밀린 것까지 빨리) — 남는 시간은 서류 보관
 SPEC_MINUTES = 50
 
@@ -263,6 +266,14 @@ def docs_main() -> None:
         code = subprocess.call(cmd, env=env)
         if code != 0:
             print(f"   명세서 원본({label}) 멈춤({code}) — 다음 차례에 이어서", flush=True)
+    # 11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 남는 시간에 최대 5분 · 30쪽, 없어지는 것(매각결과)부터
+    if NATIONWIDE_SLICE_ON and datetime.now() < end - timedelta(minutes=2):
+        print("── 전국 보관 · 조금씩(2번 PC)", flush=True)
+        slice_end = min(end, datetime.now() + timedelta(minutes=NATIONWIDE_SLICE_MIN))
+        env = dict(os.environ, AUCS_DEADLINE=str(slice_end.timestamp()))
+        cmd = [sys.executable, "-m", "aucs_workers.collectors.court_nationwide", "--slice", str(NATIONWIDE_SLICE_MIN)]
+        if subprocess.call(cmd, env=env) != 0:
+            print("   전국 보관 멈춤 — 막혔으면 오늘은 쉬고 내일 쪽 수 절반", flush=True)
     print("── 서류 보관(2번 PC)", flush=True)
     env = dict(os.environ, AUCS_DEADLINE=str(end.timestamp()))
     cmd = [sys.executable, "-m", "aucs_workers.collectors.court_docs", "--archive"]

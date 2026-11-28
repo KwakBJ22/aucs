@@ -22,7 +22,7 @@ from typing import Any
 
 from aucs_rules.courts import COURTS
 
-from aucs_workers.collectors.browser import launch_chrome
+from aucs_workers.collectors.browser import launch_chrome, lean_context
 from aucs_workers.collectors.court_site import (
     JS_ITEMS,
     JS_RESULTS,
@@ -126,14 +126,111 @@ def pages(
         polite.between_cases()
 
 
+# 11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 2번 PC 매시 남는 시간에 최대 5분 · 30쪽, 간격 8초.
+#   없어지는 것부터: 매각결과(사이트가 최근 1주만 보여 줌)를 법원마다 한 바퀴 → 입찰 1주 안 물건 목록.
+#   막히면 그날은 멈추고 다음 날 쪽 수를 절반(최소 10쪽)으로. 어디까지 받았는지 logs/nationwide_slice.json 에 이어서.
+SLICE_FILE = CODES_FILE.parent / "nationwide_slice.json"
+SLICE_PAGES, SLICE_MIN_PAGES, SLICE_GAP_SEC, SLICE_ITEM_DAYS = 30, 10, 8.0, 7
+
+
+def slice_state(today: date) -> dict[str, Any]:
+    try:
+        s = dict(json.loads(SLICE_FILE.read_text(encoding="utf-8")))
+    except Exception:  # noqa: BLE001
+        s = {}
+    per = int(s.get("per_hour") or SLICE_PAGES)
+    if s.get("date") != today.isoformat():
+        s = {"date": today.isoformat(), "phase": "results", "i": 0, "pg": 1, "got": 0, "per_hour": per,
+             "blocked_on": s.get("blocked_on")}  # fmt: skip
+    return s
+
+
+def run_slice(minutes: float) -> None:
+    import time
+
+    from playwright.sync_api import sync_playwright
+
+    today = date.today()
+    s = slice_state(today)
+    if s["phase"] in ("done", "stop"):
+        print(f"   전국 보관(조금씩): 오늘 {'다 받음' if s['phase'] == 'done' else '막혀서 쉼'}", flush=True)
+        return
+    deadline = time.time() + minutes * 60
+    left = int(s["per_hour"])
+    polite = Polite(hourly=False, gap=SLICE_GAP_SEC)
+    d_from, d_to = f"{today:%Y%m%d}", f"{today + timedelta(days=SLICE_ITEM_DAYS):%Y%m%d}"
+    saved = 0
+
+    def keep() -> None:
+        SLICE_FILE.parent.mkdir(exist_ok=True)
+        SLICE_FILE.write_text(json.dumps(s, ensure_ascii=False), encoding="utf-8")
+
+    with connect() as conn, run(conn, "court_nationwide", "전국 매각결과 · 물건 목록 보관") as job:
+        with sync_playwright() as p:
+            browser = launch_chrome(p)
+            page = lean_context(browser).new_page()
+            try:
+                page.goto(RESULT_PAGE if s["phase"] == "results" else SEARCH_PAGE,
+                          wait_until="networkidle", timeout=60000)  # fmt: skip
+                codes = load_codes() or fetch_codes(page, polite)
+                courts = sorted((cd, nm) for cd, nm in codes.items() if cd not in COURTS)
+                if not courts:
+                    print("   법원 목록이 없음 — 쉼", flush=True)
+                    return
+                while left > 0 and time.time() < deadline and s["phase"] in ("results", "items"):
+                    if s["i"] >= len(courts):
+                        s.update(phase="items" if s["phase"] == "results" else "done", i=0, pg=1, got=0)
+                        keep()
+                        if s["phase"] == "items":
+                            page.goto(SEARCH_PAGE, wait_until="networkidle", timeout=60000)
+                        continue
+                    cd, name = courts[s["i"]]
+                    results = s["phase"] == "results"
+
+                    def one(cd: str = cd, pg: int = int(s["pg"]), results: bool = results) -> dict[str, Any]:
+                        if results:
+                            return dict(page.evaluate(JS_RESULTS, [cd, pg, PAGE_SIZE]))
+                        return dict(page.evaluate(JS_ITEMS, [cd, pg, PAGE_SIZE, d_from, d_to]))
+
+                    try:
+                        res = polite.call(one, f"{name} {s['pg']}쪽")
+                    except Exception as e:  # noqa: BLE001
+                        if type(e).__name__ == "DailyLimitReached":  # 이번 차례 시간 끝(AUCS_DEADLINE)
+                            break
+                        if type(e).__name__ == "Blocked":
+                            s.update(phase="stop", blocked_on=today.isoformat(),
+                                     per_hour=max(SLICE_MIN_PAGES, int(s["per_hour"]) // 2))  # fmt: skip
+                            keep()
+                        raise
+                    rows: list[dict[str, Any]] = res["rows"]
+                    saved += save_raw(conn, "court_result_raw" if results else "court_item_raw", cd, rows)
+                    conn.commit()
+                    left -= 1
+                    s["got"] = int(s["got"]) + len(rows)
+                    if not rows or s["got"] >= int(res["total"]):
+                        s.update(i=int(s["i"]) + 1, pg=1, got=0)
+                    else:
+                        s["pg"] = int(s["pg"]) + 1
+                    keep()
+                job.count = saved
+            finally:
+                browser.close()
+    print(f"   전국 보관(조금씩): {s['phase']} {s['i']}/{len(courts)}곳 · 새 줄 {saved:,} · 이번 {int(s['per_hour']) - left}쪽",
+          flush=True)  # fmt: skip
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--slice", type=float, metavar="분", help="조금씩(11/29): 이만큼 분 · 30쪽까지 이어 받기")
     ap.add_argument(
         "--codes", action="store_true", help="법원 목록만 받아 logs/court_codes.json 에"
     )
     ap.add_argument("--weeks", type=int, default=6)
     ap.add_argument("--show", action="store_true")
     a = ap.parse_args()
+    if a.slice:
+        run_slice(a.slice)
+        return
     from playwright.sync_api import sync_playwright
 
     polite = Polite(hourly=False, gap=NATIONWIDE_GAP_SEC)
