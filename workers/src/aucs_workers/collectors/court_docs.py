@@ -258,18 +258,23 @@ GAPS_DAYS = 14  # 현황조사서는 입찰 2주 전쯤 공개(지시 1127a)
 
 def gaps_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, str]]:
     """1번 PC(11/29 대표님 「더 늘려요」): 입찰 14일 안인데 현황조사서가 한 번도 없는 사건 — 입찰 가까운 순.
+    그다음 남는 몫으로 7일 넘게 안 물어본 14일 안 사건을 한 번 더(11/29 「추천하는 대로」).
     1번 PC 가 서류 보관(2번 PC 몫)을 건너뛰며 버리던 시간 몫으로 받음. 하루 안에 물어본 사건은 건너뜀(2번 PC 와 겹치지 않게)."""
     rows = conn.execute(
         f"""select c.court_code, c.case_no
             from core.items i join core.cases c using (case_id)
             where {AREA} and {REAL_ESTATE} and i.status_code is distinct from 'gone'
               and i.sale_date between %(from)s and %(to)s
-              and not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id and r.doc_kind = 'status_report')
+              -- 현황조사서 없음 · 또는 11/29 남는 몫으로 7일 넘게 안 물어본 사건 다시(법원이 고친 판 · 새로 올린 서류)
+              and (not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id and r.doc_kind = 'status_report')
+                   or coalesce(c.docs_checked_at, '-infinity') < now() - interval '7 days')
               and coalesce(c.docs_checked_at, '-infinity') < now() - interval '1 day'
               and not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id
                               and r.fetched_at > now() - interval '1 day')
             group by c.case_id, c.court_code, c.case_no
-            order by min(i.sale_date), (count(distinct i.item_no) > 6), min({LIVE_FIRST})
+            order by bool_or(exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id
+                                     and r.doc_kind = 'status_report')),  -- 없는 것 먼저
+                     min(i.sale_date), (count(distinct i.item_no) > 6), min({LIVE_FIRST})
             limit %(n)s""",
         {"from": today + timedelta(days=1), "to": today + timedelta(days=GAPS_DAYS),
          "usages": list(ARCHIVE_USAGES), "n": ARCHIVE_MAX},
