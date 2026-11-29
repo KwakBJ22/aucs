@@ -40,6 +40,7 @@ def get_items(
     status: Annotated[str, Query(pattern="^(active|sold|withdrawn|all)$")] = "active",
     usage: Annotated[list[str] | None, Query()] = None,
     exclude: Annotated[list[str] | None, Query()] = None,
+    only: Annotated[list[str] | None, Query()] = None,  # 이런 물건만(11/29)
     failed_min: Annotated[int | None, Query(ge=0, le=30)] = None,
     rate_max: Annotated[int | None, Query(ge=1, le=100)] = None,
     days_max: Annotated[int | None, Query(ge=0, le=365)] = None,
@@ -54,9 +55,9 @@ def get_items(
     if status in ("active", "all"):
         out.update(items.list_items(
             sigungu=sigungu or [], max_cash=max_cash, sort=sort, limit=limit, today=date.today(), q=q,
-            extra={"usage": usage, "exclude": exclude, "failed_min": failed_min, "rate_max": rate_max,
-                   "days_max": days_max, "area_min": area_min, "area_max": area_max, "price_max": price_max,
-                   "homes": homes},
+            extra={"usage": usage, "exclude": exclude, "only": only, "failed_min": failed_min,
+                   "rate_max": rate_max, "days_max": days_max, "area_min": area_min, "area_max": area_max,
+                   "price_max": price_max, "homes": homes},
             source=source,
         ))  # fmt: skip
     if status != "active":
@@ -74,6 +75,7 @@ def get_items_map(
     max_cash: Annotated[int | None, Query(ge=0)] = None,
     usage: Annotated[list[str] | None, Query()] = None,
     exclude: Annotated[list[str] | None, Query()] = None,
+    only: Annotated[list[str] | None, Query()] = None,
     failed_min: Annotated[int | None, Query(ge=0, le=30)] = None,
     rate_max: Annotated[int | None, Query(ge=1, le=100)] = None,
     days_max: Annotated[int | None, Query(ge=0, le=365)] = None,
@@ -87,9 +89,9 @@ def get_items_map(
     """지도 분석(11/12): 보이는 범위 안의 진행 물건 — 찾기와 같은 조건."""
     return items.map_items(
         bbox=(w, s, e, n), sigungu=sigungu or [], max_cash=max_cash, today=date.today(), walk=walk, sold=sold,
-        extra={"usage": usage, "exclude": exclude, "failed_min": failed_min, "rate_max": rate_max,
-               "days_max": days_max, "area_min": area_min, "area_max": area_max, "price_max": price_max,
-               "homes": homes},
+        extra={"usage": usage, "exclude": exclude, "only": only, "failed_min": failed_min,
+               "rate_max": rate_max, "days_max": days_max, "area_min": area_min, "area_max": area_max,
+               "price_max": price_max, "homes": homes},
     )  # fmt: skip
 
 

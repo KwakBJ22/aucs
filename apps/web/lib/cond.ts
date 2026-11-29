@@ -18,5 +18,7 @@ export function condSummary(f: Record<string, unknown>): string {
     out.push(`${f.area_min ?? ""}~${f.area_max ?? ""}㎡`);
   const ex = f.exclude as string[] | undefined;
   if (ex?.length) out.push(`${ex.length}가지 빼고`);
+  const only = f.only as string[] | undefined;
+  if (only?.length) out.push(only.map((k) => copy.find.onlys[k] ?? k).join("·") + "만");
   return out.join(" · ") || copy.alert.name;
 }

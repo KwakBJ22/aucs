@@ -31,6 +31,30 @@ function Pills<T extends string | number | null>({
   );
 }
 
+// 이런 물건만 보기(11/29 — 탱크옥션 특수조건 「포함」을 우리 분석 신호로)
+function OnlyPills({ f, set }: { f: FindFilter; set: (p: Partial<FindFilter>) => void }) {
+  const on = new Set(f.only ?? []);
+  const flip = (k: string) =>
+    set({ only: on.has(k) ? (f.only ?? []).filter((x) => x !== k) : [...(f.only ?? []), k] });
+  return (
+    <>
+      <span className="sub">{t.onlyHint}</span>
+      <div className="pills mt-10">
+        {Object.entries(t.onlys).map(([k, v]) => (
+          <button
+            key={k}
+            className={on.has(k) ? "on" : ""}
+            aria-pressed={on.has(k)}
+            onClick={() => flip(k)}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 // 찾기 조건(FIND-03): 종류·가격·면적·기일·유찰·감정가 대비, 초보자 안전 모드, 피하고 싶은 것, 저장+알림
 export function FindFilters({
   f,
@@ -194,6 +218,15 @@ export function FindFilters({
           </>
         )}
       </div>
+      <div className="f-block">
+        <div className="f-label">
+          {t.only}
+          {(f.only ?? []).length > 0 && (
+            <span className="sub fw-4 ml-6">{t.safePicked((f.only ?? []).length)}</span>
+          )}
+        </div>
+        <OnlyPills f={f} set={set} />
+      </div>
       {!sheet && (
         <div className="d-flex gap-8 f-wrap">
           <button className="btn secondary sm" onClick={() => onChange({})}>
@@ -220,6 +253,7 @@ export function filterSummary(f: FindFilter): string {
   if (f.failed_min) out.push(`유찰 ${f.failed_min}회+`);
   if (f.rate_max) out.push(`${f.rate_max}% 이하`);
   const ex = f.exclude ?? [];
+  if ((f.only ?? []).length) out.push(`${t.only} ${(f.only ?? []).length}`);
   if (SAFE_MODE.every((k) => ex.includes(k))) out.push("안전 모드");
   else if (ex.length) out.push(`빼기 ${ex.length}`);
   return out.filter(Boolean).join(" · ");
@@ -229,7 +263,17 @@ export function filterSummary(f: FindFilter): string {
 // 왼쪽 조건 칸 대신 칩 한 줄: 누르면 칩 아래 작은 창(안의 내용은 휴대폰 조건 칸과 같음).
 // 고른 값이 있는 칩은 연한 파랑 + ✓ + 값(11/22 대표님 — 진한 바탕은 무거움). 한 번에 창 하나만.
 type ChipKey =
-  "region" | "usage" | "price" | "area" | "days" | "failed" | "rate" | "source" | "status" | "safe";
+  | "region"
+  | "usage"
+  | "price"
+  | "area"
+  | "days"
+  | "failed"
+  | "rate"
+  | "source"
+  | "status"
+  | "safe"
+  | "only";
 
 const Down = ({ up }: { up?: boolean }) => (
   <svg
@@ -357,6 +401,7 @@ export function FindChips({
     ["source", t.sourceLabel, source !== "all" ? (t.source[source] ?? null) : null],
     ["status", t.chip.status, t.status[status] ?? null],
     ["safe", t.safe, ex.size ? `${t.safe} · ${ex.size}` : null],
+    ["only", t.only, f.only?.length ? `${t.only} · ${f.only.length}` : null],
   ];
 
   const body = (k: ChipKey) => {
@@ -473,6 +518,8 @@ export function FindChips({
             onPick={(v) => onStatus(v)}
           />
         );
+      case "only":
+        return <OnlyPills f={f} set={set} />;
       case "safe":
         return (
           <>

@@ -64,3 +64,13 @@ def test_kind_sql_matches_card_kind() -> None:
         assert by_sql(u) == usage_kind(u), u
     sql2, p = court_where({"usage": ["officetel"], "max_cash": 1, "homes": 2}, D)
     assert p["kinds"] == ["officetel"] and p["homes_key"] == "2" and "cash_need" in sql2
+
+
+def test_only_filter_11_29() -> None:
+    """이런 물건만 보기: 고른 신호 중 하나라도 있는 물건 · 공매는 빠짐 · 선순위에 먼저 전입 세대도."""
+    sql, p = court_where({"only": ["resale", "released"]}, D)
+    assert "exists" in sql and "only_rules" in sql
+    assert p["only_rules"] == ["risk.resale", "risk.lease_reg_released", "risk.superficies_released"]
+    sql, p = court_where({"exclude": ["senior"]}, D)
+    assert "risk.tenant_power" in p["ex_rules"]
+    assert "and false" in (onbid_where({"only": ["lien"]}) or "")

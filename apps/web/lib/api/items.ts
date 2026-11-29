@@ -96,6 +96,7 @@ export type RegionRow = { sido: string; sigungu: string; items: number };
 export type FindFilter = {
   usage?: string[];
   exclude?: string[];
+  only?: string[]; // 이런 물건만(11/29) — 고른 신호 중 하나라도 있는 물건
   failed_min?: number;
   rate_max?: number;
   days_max?: number;

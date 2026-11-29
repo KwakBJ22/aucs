@@ -68,11 +68,26 @@ EXCLUDE_RULES = {
     "villa": ["risk.neighborhood_villa"],
     "stop": ["risk.stop", "risk.withdraw"],
     "lien": ["risk.lien"],
-    "senior": ["risk.senior_tenant", "risk.prior_rights", "risk.lease_reg"],
+    # 11/29: 먼저 전입한 세대(대항력, risk.tenant_power)도 선순위 임차인 — 빼기에서 빠져 있었음
+    "senior": ["risk.senior_tenant", "risk.prior_rights", "risk.lease_reg", "risk.tenant_power"],
     "superficies": ["risk.superficies", "risk.land_right"],
     "illegal": ["risk.illegal"],
     "farmland": ["risk.farmland"],
     "resale": ["risk.resale"],
+}
+# 이런 물건만 보기(11/29 — 탱크옥션 특수조건 「포함」을 우리 분석 신호로): 고른 것 중 하나라도 있는 물건만.
+# 「모름」 · 「없음」 신호는 세지 않음. 공매는 신호가 없어 고르면 빠짐.
+ONLY_RULES = {
+    "resale": ["risk.resale"],  # 재매각 · 입찰보증금 20%+
+    "senior": EXCLUDE_RULES["senior"],  # 선순위 · 대항력 임차인
+    # 보증기관 말소 동의 — 떠안지 않음
+    "released": ["risk.lease_reg_released", "risk.superficies_released"],
+    "lien": ["risk.lien"],
+    "superficies": EXCLUDE_RULES["superficies"],
+    "share": ["risk.share"],
+    "villa": ["risk.neighborhood_villa"],
+    "farmland": ["risk.farmland"],
+    "illegal": ["risk.illegal"],
 }
 # 초보자 안전 모드: 한 번에 빼는 7가지(05 화면 설계)
 SAFE_MODE = ["share", "lien", "senior", "superficies", "villa", "special", "stop"]
@@ -149,6 +164,11 @@ def court_where(f: dict[str, Any], today: date) -> tuple[str, dict[str, Any]]:
         sql += """ and not exists (select 1 from jsonb_array_elements(coalesce(a.result -> 'signals', '[]'::jsonb)) s
                    where s ->> 'rule_id' = any(%(ex_rules)s) and s ->> 'status' <> '모름')"""
         p["ex_rules"] = rules
+    only = [r for k in f.get("only") or [] for r in ONLY_RULES.get(k, [])]
+    if only:
+        sql += """ and exists (select 1 from jsonb_array_elements(coalesce(a.result -> 'signals', '[]'::jsonb)) s
+                   where s ->> 'rule_id' = any(%(only_rules)s) and s ->> 'status' not in ('모름', '없음'))"""
+        p["only_rules"] = only
     if "fatal" in (f.get("exclude") or []):
         sql += """ and not exists (select 1 from jsonb_array_elements(coalesce(a.result -> 'signals', '[]'::jsonb)) s
                    where s ->> 'level' = 'fatal')"""
@@ -182,6 +202,8 @@ def onbid_where(f: dict[str, Any]) -> str | None:
         sql += " and o.min_price_krw * 100 <= %(rate_max)s * o.appraisal_krw"
     if f.get("days_max") is not None:
         sql += " and (o.bid_end at time zone 'Asia/Seoul')::date <= %(today)s + %(days_max)s"
+    if f.get("only"):
+        sql += " and false"  # 공매는 위험 신호를 판정하지 않음 — 「이런 물건만」을 고르면 뺌(11/29)
     if f.get("exclude"):
         sql += " and o.kind <> 'trust'"  # 신탁은 판정을 못 해 위험을 뺄 때 함께 뺌
     if f.get("q"):
