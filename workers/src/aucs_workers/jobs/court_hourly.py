@@ -157,13 +157,15 @@ SPEC_MINUTES = 50
 REPORT_DONE = LOCK.parent / "collect_report.done"  # 「날짜 kind」 줄 — 하루에 아침 · 밤 한 번씩
 
 
-def report_due() -> None:
+def report_due(started: datetime | None = None) -> None:
     """06시 이후 첫 차례에 아침 보고, 23시 차례에 밤 보고(jobs/collect_report.py) — 못 써도 수집은 그대로."""
     if os.environ.get("PYTEST_CURRENT_TEST"):  # 시험 중에는 보고 표시를 남기지 않음
         return
+    # 11/29: 23시 차례가 자정을 넘겨 끝나 「다음 날 아침 보고」를 일찍 써 버림 → 차례가 시작한 때로 정함
     now = datetime.now()
-    kind = "night" if now.hour >= 23 else "morning"
-    stamp = f"{now.date().isoformat()} {kind}"
+    at = started or now
+    kind = "night" if at.hour >= 23 else "morning"
+    stamp = f"{at.date().isoformat()} {kind}"
     try:
         done = REPORT_DONE.read_text(encoding="utf-8").split("\n")
     except OSError:
@@ -171,7 +173,7 @@ def report_due() -> None:
     if stamp in done:
         return
     print(f"── 수집 보고({'밤' if kind == 'night' else '아침'})", flush=True)
-    cmd = [sys.executable, "-m", "aucs_workers.jobs.collect_report", f"--{kind}"]
+    cmd = [sys.executable, "-m", "aucs_workers.jobs.collect_report", f"--{kind}", "--day", at.date().isoformat()]
     if _call(cmd, dict(os.environ), now + timedelta(minutes=5)) == 0:
         REPORT_DONE.write_text("\n".join([*done[-6:], stamp]), encoding="utf-8")
 
@@ -356,6 +358,7 @@ def main() -> None:
         return
     LOCK.parent.mkdir(exist_ok=True)
     LOCK.write_text(str(os.getpid()), encoding="utf-8")
+    started = datetime.now()
     try:
         if role() == "docs":
             docs_main()
@@ -408,7 +411,7 @@ def main() -> None:
                 if _call(cmd, env, until) != 0:
                     print("   지난 명세서 멈춤 — 다음 차례에 이어서", flush=True)
         # 11/29 대표님: 관리자 「작업 · 수집」에 아침(어제 받은 것 · 오늘 받을 것) · 밤(오늘 받은 것) 보고
-        report_due()
+        report_due(started)
         if notices_due(datetime.now()):
             print("── 예정물건(배당요구종기공고, 하루 한 번)", flush=True)
             NOTICES_DONE.write_text(datetime.now().date().isoformat(), encoding="utf-8")

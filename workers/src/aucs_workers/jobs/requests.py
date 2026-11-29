@@ -63,6 +63,9 @@ def command(key: str) -> list[str] | None:
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse"]
     if key.startswith("spec_case:"):  # 명세서 원본 한 물건(11/26) — 「spec_case:B000211:2025타경51836:1」
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--case", *key.split(":")[1:4]]
+    if key.startswith("collect_report:"):  # 수집 보고 다시 쓰기(11/29) — 「collect_report:night:2026-11-29」
+        _, kind, day = key.split(":")
+        return [sys.executable, "-m", "aucs_workers.jobs.collect_report", f"--{kind}", "--day", day]
     if key == "ntfy_test":  # 휴대폰 알림 시험 한 통(11/29) — 결과 logs/ntfy.log
         return [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--ntfy-test"]
     if key.startswith("probe_kapa:"):  # 감정평가서 한 사건 시험(11/29 「없음」 알림 꼴) — logs/kapa_probe.txt

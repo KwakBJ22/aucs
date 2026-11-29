@@ -201,8 +201,9 @@ def main() -> None:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--morning", action="store_true")
     g.add_argument("--night", action="store_true")
+    ap.add_argument("--day", help="보고 날짜(YYYY-MM-DD) — 23시 차례가 자정을 넘겨 끝나도 그 날 밤 보고로(11/29)")
     a = ap.parse_args()
-    body = save("morning" if a.morning else "night")
+    body = save("morning" if a.morning else "night", date.fromisoformat(a.day) if a.day else None)
     print(body["title"])
     for s in body["sections"]:
         print(f"── {s['head']}")
