@@ -118,14 +118,17 @@ select distinct item_id from t where fixed_date < move_in_date - interval '5 yea
   or move_in_date < date '1980-01-01'
 """
 DEPOSIT_BIG_SQL = _LIVE_T + f"""
+-- 보증기관 줄은 같은 임대차의 원래 임차인 줄이 있으면 한 사람(분석의 merge_guarantor 와 같게, 11/27) —
+-- 같은 보증금이거나, 일부만 넘겨받음(전입 · 확정 같고 금액 적음, 11/30). 11/30: 줄마다 되묻던 exists 가 시간 초과 → 한 번 조인
+, g as (
+  select distinct a.tenant_id from t a join t b on b.item_id = a.item_id and b.tenant_id <> a.tenant_id
+  where coalesce(a.name_raw, '') ~ '{_GUAR}' and coalesce(b.name_raw, '') !~ '{_GUAR}'
+    and (b.deposit_krw = a.deposit_krw
+         or (b.deposit_krw > a.deposit_krw and b.move_in_date = a.move_in_date and b.fixed_date = a.fixed_date))
+)
 select l.item_id from live l join (
   select a.item_id, sum(a.deposit_krw) s from t a
-  -- 보증기관 줄은 같은 보증금 · 전입의 원래 임차인 줄이 있으면 한 사람(분석의 merge_guarantor 와 같게, 11/27)
-  where not (coalesce(a.name_raw, '') ~ '{_GUAR}' and exists (
-    select 1 from t b where b.item_id = a.item_id and b.tenant_id <> a.tenant_id
-      and (b.deposit_krw = a.deposit_krw  -- 11/30: 보증기관이 일부만 넘겨받음(전입 · 확정 같고 금액 적음)
-           or (b.deposit_krw > a.deposit_krw and b.move_in_date = a.move_in_date and b.fixed_date = a.fixed_date))
-      and coalesce(b.name_raw, '') !~ '{_GUAR}'))
+  where a.tenant_id not in (select tenant_id from g)
   group by 1) x using (item_id)
 where l.appraisal_krw > 0 and x.s > 1.5 * l.appraisal_krw
 """
