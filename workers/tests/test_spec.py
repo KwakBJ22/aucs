@@ -148,3 +148,12 @@ def test_first_row_without_name_and_jeonse() -> None:
     rows = _rows("spec_words_52939.json")
     assert [(r["name"], r["deposit_krw"]) for r in rows] == [("박인숙", 1_626_360_000)]
     assert rows[0]["claim_date"] == date(2025, 9, 29)
+
+
+def test_guarantor_fragment_after_full_name() -> None:
+    # 서울북부 2025타경52151: 「주택도시보증공사주택도」 + 「시보증공사(박성희)」 → 앞 줄 조각을 뒤 줄로
+    from aucs_workers.extract.spec import fix_names
+
+    base = {"part": "503호", "deposit_krw": 215_000_000, "fixed_date": None, "claim_date": None, "move_in_date": None}
+    rows = fix_names([{**base, "name": "주택도시보증공사주택도"}, {**base, "name": "시보증공사(박성희)"}])
+    assert [r["name"] for r in rows] == ["주택도시보증공사", "주택도시보증공사(박성희)"]

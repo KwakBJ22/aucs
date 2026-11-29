@@ -374,7 +374,9 @@ def fix_names(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for i in range(len(rows) - 1):
         a, b = rows[i].get("name") or "", rows[i + 1].get("name") or ""
         for g in GUARANTORS:
-            if b.startswith(g) or g in a:
+            # 11/30: 앞 줄에 기관 이름이 이미 있어도 끝에 조각이 붙었으면 뗌(「주택도시보증공사주택도」 + 「시보증공사(박성희)」,
+            # 서울북부 2025타경52151)
+            if b.startswith(g):
                 continue
             for k in range(len(g) - 1, 0, -1):
                 if a.endswith(g[:k]) and b.startswith(g[k:]):
