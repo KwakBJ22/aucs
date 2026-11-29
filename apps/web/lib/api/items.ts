@@ -366,7 +366,7 @@ export type ItemDetail = ItemCard & {
     note?: string | null; // 최저가가 다시 올라간 까닭(확약서 · 재감정, 11/24)
     note_doc?: DocKind | null; // 까닭 옆에 열 원문(매각물건명세서)
   }[];
-  tags: { label: string; ok: boolean }[];
+  tags: { key?: string; label: string; ok: boolean }[];
   questions: Question[];
   failure_types: { code: string; title: string }[];
   failure_table?: {
@@ -496,6 +496,16 @@ export const isOnbid = (d: { source?: string }): d is OnbidDetail => d.source ==
 
 // DOC-01 원문 보기
 export type DocKind = "status_report" | "deliveries" | "spec_sheet";
+// 서류 창 탭(11/30 대표님): 법원에서 나오는 차례 — 현황조사서 → 감정평가서 → 매각물건명세서 → 문건 · 송달 → 건축물대장 → 등기부(맨 끝)
+export const SHEET_TABS = [
+  "status_report",
+  "appraisal",
+  "spec_sheet",
+  "deliveries",
+  "building",
+  "registry",
+] as const;
+export type SheetTab = (typeof SHEET_TABS)[number];
 export type Outcome = {
   date: string;
   code: "sold" | "failed" | "withdrawn" | "changed" | "unknown" | string;
@@ -509,6 +519,7 @@ export type Outcome = {
 
 export type ItemDocs = {
   closed?: boolean; // 매각 뒤 30일 지난 사건 — 원문은 보여 주지 않음(11/1)
+  files?: Partial<Record<"status_report" | "spec_sheet", string>>; // 법원 원본 PDF(10분 열리는 주소, 11/30)
   spec_sheet: {
     fetched_at: string | null;
     written: string | null;

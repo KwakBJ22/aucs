@@ -62,22 +62,20 @@ export function OriginalLink({
   pdf,
   court,
   caseNo,
-  compact = false,
 }: {
   pdf?: string | null;
   court: string;
   caseNo: string;
-  compact?: boolean; // 머리 서류 줄에 놓는 작은 단추(11/11) — 안내 글 없이
 }) {
   const [copied, setCopied] = useState(false);
   const c = t.appraisal;
   // 「2024타경12345」 → 연도 2024 · 번호 12345 (법원 화면은 법원·연도를 따로 고름)
   const [year = "", num = caseNo] = caseNo.split("타경");
-  const cls = compact ? "btn soft sm" : "btn soft mt-10";
+  const cls = "btn soft mt-10";
   if (pdf)
     return (
       <a className={cls} href={pdf} target="_blank" rel="noreferrer">
-        {compact ? c.short : c.original}
+        {c.original}
       </a>
     );
   return (
@@ -94,13 +92,11 @@ export function OriginalLink({
           );
         }}
       >
-        {compact ? c.short : c.court}
+        {c.court}
       </a>
-      {(!compact || copied) && (
-        <p className={`sub fs-sm ${compact ? "w-full m-0" : "mt-6"}`}>
-          {copied ? c.copied(court, year, num) : c.courtHint(court, year, num)}
-        </p>
-      )}
+      <p className="sub fs-sm mt-6">
+        {copied ? c.copied(court, year, num) : c.courtHint(court, year, num)}
+      </p>
     </>
   );
 }

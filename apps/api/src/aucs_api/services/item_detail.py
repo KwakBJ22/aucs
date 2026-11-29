@@ -207,7 +207,7 @@ def build_detail(
             for x in rounds
         ],  # fmt: skip
         "tags": [
-            {"label": label, "ok": ds.get(k) in ("extracted", "verified", "fetched")}
+            {"key": k, "label": label, "ok": ds.get(k) in ("extracted", "verified", "fetched")}
             for k, label in TAGS
         ],
         "questions": questions,

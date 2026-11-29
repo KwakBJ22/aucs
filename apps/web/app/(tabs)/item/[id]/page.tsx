@@ -13,7 +13,7 @@ import {
   requestDocs,
   fetchItem,
   isOnbid,
-  type DocKind,
+  type SheetTab,
   type ItemDetail,
   type OnbidDetail,
 } from "@/lib/api/items";
@@ -31,7 +31,7 @@ export default function Item() {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<ItemDetail | null | undefined>(undefined);
   const reg = useMyRegistry(decodeURIComponent(id));
-  const [doc, setDoc] = useState<DocKind | null>(null);
+  const [doc, setDoc] = useState<SheetTab | null>(null);
   const pc = useIsPc();
 
   const [failed, setFailed] = useState(false);
@@ -103,7 +103,7 @@ export default function Item() {
     <RegCtx.Provider value={reg}>
       <DocCtx.Provider value={setDoc}>
         <ItemView d={d} reg={reg} pc={pc} />
-        {doc && <DocSheet id={d.item_id} kind={doc} onClose={() => setDoc(null)} />}
+        {doc && <DocSheet d={d} kind={doc} onClose={() => setDoc(null)} />}
       </DocCtx.Provider>
     </RegCtx.Provider>
   );

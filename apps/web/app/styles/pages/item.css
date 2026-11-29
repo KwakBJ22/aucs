@@ -656,6 +656,15 @@
   gap: 6px;
   margin-top: 12px;
 }
+/* 서류 원본 창의 PDF(11/30) — 화면 높이의 70% · 휴대폰은 「새 창으로 크게 보기」 */
+.doc-frame {
+  display: block;
+  width: 100%;
+  height: 70vh;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--panel);
+}
 .q-jump-m {
   margin-top: 12px;
 }

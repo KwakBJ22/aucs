@@ -179,11 +179,40 @@ def _ts(v: Any) -> str | None:
     return v.strftime("%Y-%m-%d %H:%M") if isinstance(v, datetime) else None
 
 
+SIGN_SECONDS = 600  # 원본 파일 주소가 열려 있는 시간(10분) — 비공개 보관함(court-docs)
+
+
+def sign_paths(paths: list[str], bucket: str = "court-docs") -> dict[str, str]:
+    """비공개 보관함 파일의 잠깐 열리는 주소(한 번에 묶어 받음). 실패하면 빈 값 — 화면은 원본 단추만 안 보임."""
+    import httpx
+
+    from aucs_api import settings
+
+    if not paths or not settings.SUPABASE_URL or not settings.SUPABASE_SECRET_KEY:
+        return {}
+    k = settings.SUPABASE_SECRET_KEY
+    try:
+        r = httpx.post(
+            f"{settings.SUPABASE_URL}/storage/v1/object/sign/{bucket}",
+            headers={"apikey": k, "Authorization": f"Bearer {k}"},
+            json={"expiresIn": SIGN_SECONDS, "paths": paths},
+            timeout=10,
+        )
+        r.raise_for_status()
+    except httpx.HTTPError:
+        return {}
+    return {
+        x["path"]: f"{settings.SUPABASE_URL}/storage/v1{x['signedURL']}"
+        for x in r.json()
+        if x.get("signedURL") and x.get("path")
+    }
+
+
 def item_docs(item_id: str) -> dict[str, Any] | None:
-    """물건의 사건 원문(가장 최근에 받은 것)."""
+    """물건의 사건 원문(가장 최근에 받은 것) + 받아 둔 원본 파일 주소(11/30 서류 창 — 현황조사서 · 명세서)."""
     with connect() as c:
         case = "(select case_id from core.items where item_id = %(id)s)"
-        q_it, q_rows, q_spec = batch(
+        q_it, q_rows, q_spec, q_files = batch(
             c,
             [
                 (
@@ -205,18 +234,30 @@ def item_docs(item_id: str) -> dict[str, Any] | None:
                    order by {SPEC_FIRST}, fetched_at desc limit 1""",
                     {"id": item_id},
                 ),
+                (
+                    # 원본 파일: 종류마다 가장 최근 판 — 명세서는 이 물건 번호(없으면 사건 것)
+                    f"""select distinct on (kind) kind, path from core.doc_files
+                   where case_id = {case} and (kind = 'status_report' or item_no is null
+                     or item_no = (select item_no from core.items where item_id = %(id)s))
+                   order by kind, written_on desc nulls last, created_at desc""",
+                    {"id": item_id},
+                ),
             ],
         )
         it, rows, sp = q_it.fetchone(), q_rows.fetchall(), q_spec.fetchone()
+        files = {f["kind"]: f["path"] for f in q_files.fetchall()}
         if not it:
             return None
         if it["closed"]:
             # 11/25 대표님: 끝난 사건은 원문(명세서·현황조사서·문건송달)을 보내지 않음 — 약관 제6조의2, 지지옥션과 같게
-            return {"closed": True, "status_report": None, "deliveries": None, "spec_sheet": None}
+            return {"closed": True, "status_report": None, "deliveries": None, "spec_sheet": None, "files": {}}
         spec, spec_at = (spec_sheet(sp["payload"]), sp["fetched_at"]) if sp else (None, None)
     out: dict[str, Any] = {"closed": bool(it["closed"]), "status_report": None, "deliveries": None,
                            "spec_sheet": {**spec, "fetched_at": _ts(spec_at)} if spec else None}  # fmt: skip
     for r in rows:
         f = status_report if r["doc_kind"] == "status_report" else deliveries
         out[r["doc_kind"]] = {**f(r["payload"]), "fetched_at": _ts(r["fetched_at"])}
+    signed = sign_paths(list(files.values()))
+    # 화면 이름(spec_sheet)으로 — 원본 파일이 없거나 주소를 못 받았으면 빠짐
+    out["files"] = {("spec_sheet" if k == "spec" else k): signed[p] for k, p in files.items() if p in signed}
     return out

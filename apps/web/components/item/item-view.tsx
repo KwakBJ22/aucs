@@ -12,14 +12,13 @@ import { answerOf } from "@/components/item/checklist";
 import { InterestLine } from "@/components/item/interest-line";
 import { SameBuilding } from "@/components/item/same-building";
 import { ItemPhotos } from "@/components/item/item-photos";
-import { OriginalLink } from "@/components/item/appraisal";
 import { ReportBox } from "@/components/item/doc-sheet";
 import { OddsLine } from "@/components/item/next-round";
 import { OutcomeBand } from "@/components/item/outcome-band";
 import type { MyReg } from "@/components/item/registry";
 import { SameHouse } from "@/components/item/same-house";
 import { DOT, t, DocCtx } from "@/components/item/shared";
-import type { ItemDetail } from "@/lib/api/items";
+import { SHEET_TABS, type ItemDetail } from "@/lib/api/items";
 import { copyText } from "@/lib/copy-text";
 import { copy } from "@/lib/copy.ko";
 import { won } from "@/lib/format";
@@ -227,14 +226,19 @@ export function ItemView({ d, reg, pc }: { d: ItemDetail; reg: MyReg; pc: boolea
         <SameHouse list={d.same_house} />
         {!closed && <SameBuilding v={d.same_building} />}
         <ItemPhotos list={d.photos} />
+        {/* 서류 단추(11/30 대표님): 모두 같은 크기 · 법원에서 나오는 차례(등기부 맨 끝) · 누르면 서류 원본 창의 그 탭.
+            초록 점 = 받아 둠 */}
         <div className="item-tags">
-          {d.tags.map((x) => (
-            <span key={x.label} className={`chip ${x.ok ? "green" : "gray"}`}>
-              {x.label}
-            </span>
-          ))}
-          {/* 감정평가서(11/11 대표님 — 어디서 보는지 안 보였음): 서류 줄 끝에 바로 */}
-          <OriginalLink pdf={d.appraisal?.pdf_url} court={d.court} caseNo={d.case_no} compact />
+          {SHEET_TABS.map((k) => {
+            const ok =
+              k === "appraisal" ? !!d.appraisal?.pdf_url : !!d.tags.find((x) => x.key === k)?.ok;
+            return (
+              <button key={k} className="fc-chip" onClick={() => openDoc(k)}>
+                {ok && <span className="toc-dot" style={{ background: "var(--green-dot)" }} />}
+                {t.doc.tabs[k]}
+              </button>
+            );
+          })}
           {pc && <span className="sub">{t.panel.legend}</span>}
         </div>
       </section>

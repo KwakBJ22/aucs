@@ -1450,7 +1450,6 @@ export const copy = {
       extras: "제시외 건물",
       extrasV: (n: number, v: string | null) => (v ? `${n}개 · ${v}` : `${n}개`),
       original: "감정평가서 원본 보기",
-      short: "감정평가서",
       court: "법원에서 감정평가서 보기",
       // 법원 사건검색은 법원·연도를 따로 고르고 「타경」 뒤 숫자만 넣음(11/12 대표님)
       courtHint: (court: string, year: string, num: string) =>
@@ -1753,7 +1752,8 @@ export const copy = {
     tenantsNone: "현황조사서가 법원에 올라오면 보여 드려요",
     tenantsNoneSeen: "현황조사서에 올라온 임차인이 없어요",
     // 11/30: 현황조사서엔 없지만 명세서에 임차권등기가 있을 때 — 「없어요」 대신 확인 안내
-    tenantsLeaseReg: "현황조사서엔 없어요 · 명세서의 임차권등기 임차인은 위 「무엇을 떠안나」를 확인하세요",
+    tenantsLeaseReg:
+      "현황조사서엔 없어요 · 명세서의 임차권등기 임차인은 위 「무엇을 떠안나」를 확인하세요",
     tenantsCount: (n: number) => `임차인 ${n}명`,
     tenantsMore: (n: number) => `${n}명 더 보기`,
     tenantsLess: "접기",
@@ -1767,7 +1767,24 @@ export const copy = {
         status_report: "현황조사서",
         deliveries: "문건·송달내역",
         spec_sheet: "매각물건명세서",
+        appraisal: "감정평가서",
+        building: "건축물대장",
+        registry: "등기부",
       } as Record<string, string>,
+      // 서류 창 탭 · 상세 서류 단추(11/30) — 짧은 이름
+      tabs: {
+        status_report: "현황조사",
+        appraisal: "감정평가서",
+        spec_sheet: "명세서",
+        deliveries: "문건",
+        building: "건축물대장",
+        registry: "등기부",
+      } as Record<string, string>,
+      title: "서류 원본",
+      openNew: "새 창으로 크게 보기",
+      buildingNone: "건축물대장 자료를 아직 받지 못했어요",
+      registryGo: "인터넷등기소에서 등기부 보기",
+      registryHint: "등기부는 인터넷등기소에서 사건 주소로 열람해요",
       written: "작성일",
       base: "최선순위 설정 (말소기준)",
       keep: "매각으로 없어지지 않는 권리",

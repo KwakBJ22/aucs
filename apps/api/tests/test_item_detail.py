@@ -24,7 +24,7 @@ def test_detail_five_questions():
         "fail_odds": None,  # 유찰 비율은 detail() 에서 채움(11/7)
     }
     assert d["questions"][2]["body"]["range_krw"] == [791_700_000, 913_500_000]
-    assert d["rounds"][0]["result"] == "유찰" and d["tags"][0] == {"label": "현황조사", "ok": False}
+    assert d["rounds"][0]["result"] == "유찰" and d["tags"][0] == {"key": "status_report", "label": "현황조사", "ok": False}
 
 
 def test_verdict_order():
