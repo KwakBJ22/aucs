@@ -300,7 +300,7 @@ def main() -> None:
     with connect() as conn, run(conn, "kapa_pdf", "감정평가서 원본") as job:
         part = (
             (1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0)
-            if a.hourly
+            if a.hourly or a.assist  # 11/29: 2번 PC 도 창을 띄워(--assist) 받음 — 두 PC 가 같은 사건을 받지 않게
             else None
         )
         tries = got = since_captcha = caps = 0
