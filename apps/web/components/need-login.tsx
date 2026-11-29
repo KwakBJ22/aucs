@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { KakaoButton } from "@/components/kakao-button";
 import { copy } from "@/lib/copy.ko";
 
 export function NeedLogin({ title, body }: { title: string; body?: string }) {
@@ -14,9 +14,7 @@ export function NeedLogin({ title, body }: { title: string; body?: string }) {
       <section className="section ta-center py-32 px-18">
         <h2>{copy.needLogin.title}</h2>
         <p className="sub mt-8 mb-20 mx-0">{body ?? copy.needLogin.body}</p>
-        <Link href={`/login?next=${encodeURIComponent(here)}`} className="btn kakao">
-          {copy.home.kakao}
-        </Link>
+        <KakaoButton next={here} />
       </section>
     </main>
   );

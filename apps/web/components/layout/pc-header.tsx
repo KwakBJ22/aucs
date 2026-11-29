@@ -1,6 +1,7 @@
 "use client";
 
 import { Logo } from "@/components/logo";
+import { KakaoButton } from "@/components/kakao-button";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -136,9 +137,7 @@ export function PcHeader({ admin = false }: { admin?: boolean }) {
         )}
         {!admin &&
           (guest ? (
-            <Link href="/login" className="ph-kakao">
-              {copy.home.kakao}
-            </Link>
+            <KakaoButton className="ph-kakao" />
           ) : (
             <Link href="/more" className="ph-me">
               <span className="ph-avatar">나</span>내 정보

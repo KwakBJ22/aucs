@@ -19,6 +19,7 @@ import { loadProfile, type Profile } from "@/lib/profile";
 import { meApi, type Noti, type WatchCard } from "@/lib/api/me";
 import type { Market } from "@/lib/api/pro";
 import { SaveApp } from "@/components/save-app";
+import { KakaoButton } from "@/components/kakao-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { NoticeLine } from "@/components/notice-line";
 import { useIsPc } from "@/lib/use-pc";
@@ -575,11 +576,7 @@ export default function Home() {
       {forMeBlock}
       {whyBlock}
       <SaveApp />
-      {!token && (
-        <Link href="/login" className="btn kakao">
-          {t.kakao}
-        </Link>
-      )}
+      {!token && <KakaoButton />}
     </main>
   );
 }

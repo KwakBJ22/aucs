@@ -74,11 +74,13 @@ export function nextPath(): string {
   return n.startsWith("/") && !n.startsWith("//") ? n : "/home";
 }
 
-export async function signInWithKakao(): Promise<string | null> {
+// next: 로그인 뒤 돌아갈 우리 사이트 주소(11/29 — 노란 단추는 로그인 화면을 거치지 않고 바로 카카오로)
+export async function signInWithKakao(next?: string): Promise<string | null> {
   if (!supabase) return "로그인 설정이 아직 없어요";
+  const back = next && next.startsWith("/") && !next.startsWith("//") ? next : nextPath();
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "kakao",
-    options: { redirectTo: `${window.location.origin}${nextPath()}` },
+    options: { redirectTo: `${window.location.origin}${back}` },
   });
   return error ? error.message : null;
 }

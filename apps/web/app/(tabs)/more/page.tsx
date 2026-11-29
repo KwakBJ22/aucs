@@ -5,6 +5,7 @@ import { SkListPage } from "@/components/skeleton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AskBox } from "@/components/ask-box";
+import { KakaoButton } from "@/components/kakao-button";
 import { LeaveBox } from "@/components/leave-box";
 import { PageHeader } from "@/components/layout/page-header";
 import { SaveApp } from "@/components/save-app";
@@ -61,9 +62,7 @@ export default function More() {
         <>
           <h2>{t.title}</h2>
           <div className="sub fs-md">{t.sub}</div>
-          <Link href="/login" className="btn kakao mt-14">
-            {copy.home.kakao}
-          </Link>
+          <KakaoButton className="btn kakao mt-14" />
         </>
       )}
     </section>
