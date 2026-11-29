@@ -48,10 +48,13 @@ GAP_SEC, GAP_JITTER = 45, 30  # 사건 사이 45초~1분 15초(11/29 대표님 �
 BUDGET = Path(__file__).resolve().parents[4] / "logs" / "kapa_budget.json"
 COURT_PAGE = "https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml"
 WAIT_SEC = 20
-MISS_STOP = (
-    3  # 연달아 이만큼 못 받으면 하루 쉼(KAPA 가 원본을 안 줄 때 법원·KAPA 를 헛되이 두드리지 않게)
-)
+# 11/29: 원본이 아직 없는 사건이 섞여 3건 연달아 못 받자 하루를 쉬어 버림 → 못 받은 사건은 사흘 건너뛰고 다음 사건으로,
+#   10건 연달아 못 받을 때만(KAPA 쪽 문제) 한 시간 쉼
+MISS_STOP = 10
+PAUSE_HOURS = 1
+MISS_SKIP_DAYS = 3
 PAUSE = Path(__file__).resolve().parents[4] / "logs" / "kapa_paused.txt"
+MISSED = Path(__file__).resolve().parents[4] / "logs" / "kapa_missed.json"  # {사건: 못 받은 날}
 # 11/7: KAPA 가 「비정상적인 접근 감지 — 자동 조회 차단」 화면을 줌 → 우회하지 않고 멈춤.
 # 11/29 대표님: 막힌 그날만 멈추고 다음 날 다시(파일 날짜가 오늘이면 쉼, 지난날이면 지우고 이어 받음)
 BLOCKED = Path(__file__).resolve().parents[4] / "logs" / "kapa_blocked.txt"
@@ -94,6 +97,15 @@ def load_budget(today: date) -> dict[str, Any]:
         if ok >= GROW_AFTER_DAYS:
             cap, ok = min(CAP_MAX, int(cap * 1.2)), 0
     return {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False}
+
+
+def load_missed(today: date) -> dict[str, str]:
+    """사흘 안에 원본을 못 받은 사건(다시 묻지 않음)."""
+    try:
+        m = json.loads(MISSED.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return {}
+    return {k: v for k, v in m.items() if (today - date.fromisoformat(v)).days < MISS_SKIP_DAYS}
 
 
 def save_budget(b: dict[str, Any]) -> None:
@@ -239,7 +251,7 @@ def main() -> None:
         return
     if (
         PAUSE.exists()
-        and time.time() - PAUSE.stat().st_mtime < 24 * 3600
+        and time.time() - PAUSE.stat().st_mtime < PAUSE_HOURS * 3600
         and not (a.probe or a.case)
     ):
         print(f"KAPA 원본이 안 와서 쉬는 중 — {PAUSE} 를 지우면 다시")
@@ -249,7 +261,9 @@ def main() -> None:
     polite = Polite(daily_limit=left if a.hourly else DAY_MAX, hourly=not (a.probe or a.hourly))
     with connect() as conn, run(conn, "kapa_pdf", "감정평가서 원본") as job:
         part = (1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0) if a.hourly else None
-        todo = targets(conn, today, 1 if a.probe else (left if a.hourly else DAY_MAX), part)
+        missed = load_missed(today)
+        want = 1 if a.probe else (left if a.hourly else DAY_MAX)
+        todo = [t for t in targets(conn, today, want + len(missed), part) if t[0] not in missed][:want]
         if a.case:
             todo = [
                 t for t in targets(conn, date.today(), 100000) if t[0] == f"{a.case[0]}-{a.case[1]}"
@@ -289,16 +303,18 @@ def main() -> None:
                     save_budget(budget)
                     pdf = download(page, res["url"], probe) if res.get("url") else None
                     if not pdf:
-                        print(f"   {case_id} 원본 못 받음")
+                        print(f"   {case_id} 원본 못 받음 — 사흘 뒤 다시")
                         misses += 1
+                        missed[case_id] = today.isoformat()
+                        MISSED.write_text(json.dumps(missed), encoding="utf-8")
                         if (
                             misses >= MISS_STOP and not a.case
-                        ):  # 연달아 안 오면 KAPA 쪽 문제 — 하루 쉼
+                        ):  # 연달아 안 오면 KAPA 쪽 문제 — 한 시간 쉼
                             PAUSE.write_text(
                                 f"{date.today()} 연달아 {misses}건 못 받음\n", encoding="utf-8"
                             )
                             print(
-                                f"   연달아 {misses}건 못 받음 — 24시간 쉼({PAUSE} 를 지우면 다시)"
+                                f"   연달아 {misses}건 못 받음 — {PAUSE_HOURS}시간 쉼({PAUSE} 를 지우면 다시)"
                             )
                             break
                         pause(a.hourly, polite)
