@@ -348,8 +348,10 @@ export const meApi = {
     call(t, `/lot-watch/${encodeURIComponent(id)}`, { method: on ? "PUT" : "DELETE" }),
   /** 내 집 지키기(11/29) — 걸어 둔 집과 지금 걸린 경매. */
   homes: (t: string) => call<Home[]>(t, "/homes"),
-  addHome: (t: string, h: { bcode: string; jibun: string; label: string; unit: string | null }) =>
-    call(t, "/homes", { method: "POST", body: JSON.stringify(h) }),
+  addHome: (
+    t: string,
+    h: { bcode: string; jibun: string; label: string; unit: string | null; dong: string | null },
+  ) => call(t, "/homes", { method: "POST", body: JSON.stringify(h) }),
   removeHome: (t: string, rc: string, lot: string) =>
     call(t, `/homes/${rc}/${encodeURIComponent(lot)}`, { method: "DELETE" }),
   searches: (t: string) => call<SavedSearch[]>(t, "/searches"),
