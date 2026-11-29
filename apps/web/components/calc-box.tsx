@@ -174,6 +174,14 @@ export function CalcBox({ id }: { id: string }) {
   const myCash = prof?.cash ?? null;
   return (
     <div className="mt-12 pt-12 calc-box">
+      {d?.at_min_cash_krw != null && homes != null && (
+        <Row
+          hl
+          label={<b>{c.atMin}</b>}
+          value={<b className="num">{won(d.at_min_cash_krw)}</b>}
+          note={c.atMinNote[homes]}
+        />
+      )}
       {/* PC(11/22 디자인): 물음과 고르기를 한 줄에, 고르기는 회색 판 안 흰 칸 */}
       <div className="homes-row">
         <div className="fs-md fw-6">{c.homesQ}</div>

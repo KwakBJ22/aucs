@@ -579,6 +579,8 @@ export type Calc = {
   cls: "regulated" | "metro" | "other";
   cases: { key: string; bid_krw: number; rate: number; chance: string; cash_krw: number }[];
   selected: CashBreakdown;
+  // 맨 위 「최저가에 낙찰받으면 필요한 현금」(11/29) — 떠안는 돈 금액을 모르면 null
+  at_min_cash_krw?: number | null;
   // 잔금 기간에 세율 · 대출 기준이 바뀌면 한 줄(11/25) — 금액이 달라질 때만
   law_change?: string | null;
   cap_krw: number | null;

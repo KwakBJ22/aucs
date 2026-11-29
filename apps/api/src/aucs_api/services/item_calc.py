@@ -256,6 +256,11 @@ def build_calc(
     sel = cash_needed(bid, loan_override_krw=loan_krw, **common).value
     if extra:
         sel = {**sel, "cash_krw": sel["cash_krw"] + extra, "assume_krw": extra}
+    # 11/29 대표님: 계산 화면 맨 위 「최저가에 낙찰받으면 필요한 현금」 — 아래 「필요한 현금」과 같은 셈(입찰가만 최저가).
+    # 떠안는 돈이 있는데 금액을 모르면 내지 않음(틀린 숫자보다 없는 게 나음)
+    at_min = None
+    if not risk or assume_krw is not None:
+        at_min = cash_needed(mn, loan_override_krw=loan_krw, **common).value["cash_krw"] + extra
     cap = None
     cap_parts = None  # 상세 맨 앞 「손해 안 보는 선」 풀이(11/20) — 시세에서 뺀 것
     if mkt and (not risk or assume_krw is not None):
@@ -273,6 +278,7 @@ def build_calc(
         "cls": cls,
         "cases": cases,
         "selected": sel,
+        "at_min_cash_krw": at_min,
         "rent": _rent(sel, cls, leases or [], area, tables, rent_returns),
         "move_out": move,
         "repair": repair,

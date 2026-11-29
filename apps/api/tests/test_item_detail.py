@@ -183,6 +183,9 @@ def test_build_calc_cases_and_cap():
     d = build_calc(r, tables, bid_krw=None, homes=0, first_time=False, loan_krw=None)
     assert d["cls"] == "regulated" and len(d["cases"]) == 3
     assert d["selected"]["bid_krw"] == d["cases"][1]["bid_krw"]
+    # 맨 위 「최저가에 낙찰받으면」(11/29): 입찰가를 최저가로 둔 「필요한 현금」과 같음
+    lo = build_calc(r, tables, bid_krw=r["min_price_krw"], homes=0, first_time=False, loan_krw=None)
+    assert d["at_min_cash_krw"] == lo["selected"]["cash_krw"] > 0
     p = d["cap_parts"]
     assert p["market_krw"] - p["tax_krw"] - p["fix_krw"] == 1_200_000_000 - 39_600_000 - 2_400_000
     # 한 번 유찰(감정가 10억 1,500만 → 최저가 7억 1,050만): 「여기까지」는 지난 회차 최저가에서 멈춤(11/29)
