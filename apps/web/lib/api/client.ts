@@ -23,7 +23,38 @@ const ME_TTL = 30_000;
 export const FRESH_EVENT = "aucs:fresh";
 const DISK = "aucs_api:";
 const DISK_AGE = 24 * 3600_000;
-const DISK_MAX = 300_000; // 글자 수 — 큰 답(전체 목록 등)은 적지 않음
+const DISK_MAX = 150_000; // 글자 수 — 큰 답(전체 목록 등)은 적지 않음
+// 11/29 대표님 「자꾸 로그아웃」의 진짜 까닭: 이 기억이 브라우저 저장 칸(5MB)을 가득 채워(5.2MB · 270여 개)
+// Supabase 가 로그인을 저장하지 못했음 → 로그인이 그 화면 안에만 있고 새 탭 · 새로고침이면 풀림.
+// 그래서 기억 전체를 1.5MB 안으로 — 넘으면 오래된 것부터 지움(로그인 · 설정 칸 자리를 늘 남김).
+const DISK_BUDGET = 1_500_000;
+let diskUsed = -1; // 지금 쓰는 글자 수 어림(-1 = 아직 안 셈)
+
+function diskPrune(need = 0) {
+  try {
+    const rows: [string, number, number][] = [];
+    let total = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith(DISK)) continue;
+      const s = localStorage.getItem(k) ?? "";
+      const at = Number(/^\{"at":(\d+)/.exec(s)?.[1] ?? 0); // 앞머리만 읽음(큰 글을 다 풀지 않게)
+      rows.push([k, at, k.length + s.length]);
+      total += k.length + s.length;
+    }
+    rows.sort((x, y) => x[1] - y[1]); // 오래된 것부터
+    const now = Date.now();
+    for (const [k, at, n] of rows) {
+      if (total + need <= DISK_BUDGET && now - at < DISK_AGE) continue;
+      localStorage.removeItem(k);
+      total -= n;
+    }
+    diskUsed = total;
+  } catch {
+    diskUsed = 0;
+  }
+}
+if (typeof window !== "undefined") diskPrune(); // 열 때 한 번 — 이미 가득 찬 브라우저도 바로 풀림
 
 function diskGet(key: string): { at: number; v: unknown } | null {
   try {
@@ -37,13 +68,29 @@ function diskGet(key: string): { at: number; v: unknown } | null {
 }
 
 function diskPut(key: string, v: unknown): string | null {
+  let s: string;
   try {
-    const s = JSON.stringify(v);
-    if (s.length > DISK_MAX) return s;
-    localStorage.setItem(DISK + key, JSON.stringify({ at: Date.now(), v }));
+    s = JSON.stringify(v);
+  } catch {
+    return null;
+  }
+  if (s.length > DISK_MAX) return s;
+  const rec = JSON.stringify({ at: Date.now(), v });
+  const n = DISK.length + key.length + rec.length;
+  if (diskUsed < 0 || diskUsed + n > DISK_BUDGET) diskPrune(n);
+  try {
+    localStorage.setItem(DISK + key, rec);
+    diskUsed += n;
     return s;
   } catch {
-    return null; // 자리가 없거나 막힌 브라우저 — 기억 없이 계속
+    diskPrune(n * 4); // 저장 칸이 찼으면 더 비우고 한 번 더
+    try {
+      localStorage.setItem(DISK + key, rec);
+      diskUsed += n;
+      return s;
+    } catch {
+      return null; // 막힌 브라우저 — 기억 없이 계속
+    }
   }
 }
 
