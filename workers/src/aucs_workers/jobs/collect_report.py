@@ -117,8 +117,9 @@ def days_left(left: int, per_day: int) -> str:
 
 def got_lines(g: dict[str, Any], day: date) -> list[str]:
     n1, cap = pc1_requests(day)
-    pc2 = f"{g['pc2_req']:,}번" if g["pc2_req"] is not None else "기록 없음"
-    if g["pc2_at"] is not None:
+    # 2번 PC 요청 수는 11/29 부터 적음(072cacb) — 그 전 날 · 옛 코드는 0 으로 남아 「기록 없음」
+    pc2 = f"{g['pc2_req']:,}번" if g["pc2_req"] else "기록 없음"
+    if g["pc2_req"] and g["pc2_at"] is not None:
         pc2 += f"({g['pc2_at'].astimezone().strftime('%H:%M')} 기록)"
     req1 = f"{n1:,}번(한도 {cap:,})" if n1 is not None else "장부 없음"
     old = g["spec_old1"] + g["spec_old2"]
