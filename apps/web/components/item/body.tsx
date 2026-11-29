@@ -200,6 +200,12 @@ export function Body({ q, d }: { q: Question; d: ItemDetail }) {
   }
   if (q.key === "hold") {
     const sigs = b.signals.filter((s: { status: string }) => s.status !== "모름");
+    // 11/30 대표님(메인 검증 2025타경51656): 현황조사서엔 없는데 명세서에 임차권등기 임차인이 있으면 「없어요」라 하지 않음
+    const leaseReg = sigs.some(
+      (s: { rule_id: string; status: string }) =>
+        s.rule_id.startsWith("risk.lease_reg") && s.status !== "없음",
+    );
+    const noneSeen = leaseReg ? t.tenantsLeaseReg : t.tenantsNoneSeen;
     const signalBox = sigs.length > 0 && (
       <div className="hold-sigs">
         {sigs.map((s: { rule_id: string; title: string; level: string }) => (
@@ -219,7 +225,7 @@ export function Body({ q, d }: { q: Question; d: ItemDetail }) {
           .filter(Boolean)
           .join(" · ") + (b.tenants.length > 1 ? ` ${P.more(b.tenants.length - 1)}` : "")
       : b.status_report
-        ? t.tenantsNoneSeen
+        ? noneSeen
         : b.status_pending
           ? t.tenantsNone
           : "";
@@ -233,7 +239,7 @@ export function Body({ q, d }: { q: Question; d: ItemDetail }) {
         {signalBox}
         <Panel id="tenant" title={P.tenant} sum={tenantSum}>
           {b.tenants.length === 0 && (b.status_report || b.status_pending) && (
-            <p className="sub">{b.status_report ? t.tenantsNoneSeen : t.tenantsNone}</p>
+            <p className="sub">{b.status_report ? noneSeen : t.tenantsNone}</p>
           )}
           <Tenants list={b.tenants} />
           <HoldDocLink />

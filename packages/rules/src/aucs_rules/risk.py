@@ -290,7 +290,9 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             add("risk.old", "mid", "사용승인 30년 이상 — 수선비·재건축 확인")
     # 감정가 저평가: 감정 1년 이상 지났고 감정가 < 실거래 시세 95% (경쟁이 붙어 낙찰가율이 높게 나옴)
     # 11/25: 지분 물건은 감정가가 지분 몫이라 단지 시세와 견주지 않음(진행 7건 — 시세의 7~30%로 「저평가」가 떴음)
-    if (app := f.get("appraisal_krw")) and (mkt := f.get("market_price_krw")) and app < mkt * 0.95 and not f.get("is_share"):
+    # 11/30 대표님(메인 검증 수원 2025타경57301): 같은 단지 실거래 1건(4,500만)으로 「더 높게 팔릴 수 있어요」를 냈는데
+    #   3,900만 · 2,730만 회차에 아무도 안 씀 — 확실하지 않으면 내지 않음. 「시세보다 ○ 낮게」와 같은 기준(같은 단지 1년 3건+)
+    if (app := f.get("appraisal_krw")) and (mkt := f.get("market_price_krw")) and app < mkt * 0.95 and not f.get("is_share") and f.get("market_trust", 1.0) >= 1.0:
         ad, as_of0 = f.get("appraisal_date"), f.get("as_of")
         old = isinstance(ad, date) and isinstance(as_of0, date) and (as_of0 - ad).days >= 365
         if old or ad is None:

@@ -32,6 +32,7 @@ from aucs_rules.calc import CASH_TABLE_KEYS, area_class, cash_at_min, usage_for_
 from aucs_rules.costs import commercial_over_limit
 from aucs_rules.land_value import HouseTrade, land_value
 from aucs_rules.nearby import JIMOK, land_trade_price, nearby_stores
+from aucs_rules.pick import market_trust
 from aucs_rules.price import Trade, is_under, market_price, nearby_price, trade_region
 from aucs_rules.progress import judge_progress
 from aucs_rules.risk import is_land_or_house, signals, top_signal
@@ -770,7 +771,10 @@ def analyze_item(
             )
     if market:
         facts.update(
-            market_price_krw=market["price_krw"], appraisal_krw=item["appraisal_krw"], as_of=today
+            market_price_krw=market["price_krw"],
+            market_trust=market_trust(market),  # 저평가 신호는 믿을 만한 시세일 때만(11/30)
+            appraisal_krw=item["appraisal_krw"],
+            as_of=today,
         )
     # 가짜 임차인 의심(11/15): 문건(무상거주확인서·배당배제) · 근저당보다 앞선 전입 · 보증금 크기 · 현황조사서 점유 글
     base_txt = (spec or {}).get("base") or ""
