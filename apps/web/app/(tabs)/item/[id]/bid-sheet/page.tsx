@@ -84,7 +84,7 @@ function Sheet() {
   const checks: [boolean, string][] = [
     [Boolean(chk), t.checks.korean],
     [Boolean(chk) && (chk?.level === "ok" || sure), t.checks.double],
-    [Boolean(chk), chk?.resale ? t.checks.deposit20 : t.checks.deposit10],
+    [Boolean(chk), t.checks.deposit(chk?.deposit_rate_pct ?? 10, Boolean(chk?.resale))],
     [Boolean(day?.item_no), t.checks.itemNo(day?.item_no ?? null)],
     [true, t.checks.privacy],
   ];
@@ -199,7 +199,9 @@ function Sheet() {
                     {t.sure(won(bid))}
                   </label>
                 )}
-                <div className="sub mt-6">{t.deposit(won(chk.deposit_krw), chk.resale)}</div>
+                <div className="sub mt-6">
+                  {t.deposit(won(chk.deposit_krw), chk.deposit_rate_pct)}
+                </div>
               </div>
             )}
             {pc && bsMe}

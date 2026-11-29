@@ -387,7 +387,7 @@ export const copy = {
         .filter(Boolean)
         .join(" · ") || "비교할 자료가 적어요",
     costAnswer: (d: string) => `입찰보증금 ${d}부터`,
-    deposit: "입찰보증금 (최저가의 10%)",
+    deposit: "입찰보증금",
     balance: "잔금 기한",
     balanceValue: "공고문에서 확인",
     moveOut: "명도",
@@ -1095,8 +1095,8 @@ export const copy = {
     checks: {
       korean: "금액을 한글로 읽어 맞춰 봤어요",
       double: "최저가 2배를 넘으면 한 번 더 확인",
-      deposit10: "보증금은 최저가의 10%",
-      deposit20: "재매각 — 보증금은 보통 최저가의 20%(법원 공고 확인)",
+      deposit: (rate: number, resale: boolean) =>
+        `${resale ? "재매각 — " : ""}보증금은 최저가의 ${rate}%`,
       itemNo: (n: number | null) => (n ? `물건번호 ${n} — 입찰표에 꼭 적기` : "물건번호 확인"),
       privacy: "이름·주민번호는 이 기기 화면에만 적어요 · 옥스에 저장하지 않아요",
     },
@@ -1120,8 +1120,8 @@ export const copy = {
     hint: "법원에 있는 입찰표에 옮겨 적기 전에 금액·칸을 미리 맞춰 봐요",
     amount: "입찰가(만 원)",
     sure: (x: string) => `${x}이 맞아요 (자릿수를 다시 봤어요)`,
-    deposit: (x: string, resale: boolean) =>
-      `보증금 ${x}${resale ? " · 재매각이라 20%로 봤어요(법원 공고로 확인)" : ""} — 자기앞수표 한 장으로 준비하면 편해요`,
+    deposit: (x: string, rate: number) =>
+      `보증금 ${x}(최저가의 ${rate}%) — 자기앞수표 한 장으로 준비하면 편해요`,
     print: "인쇄 · PDF로 저장",
     printHint: "인쇄 창에서 「PDF로 저장」을 고르면 파일로 남아요",
     formTitle: "기일입찰표 (작성 연습지)",
@@ -1456,7 +1456,7 @@ export const copy = {
       note: "같은 건물 거래가 없어 어림한 값이에요 · 입찰가 계산에는 넣지 않아요",
     },
     recentTrades: "최근 거래",
-    deposit: "입찰보증금(최저가의 10%)",
+    deposit: "입찰보증금",
     calc: {
       assumeTitle: "떠안는 돈이 있을 수 있어요",
       assumeWhy:

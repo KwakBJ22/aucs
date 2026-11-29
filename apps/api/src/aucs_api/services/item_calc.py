@@ -18,6 +18,19 @@ def _one(r: dict[str, Any] | None) -> dict[str, Any]:
     return r
 
 
+_DEP_JOIN = (
+    "left join lateral (select result -> 'bid_deposit' as bid_deposit from analysis.item_analysis x"
+    " where x.item_id = i.item_id order by version desc limit 1) bd on true"
+)
+
+
+def deposit_of(r: dict[str, Any]) -> tuple[int, bool]:
+    """(입찰보증금 비율 %, 재매각) — 분석 bid_deposit(법원 글의 비율 · 대금 미납, 11/29). 분석 전이면 비고 「재매각」으로."""
+    bd = r.get("bid_deposit") or {}
+    resale = bool(bd.get("resale")) or "재매각" in (r.get("note_masked") or "")
+    return int(bd.get("pct") or (20 if resale else 10)), resale
+
+
 def bid_check(item_id: str, bid_krw: int) -> dict[str, Any] | None:
     """입찰표 점검(BID-01). 재매각이면 보증금 20%로 봅니다(법원 공고로 확인)."""
     from aucs_rules.bid_form_check import check
@@ -38,13 +51,14 @@ def bid_check(item_id: str, bid_krw: int) -> dict[str, Any] | None:
 
     with connect() as c:
         r = c.execute(
-            "select min_price_krw, note_masked from core.items where item_id = %s and display_policy = 'public'",
+            "select i.min_price_krw, i.note_masked, bd.bid_deposit from core.items i " + _DEP_JOIN
+            + " where i.item_id = %s and i.display_policy = 'public'",
             (item_id,),
         ).fetchone()
     if not r or not r["min_price_krw"]:
         return None
-    resale = "재매각" in (r["note_masked"] or "")
-    res = check(bid_krw, r["min_price_krw"], deposit_rate_pct=20 if resale else 10, resale=resale)
+    rate, resale = deposit_of(r)
+    res = check(bid_krw, r["min_price_krw"], deposit_rate_pct=rate, resale=resale)
     return {**res.value, "status": str(res.status)}
 
 
@@ -53,7 +67,8 @@ select i.item_id, i.sido, i.address, i.appraisal_krw, i.min_price_krw, i.buildin
        i.usage_name, i.building_desc, i.sale_date, split_part(i.item_id, '-', 1) as court_code,
        a.result -> 'sale_rate' as sale_rate, a.result -> 'court_cell' as court_cell,
        a.result -> 'local_peers' as local_peers, a.result -> 'new_item' as new_item,
-       a.result -> 'market' as market, a.result -> 'signals' as signals, a.result -> 'building' as building
+       a.result -> 'market' as market, a.result -> 'signals' as signals, a.result -> 'building' as building,
+       a.result -> 'bid_deposit' as bid_deposit
 from core.items i
 left join lateral (select result from analysis.item_analysis x where x.item_id = i.item_id order by version desc limit 1) a on true
 where i.item_id = %s and i.display_policy = 'public'
@@ -169,7 +184,7 @@ def build_calc(
     mkt = (r.get("market") or {}).get("price_krw")
     cls = area_class(r.get("sido"), r.get("address"), tables["regulated_areas"])
     area = float(r["building_area_m2"]) if r.get("building_area_m2") else None
-    resale = "재매각" in (r.get("note_masked") or "")
+    dep_rate, resale = deposit_of(r)
     # 명도비·수리비 대략(10/27): 건축물대장의 층·승강기·연식으로. 표가 없으면 빼고 계산
     mr = tables.get("move_out_repair")
     b = r.get("building") or {}
@@ -184,7 +199,7 @@ def build_calc(
                 "mid_krw": move["mid_krw"] + extra_move_krw, "lawsuit_krw": extra_move_krw}  # fmt: skip
     common = {
         "min_price_krw": mn, "appraisal_krw": app, "market_krw": mkt, "area_m2": area, "cls": cls,
-        "homes": homes, "first_time": first_time, "deposit_rate_pct": 20 if resale else 10, "tables": tables,
+        "homes": homes, "first_time": first_time, "deposit_rate_pct": dep_rate, "tables": tables,
         "selling": selling, "income_krw": income_krw, "other_monthly_krw": other_monthly_krw,
         "move_out_krw": move["mid_krw"] if move else 0, "repair_krw": repair["mid_krw"] if repair else 0,
         # 취득세 · 대출 종류(11/17): 그 호 전유 용도 → 법원 용도 + 물건 설명 → 대장 주용도 순(usage_for_kind)
@@ -347,9 +362,11 @@ def bid_day(item_id: str, today: date) -> dict[str, Any] | None:
     with connect() as c:
         r = c.execute(
             """select i.item_id, i.item_no, i.sale_date, i.sale_place, i.min_price_krw, i.note_masked,
-                      i.status_code, i.checked_at, i.doc_key, c.court_code, c.case_no, c.dept_name
-               from core.items i join core.cases c using (case_id)
-               where i.item_id = %s and i.display_policy = 'public'""",
+                      i.status_code, i.checked_at, i.doc_key, c.court_code, c.case_no, c.dept_name,
+                      bd.bid_deposit
+               from core.items i join core.cases c using (case_id) """
+            + _DEP_JOIN
+            + " where i.item_id = %s and i.display_policy = 'public'",
             (item_id,),
         ).fetchone()
         if not r:
@@ -361,9 +378,8 @@ def bid_day(item_id: str, today: date) -> dict[str, Any] | None:
             (r["court_code"], r["doc_key"]),
         ).fetchone()
     hh = (raw or {}).get("hh") or ""
-    resale = "재매각" in (r["note_masked"] or "")
+    rate, resale = deposit_of(r)
     mn = r["min_price_krw"] or 0
-    rate = 20 if resale else 10
     gone = r["status_code"] == "gone"
     sd = r["sale_date"]
     if gone:

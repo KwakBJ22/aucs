@@ -30,6 +30,7 @@ export type BidCheck = {
   ratio: number;
   korean: string;
   deposit_krw: number;
+  deposit_rate_pct: number;
   resale: boolean;
   tips: string[];
 };

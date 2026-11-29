@@ -26,6 +26,7 @@ from aucs_rules.appraisal_points import (
     plan_zone_of_parcel,
 )
 from aucs_rules.area_stats import area_stats
+from aucs_rules.bid_deposit import bid_deposit, unpaid_in
 from aucs_rules.building import lot_key, parse_jibun, summarize
 from aucs_rules.calc import CASH_TABLE_KEYS, area_class, cash_at_min, usage_for_kind
 from aucs_rules.costs import commercial_over_limit
@@ -728,6 +729,8 @@ def analyze_item(
     # 비고 글(목록 + 명세서)에만 적힌 농취증 · 재매각 · 유치권 · 법정지상권 · 대항력 있는 임차인 · 보증기관 대항력 포기(11/24)
     for k, v in note_facts(facts.get("note"), facts).items():
         facts[k] = facts.get(k) or v
+    # 입찰보증금 비율(11/29): 법원 글에 적힌 비율 · 기일 목록 대금 미납 = 재매각 — 상세 · 계산 · 입찰표가 이 값을 씀
+    facts["bid_deposit"] = bid_deposit(facts.get("note"), unpaid_in(detail.get("gdsDspslDxdyLst")))
     bldg = load_building(cur, item, today, pre)  # 건축물대장: 사용승인·그 층 용도(근생빌라 확정)
     if bldg:
         facts.update(
@@ -835,6 +838,7 @@ def analyze_item(
         # 같은 단지 거래가 없는 단독·다가구: 땅값 역산 추정 시세(하단·가운데·상단, LAND-01) — 보기용, 입찰가 셈에는 안 씀
         "land_value": land,
         "tenant_count": len(tenants),
+        "bid_deposit": facts["bid_deposit"],
         # 최저가에 낙찰받을 때 필요한 현금(집 수별) — 찾기·추천의 「가진 현금」 기준(11/9)
         "cash_need": cash_need,
         # 잔금 기간에 기준표(세율 · 대출 비율 · 규제지역)가 바뀌면 한 줄(11/25) — 금액이 달라질 때만

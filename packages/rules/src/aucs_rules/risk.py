@@ -231,8 +231,16 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             "info",
             "중복경매 — 다른 채권자도 경매를 신청했어요(앞 사건이 취하돼도 절차는 이어져요)",
         )
-    if f.get("resale"):
-        add("risk.resale", "mid", "재매각 — 보증금 비율 확인")
+    bd = f.get("bid_deposit") or {}
+    if f.get("resale") or bd.get("resale") or (bd.get("pct") or 10) > 10:
+        # 11/29: 비율은 법원 글에 적힌 대로 · 앞 낙찰자 대금 미납(기일 목록)도 재매각
+        head = "재매각(앞 낙찰자가 대금을 안 냈어요)" if bd.get("unpaid") else (
+            "재매각" if (f.get("resale") or bd.get("resale")) else "특별매각조건")
+        if bd.get("stated"):
+            title = f"{head} — 입찰보증금이 최저가의 {bd['pct']}%예요 · 10%만 가져가면 무효"
+            add("risk.resale", "mid", title, Status.CONFIRMED)
+        else:
+            add("risk.resale", "mid", f"{head} — 입찰보증금은 보통 최저가의 20~30% · 매각공고로 비율 확인")
     if f.get("creditor_changed"):
         add("risk.npl", "info", "채권자 바뀜")
     if f.get("claim_much_smaller_than_min"):

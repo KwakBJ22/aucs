@@ -4,6 +4,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
+from aucs_rules.bid_deposit import deposit_krw
 from aucs_rules.courts import COURTS
 from aucs_rules.find_filter import ANALYSIS_JOIN, COURT_VISIBLE, VEHICLES, court_where
 from aucs_rules.pick import usage_kind
@@ -31,7 +32,7 @@ _CARD_SQL = f"""
 select i.item_id, c.court_code, c.case_no, i.sale_date, i.usage_name, i.sido, i.sigungu, i.gu, i.address,
        i.building_desc, i.building_area_m2, i.appraisal_krw, i.min_price_krw, i.failed_count, i.price_round, i.is_share,
        st_y(i.geom::geometry) as lat, st_x(i.geom::geometry) as lon,
-       a.result -> 'top' as top, a.result -> 'signals' as signals,
+       a.result -> 'top' as top, a.result -> 'signals' as signals, a.result -> 'bid_deposit' as bid_deposit,
        (a.result -> 'market' ->> 'price_krw')::numeric as market_krw,
        coalesce((select json_object_agg(d.data_kind, d.status) from analysis.item_data_status d where d.item_id = i.item_id), '{{}}') as data_status,
        (select p.path from core.item_photos p where p.case_id = i.case_id order by p.seq limit 1) as photo,
@@ -114,9 +115,9 @@ def card(r: dict[str, Any], today: date) -> dict[str, Any]:
         "appraisal_krw": app,
         "min_price_krw": mn,
         "min_rate": rate_pct(mn, app),
-        "deposit_krw": mn // 10
-        if mn
-        else None,  # 입찰보증금(보통 최저가 10%) — 재매각·특별조건은 상세에서
+        # 입찰보증금: 법원 글에 적힌 비율 · 재매각 20%(분석 bid_deposit, 11/29) — 없으면 10%
+        "deposit_krw": deposit_krw(mn, (r.get("bid_deposit") or {}).get("pct")),
+        "deposit_pct": (r.get("bid_deposit") or {}).get("pct") or 10,
         "failed_count": r["failed_count"],
         # 감정가부터 다시 시작한 물건: 지금 최저가가 몇 번 내린 값인가(법원 숫자보다 작을 때만 다름, 0077)
         "price_round": r.get("price_round"),

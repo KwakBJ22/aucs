@@ -50,7 +50,7 @@ _ITEM_SQL = """
 select i.*, c.court_code, c.case_no, c.claim_deadline, c.dept_name,
        st_y(i.geom::geometry) as lat, st_x(i.geom::geometry) as lon,
        a.result -> 'top' as top, a.result -> 'signals' as signals, a.result -> 'sale_rate' as sale_rate,
-       a.result -> 'court_cell' as court_cell, a.result -> 'local_peers' as local_peers,
+       a.result -> 'bid_deposit' as bid_deposit, a.result -> 'court_cell' as court_cell, a.result -> 'local_peers' as local_peers,
        a.result -> 'new_item' as new_item, a.result -> 'market' as market, a.result -> 'near_market' as near_market, a.result -> 'land_value' as land_value, a.result -> 'redev' as redev,
        a.result ->> 'plan_zone' as plan_zone, a.result -> 'land_plan' as land_plan,
        a.result -> 'area_stats' as area_stats, a.result -> 'nearby_stores' as nearby_stores,
