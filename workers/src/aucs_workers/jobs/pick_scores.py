@@ -23,14 +23,23 @@ from aucs_rules.find_filter import (
     STATION_JOIN,
 )
 from aucs_rules.pick import SCORE_PURPOSES, score_row
-from aucs_rules.wait import FAIL_STATS_SQL, LOOKBACK_DAYS, fold_stats, next_round
+from aucs_rules.wait import (
+    FAIL_STATS_SQL,
+    INTEREST_DAYS,
+    INTEREST_SQL,
+    LOOKBACK_DAYS,
+    add_interest,
+    fold_interest,
+    fold_stats,
+    next_round,
+)
 from psycopg.rows import dict_row
 
 from aucs_workers.db import connect
 
 # 홈에 뜰 수 있는 물건 전부: 손님에게 보이는 물건(FIND-03) 가운데 사진이 있는 것
 SQL = f"""
-select i.item_id, c.court_code, i.usage_name, i.appraisal_krw, i.min_price_krw,
+select i.item_id, c.court_code, i.usage_name, i.appraisal_krw, i.min_price_krw, i.court_interest,
        i.failed_count, i.price_round, i.building_area_m2, i.is_share, i.is_special_case, i.sale_date, i.status_code,
        {PICK_ANALYSIS_SQL} as analysis, rl.monthly_krw as rent_monthly, rl.deposit_krw as rent_deposit
 from core.items i
@@ -40,7 +49,7 @@ where {COURT_VISIBLE} and {HAS_PHOTO}
 """
 # 모아 보기(COLLECT-01)는 사진이 없어도 듦 — 손님에게 보이는 물건 전부 + 가까운 역(직선 500m 안)
 COLLECT_SQL = f"""
-select i.item_id, c.court_code, i.usage_name, i.appraisal_krw, i.min_price_krw,
+select i.item_id, c.court_code, i.usage_name, i.appraisal_krw, i.min_price_krw, i.court_interest,
        i.failed_count, i.price_round, i.is_share, i.is_special_case, i.sale_date, i.status_code,
        {PICK_ANALYSIS_SQL} as analysis, stn.station_name, stn.station_m
 from core.items i
@@ -113,6 +122,13 @@ def refresh(conn: psycopg.Connection, today: date) -> int:
     stats = fold_stats(
         cur.execute(FAIL_STATS_SQL, (today - timedelta(days=LOOKBACK_DAYS), today)).fetchall()
     )
+    # 법원 관심 배수(11/29): raw 를 거슬러 세어 표에 두고(API 가 읽음) 같은 줄을 여기서도 씀
+    since = today - timedelta(days=INTEREST_DAYS)
+    odds = fold_interest(cur.execute(INTEREST_SQL, (since, today, since, today)).fetchall())
+    if odds and _has(cur, "analysis.interest_odds"):
+        _fill(cur, "analysis.interest_odds", ("fc", "ib", "f", "n"), odds)
+        conn.commit()
+    add_interest(stats, odds)
     red = cur.execute(
         "select value from ref.rule_tables where rule_key = 'court_reduction_pct'"
         " and valid_from <= %s order by valid_from desc limit 1",
