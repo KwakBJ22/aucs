@@ -2468,9 +2468,25 @@ export const copy = {
       string,
       string
     >,
-    markStale: "멈춤으로 정리",
-    markStaleAsk: "6시간 넘게 「도는 중」인 작업을 멈춤으로 바꿀까요?",
-    markStaleDone: (n: number) => `${n}건 정리했어요`,
+    collect: "수집 현황",
+    collectNote: "수도권 부동산 기준 · 남은 양과 최근 24시간에 받은 양",
+    backlogName: {
+      spec_soon: "명세서 · 입찰 7일 안",
+      spec_old: "명세서 · 지난 60일",
+      archive_before: "서류 보관 · 입찰 전",
+      archive_after: "서류 보관 · 입찰 뒤",
+      details: "물건상세 첫 바퀴",
+      photos: "홈 사진 · 입찰 14일 안",
+    } as Record<string, string>,
+    backlogLine: (left: number, got: number | null) =>
+      `남음 ${left.toLocaleString("ko-KR")}` +
+      (got === null ? "" : ` · 24시간 ${got.toLocaleString("ko-KR")}`),
+    pcName: ["1번 PC", "2번 PC"] as const,
+    pcNone: "3일 동안 소식 없음",
+    pcLate: "늦음",
+    pcOk: "정상",
+    block: "최근 법원 막힘",
+    blockNone: "최근 7일 없음",
     errors: "오류 (최근 7일)",
     errorFix: "고침",
     fixedOk: "고친 것으로 했어요 · 다시 나면 또 보여요",

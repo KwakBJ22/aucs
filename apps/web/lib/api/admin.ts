@@ -81,6 +81,14 @@ export type Jobs = {
   first_day: string;
   requestable: Record<string, string>;
 };
+// 11/29: 작업 · 수집 맨 위 — 밀린 자료(남은 양 · 24시간 받은 양) · PC 상태 · 최근 법원 막힘
+export type Collect = {
+  backlog: { key: string; left: number; got: number | null }[];
+  pc1_at: string | null;
+  pc2_at: string | null;
+  pc2_late_min: number;
+  block: { started_at: string; job_id: string; message: string } | null;
+};
 export type ErrorRow = {
   side: string;
   message: string;
@@ -351,7 +359,7 @@ export type PredictScreen = {
   factors: PredictFactor[];
 };
 export type Screens = {
-  jobs: { jobs: Jobs; errors: ErrorRow[] };
+  jobs: { jobs: Jobs; errors: ErrorRow[]; collect: Collect | null };
   review: {
     review: Review;
     hidden: { item_id: string; address: string | null; sale_date: string | null }[];
@@ -511,7 +519,6 @@ export const adminApi = {
   me: (t: string) => call<{ role: Role; mfa: boolean }>(t, "/me"),
   today: (t: string) => call<Today>(t, "/today"),
   jobs: (t: string) => call<Jobs>(t, "/jobs"),
-  markStale: (t: string) => call<{ n: number }>(t, "/jobs/mark-stale", "POST"),
   caseItems: (t: string, q: string) =>
     call<CaseItem[]>(t, `/case-items?q=${encodeURIComponent(q)}`),
   appraisalTargets: (t: string, offset = 0, sigungu = "", soon = false) =>

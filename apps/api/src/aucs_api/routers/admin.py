@@ -45,7 +45,9 @@ def get_screen(
 ) -> dict[str, Any]:
     """관리자 메뉴 한 화면 자료 한 번에. menu: jobs · review · members · plans · predict · stats · settings."""
     if menu == "jobs":
-        return _together(jobs=(admin_ops.jobs,), errors=(admin_ops.errors,))
+        return _together(
+            jobs=(admin_ops.jobs,), errors=(admin_ops.errors,), collect=(admin_ops.collect,)
+        )
     if menu == "review":
         return _together(review=(admin_ops.review,), hidden=(admin_ops.hidden_items,))
     if menu == "members":
@@ -100,11 +102,6 @@ def get_stats(_: Any_, days: int = Query(default=30, ge=1, le=365)) -> dict[str,
 @router.get("/jobs")
 def get_jobs(_: Any_) -> dict[str, Any]:
     return admin_ops.jobs()
-
-
-@router.post("/jobs/mark-stale")
-def post_mark_stale(a: Op) -> dict[str, int]:
-    return {"n": admin_ops.mark_stale(a.user_id)}
 
 
 @router.post("/jobs/{job_id}/ack")

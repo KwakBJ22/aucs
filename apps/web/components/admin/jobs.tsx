@@ -3,9 +3,9 @@
 import { parseTime } from "@/lib/format";
 import { Delayed, SkRows } from "@/components/skeleton";
 import { useCallback, useEffect, useState } from "react";
-import { adminApi, type ErrorRow, type Jobs } from "@/lib/api/admin";
+import { adminApi, type Collect, type ErrorRow, type Jobs } from "@/lib/api/admin";
 import { copy } from "@/lib/copy.ko";
-import { Confirm, errText, useAdmin, when } from "./ctx";
+import { errText, useAdmin, when } from "./ctx";
 
 const t = copy.admin;
 
@@ -14,6 +14,7 @@ export function JobsView() {
   const { token, say, can } = useAdmin();
   const [d, setD] = useState<Jobs | null>(null);
   const [errs, setErrs] = useState<ErrorRow[]>([]);
+  const [col, setCol] = useState<Collect | null>(null);
   const [pick, setPick] = useState("daily");
   const load = useCallback(() => {
     adminApi
@@ -21,6 +22,7 @@ export function JobsView() {
       .then((x) => {
         setD(x.jobs);
         setErrs(x.errors);
+        setCol(x.collect);
       })
       .catch((e) => say(errText(e)));
   }, [token, say]);
@@ -34,6 +36,7 @@ export function JobsView() {
   const op = can("operator");
   return (
     <>
+      {col && <CollectView c={col} />}
       {op && (
         <section className="section">
           <h2>{t.request}</h2>
@@ -60,19 +63,6 @@ export function JobsView() {
             >
               {t.requestGo}
             </button>
-            <Confirm
-              label={t.markStale}
-              ask={t.markStaleAsk}
-              onYes={() =>
-                adminApi
-                  .markStale(token)
-                  .then((r) => {
-                    say(t.markStaleDone(r.n));
-                    load();
-                  })
-                  .catch((e) => say(errText(e)))
-              }
-            />
           </div>
           {d.requests.slice(0, 5).map((r) => (
             <div key={r.req_id} className="adm-row sub">
@@ -147,5 +137,42 @@ export function JobsView() {
         ))}
       </section>
     </>
+  );
+}
+
+// 11/29 대표님: 「멈춤으로 정리」 자리에 — 두 PC 가 잘 도는지 · 얼마나 남았는지를 한눈에(밤 00~06시는 법원이 닫혀 늦음 표시 안 함)
+function CollectView({ c }: { c: Collect }) {
+  const now = new Date();
+  const open = now.getHours() >= 7;
+  const pcs = [c.pc1_at, c.pc2_at].map((at) => {
+    const late = !at || (open && now.getTime() - parseTime(at).getTime() > c.pc2_late_min * 6e4);
+    return { at, late };
+  });
+  return (
+    <section className="section">
+      <h2>{t.collect}</h2>
+      <p className="sub">{t.collectNote}</p>
+      {pcs.map((p, i) => (
+        <div key={t.pcName[i]} className="adm-row">
+          <span>{t.pcName[i]}</span>
+          <span className="sub">{p.at ? when(p.at) : t.pcNone}</span>
+          <span className={`chip ${p.late ? "orange" : "green"}`}>
+            {p.late ? t.pcLate : t.pcOk}
+          </span>
+        </div>
+      ))}
+      <div className="adm-row">
+        <span>{t.block}</span>
+        <span className="sub ellipsis">
+          {c.block ? `${when(c.block.started_at)} · ${c.block.message}` : t.blockNone}
+        </span>
+      </div>
+      {c.backlog.map((b) => (
+        <div key={b.key} className="adm-row">
+          <span>{t.backlogName[b.key] ?? b.key}</span>
+          <span className="sub">{t.backlogLine(b.left, b.got)}</span>
+        </div>
+      ))}
+    </section>
   );
 }

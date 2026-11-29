@@ -323,6 +323,11 @@ def case_items(q: str) -> list[dict[str, Any]]:
 
 
 def jobs() -> dict[str, Any]:
+    # 11/29 대표님: 「멈춤으로 정리」 단추는 늘 0건이라 없앰 — 화면을 열 때 6시간 넘은 「도는 중」을 저절로 정리
+    try:
+        mark_stale(None)
+    except Exception:  # noqa: BLE001 — 정리를 못 해도 화면은 보여 줌
+        pass
     with connect() as c:
         rows = c.execute(
             """with d as (select job_id, started_at::date as day,
@@ -345,6 +350,73 @@ def jobs() -> dict[str, Any]:
         "requests": reqs,
         "first_day": first.isoformat(),
         "requestable": REQUESTABLE,
+    }
+
+
+# 11/29 대표님: 작업 · 수집 화면 맨 위에 「밀린 자료」와 「PC 상태」 — 두 PC 가 잘 도는지 · 얼마나 남았는지를 한 화면에서.
+#   밀린 양은 수집기의 후보 고르기(court_docs · court_spec)와 같은 기준(수도권 부동산), 「24시간」은 그동안 받은 양.
+COLLECT_SQL = """
+with base as (
+  select c.case_id, c.docs_checked_at, i.item_no, i.sale_date
+  from core.items i join core.cases c using (case_id)
+  where i.sido in ('서울특별시', '경기도', '인천광역시') and coalesce(i.usage_name, '') !~ '자동차|중기|선박|항공기'
+    and i.status_code is distinct from 'gone' and i.sale_date between current_date - 60 and current_date + 45),
+k as (select distinct case_id, doc_kind, fetched_at > now() - interval '1 day' as fresh from raw.court_doc_raw),
+det as (select distinct case_id from k where doc_kind like 'item_detail_%%'),
+st as (select case_id, max(fetched_at)::date as d from raw.court_doc_raw where doc_kind = 'status_report' group by 1),
+cs as (select b.case_id, min(b.sale_date) as sd, greatest(max(b.docs_checked_at)::date, max(st.d)) as last
+       from base b left join st using (case_id) where b.sale_date between current_date - 7 and current_date + 21 group by 1)
+select
+ (select count(*) from base b where b.sale_date between current_date and current_date + 7 and b.item_no is not null
+    and b.case_id in (select case_id from det)
+    and not exists (select 1 from k where k.case_id = b.case_id and k.doc_kind = 'spec_' || b.item_no)) as spec_soon,
+ (select count(*) from base b where b.sale_date between current_date - 60 and current_date - 1 and b.item_no is not null
+    and b.case_id in (select case_id from det)
+    and not exists (select 1 from k where k.case_id = b.case_id and k.doc_kind = 'spec_' || b.item_no)) as spec_old,
+ (select count(*) from k where fresh and doc_kind like 'spec\\_%%') as got_spec,
+ (select count(*) from cs where sd >= current_date and (last is null or (sd - current_date <= 7 and last < sd - 7))) as archive_before,
+ (select count(*) from cs where sd < current_date and (last is null or last <= sd)) as archive_after,
+ (select count(distinct case_id) from k where fresh and doc_kind in ('status_report', 'deliveries')) as got_archive,
+ (select count(distinct b.case_id) from base b where b.sale_date between current_date and current_date + 45
+    and b.case_id not in (select case_id from det)) as details,
+ (select count(distinct case_id) from k where fresh and doc_kind like 'item_detail_%%') as got_details,
+ (select count(distinct b.case_id) from base b where b.sale_date between current_date and current_date + 14
+    and not exists (select 1 from core.item_photos p where p.case_id = b.case_id)) as photos,
+ (select count(distinct case_id) from core.item_photos where created_at > now() - interval '1 day') as got_photos,
+ (select max(started_at) from ops.job_runs where started_at > now() - interval '3 days'
+    and job_id not in ('docs_pc', 'court_docs', 'court_spec')) as pc1_at,
+ (select max(started_at) from ops.job_runs where started_at > now() - interval '3 days' and job_id = 'docs_pc') as pc2_at
+"""
+PC2_LATE_MIN = 90  # 이만큼 넘게 2번 PC 소식이 없으면 주황(court_hourly.DOCS_ALIVE_MIN 과 같게)
+
+
+def collect() -> dict[str, Any] | None:
+    """밀린 자료(남은 양 · 24시간 받은 양) · PC 상태 · 최근 법원 막힘 — 못 읽으면 None(화면의 다른 칸은 그대로)."""
+    try:
+        with connect() as c:
+            r = c.execute(COLLECT_SQL).fetchone()
+            block = c.execute(
+                """select started_at, job_id, left(message, 160) as message from ops.job_runs
+                   where started_at > now() - interval '7 days' and message like '%%비정상%%'
+                   order by started_at desc limit 1"""
+            ).fetchone()
+    except Exception:  # noqa: BLE001
+        return None
+    if not r:
+        return None
+    return {
+        "backlog": [
+            {"key": "spec_soon", "left": r["spec_soon"], "got": r["got_spec"]},
+            {"key": "spec_old", "left": r["spec_old"], "got": None},
+            {"key": "archive_before", "left": r["archive_before"], "got": r["got_archive"]},
+            {"key": "archive_after", "left": r["archive_after"], "got": None},
+            {"key": "details", "left": r["details"], "got": r["got_details"]},
+            {"key": "photos", "left": r["photos"], "got": r["got_photos"]},
+        ],
+        "pc1_at": r["pc1_at"],
+        "pc2_at": r["pc2_at"],
+        "pc2_late_min": PC2_LATE_MIN,
+        "block": block,
     }
 
 
