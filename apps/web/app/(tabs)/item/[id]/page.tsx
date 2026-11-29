@@ -4,6 +4,8 @@ import { useFresh } from "@/lib/api/fresh";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { LoadError } from "@/components/load-error";
+import { NeedLogin } from "@/components/need-login";
+import { copy } from "@/lib/copy.ko";
 import { SkDetail } from "@/components/skeleton";
 import { gateStatus, isNotFound } from "@/lib/api/client";
 import { GateBlock } from "@/components/gate-block";
@@ -34,12 +36,14 @@ export default function Item() {
 
   const [failed, setFailed] = useState(false);
   const [gate, setGate] = useState<402 | 429 | null>(null);
+  const [needLogin, setNeedLogin] = useState(false);
   const fresh = useFresh(); // 지난번 자료를 먼저 그리고, 새 자료가 오면 다시 그림
   const seen = useRef<string | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     setFailed(false);
     setGate(null);
+    setNeedLogin(false);
     fetchItem(decodeURIComponent(id))
       .then((x) => {
         setD(x);
@@ -56,7 +60,11 @@ export default function Item() {
       .catch((e: unknown) => {
         const g = gateStatus(e);
         if (g === 402 || g === 429) setGate(g);
+        else if (g === 401)
+          setNeedLogin(true); // 11/29: 로그인이 풀렸으면 오류 대신 로그인 화면
         else if (isNotFound(e)) setD(null);
+        // 11/29: 배포 직후 · 막 로그인한 때의 한 번 실패는 1초 뒤 저절로 다시(그래도 안 되면 오류 화면)
+        else if (tries === 0) setTimeout(() => setTries(1), 1000);
         else setFailed(true);
       });
   }, [id, tries, fresh]);
@@ -68,6 +76,7 @@ export default function Item() {
         <GateBlock status={gate} itemId={decodeURIComponent(id)} />
       </main>
     );
+  if (needLogin && d === undefined) return <NeedLogin title="" body={copy.needLogin.item} />;
   if (failed && d === undefined)
     return (
       <main className="page">

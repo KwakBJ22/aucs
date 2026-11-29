@@ -93,5 +93,10 @@ export function userLabel(s: Session): string {
 
 export async function signOut(): Promise<void> {
   clearMeCache();
+  try {
+    localStorage.removeItem("aucs_had_login"); // 스스로 로그아웃 — 「잃음」 기록과 가름(track.ts HAD_LOGIN)
+  } catch {
+    /* 저장 못 함 */
+  }
   await supabase?.auth.signOut();
 }

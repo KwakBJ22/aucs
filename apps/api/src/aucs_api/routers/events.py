@@ -13,7 +13,9 @@ from aucs_api.auth.user import current_user_id
 from aucs_api.db import connect
 
 router = APIRouter()
-KINDS = {"view", "start_done", "item_view", "watch_add", "calc", "bid_sheet", "login", "alert_on"}
+# auth_lost · auth_boot(11/29): 브라우저가 로그인을 잃은 순간 — item_id 칸에 까닭(사건:화면:칸 남음) 짧게
+KINDS = {"view", "start_done", "item_view", "watch_add", "calc", "bid_sheet", "login", "alert_on",
+         "auth_lost", "auth_boot"}  # fmt: skip
 _ANON = re.compile(r"^[A-Za-z0-9-]{8,40}$")
 
 
