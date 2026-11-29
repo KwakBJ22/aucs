@@ -166,3 +166,11 @@ def test_release_wordings_11_27():
     # 가등기는 인수 그대로
     f = spec_facts({"keep": "갑구 6번 소유권이전청구권가등기는 매수인이 인수함. 을구 9번 주택임차권등기(다만, 서울보증보험의 말소동의 확약서가 제출됨)"})
     assert f.get("prior_assumed_rights") and not f.get("superficies_released")
+
+
+def test_doc_tenants_before_status_report_wording() -> None:
+    """11/30: 현황조사서를 받기 전이면 「현황조사서에 없는」이라 하지 않음."""
+    pre = [s for s in signals({"doc_tenants": {"n": 2, "lease_only": False, "pre": True}}) if s.rule_id == "risk.tenant_unlisted"]
+    post = [s for s in signals({"doc_tenants": {"n": 2, "lease_only": False, "pre": False}}) if s.rule_id == "risk.tenant_unlisted"]
+    assert pre[0].title.startswith("법원 문건에 임차인 2명") and "현황조사서에 없는" not in pre[0].title
+    assert post[0].title.startswith("현황조사서에 없는 임차인 2명")

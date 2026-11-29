@@ -449,6 +449,7 @@ def build_facts(
     has_status_report: bool,
     commercial_over_limit: bool = False,
     case_tenants: bool | None = None,
+    case_names: list[str] | None = None,
 ) -> dict[str, Any]:
     """물건·문건·임차인 → 위험 신호 규칙이 읽는 사실 묶음 (순수 함수)."""
     cats = {e["category"] for e in events}
@@ -467,13 +468,26 @@ def build_facts(
         "claim_after_deadline": any(e["after_deadline"] for e in events),
         "commercial_over_limit": commercial_over_limit,
         **({"tenants_checked": False} if not has_status_report else {}),
-        # 문건 임차인은 호를 몰라, 사건 현황조사서에 임차인이 하나도 없을 때만(다른 호 임차인을 이 호에 붙이지 않음)
-        **(
-            {"doc_tenants": dt}
-            if not (tenants if case_tenants is None else case_tenants) and (dt := doc_tenants(events))
-            else {}
+        # 문건 임차인은 호를 몰라 사건 전체로 봄. 11/30 대표님: 사건 임차인 표에 한 명이라도 있으면 통째로 안 보던 것을
+        #   이름 첫 글자로 맞대어 표에 없는 사람만 셈 · 현황조사서를 받기 전이면 「현황조사서에 없는」이라 하지 않음(pre)
+        **_doc_facts(
+            events,
+            bool(tenants if case_tenants is None else case_tenants),
+            case_names,
+            has_status_report,
         ),
     }
+
+
+def _doc_facts(
+    events: list[dict[str, Any]], has_tenants: bool, names: list[str] | None, has_sr: bool
+) -> dict[str, Any]:
+    """문건 임차인 사실: 사건 임차인 표가 비었으면 문건 임차인 전부, 표에 이름이 있으면 표에 없는 사람만,
+    표는 있는데 이름을 모르면(맞대 볼 수 없음) 내지 않음."""
+    if has_tenants and not names:
+        return {}
+    dt = doc_tenants(events, names if has_tenants else None)
+    return {"doc_tenants": dt | {"pre": not has_sr}} if dt else {}
 
 
 def rehab_resumed(events: list[dict[str, Any]]) -> bool:
@@ -489,13 +503,21 @@ def rehab_resumed(events: list[dict[str, Any]]) -> bool:
 _DOC_TENANT = re.compile(r"^\s*(?:주택|상가)?임차(권자|인)\s+([^\s(]+)")
 
 
-def doc_tenants(events: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """문건 · 송달에 이름이 나온 임차인 · 임차권자(가린 이름 기준). 없으면 None."""
+def doc_tenants(events: list[dict[str, Any]], known: list[str] | None = None) -> dict[str, Any] | None:
+    """문건 · 송달에 이름이 나온 임차인 · 임차권자(가린 이름 기준) 가운데 임차인 표(known — 이름들)에 없는 사람. 없으면 None.
+
+    문건 이름은 첫 글자만 보임(「이OO」) → 표 이름 첫 글자와 한 사람씩 짝지음(같은 성 두 사람이면 둘 다 있어야 짝).
+    known 이 None 이면 표를 보지 않음(예전처럼 — 사건 임차인 표가 비었을 때)."""
     who: dict[str, str] = {}
     for e in events:
         if m := _DOC_TENANT.match(e.get("text") or ""):
             lease = m.group(1) == "권자" and who.get(m.group(2)) != "tenant"
             who[m.group(2)] = "lease" if lease else "tenant"
+    left = [str(x)[:1] for x in known or [] if x]
+    for name in list(who):
+        if name[:1] in left:
+            left.remove(name[:1])
+            del who[name]
     if not who:
         return None
     return {"n": len(who), "lease_only": all(v == "lease" for v in who.values())}
@@ -677,6 +699,7 @@ def analyze_item(
         has_sr, poss = sr is not None, (sr or {}).get("poss") or ""
     # 그 호 임차인만(호를 모르는 줄은 사건 전체로 — 11/24 수원 2025타경57005)
     case_tenants = bool(tenants)
+    case_names = [str(t["name_raw"]) for t in tenants if t.get("name_raw")]
     tenants = [t for t in tenants if t.get("item_id") in (None, item["item_id"])]
     # 보증기관이 넘겨받은 보증금은 원래 임차인과 한 사람(11/27 — 두 번 더하고 「배당요구 없음」으로 셈, 진행 67건)
     tenants = [
@@ -704,7 +727,9 @@ def analyze_item(
     # 11/27 대표님: 법원이 현황조사서를 올렸을 때(매각기일 2주 안)인데 우리가 못 받았으면 손님 글을 내지 않음 —
     # 「올라오면 정리해 드려요」는 정말 아직 안 올라왔을 때만. 못 받은 물건은 추천 「위험 없음」에서 뺌(tenants_missing)
     sr_due = bool(item.get("sale_date")) and (item["sale_date"] - today).days <= SR_POSTED_DAYS
-    facts = build_facts(item, events, tenants, has_sr or sr_due, over, case_tenants=case_tenants)
+    facts = build_facts(
+        item, events, tenants, has_sr or sr_due, over, case_tenants=case_tenants, case_names=case_names
+    )
     for k, v in (*af.items(), *pf.items()):
         facts.setdefault(k, v)
     if apr["price_date"]:  # 가격시점 — 감정가 저평가 · 오래된 감정 신호가 읽음

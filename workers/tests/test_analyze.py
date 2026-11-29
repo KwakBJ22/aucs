@@ -73,6 +73,12 @@ def test_doc_tenants_from_deliveries():
     assert doc_tenants(ev)["n"] == 2
     assert build_facts({}, ev, [], True)["doc_tenants"]["n"] == 2
     assert "doc_tenants" not in build_facts({}, ev, [{"move_in_date": None}], True)
+    # 11/30: 임차인 표에 이름이 있으면 첫 글자로 맞대어 표에 없는 사람만 · 현황조사서 전이면 pre
+    one = build_facts({}, ev, [{"move_in_date": None}], True, case_tenants=True, case_names=["김철수"])
+    assert one["doc_tenants"]["n"] == 1 and one["doc_tenants"]["pre"] is False
+    both = build_facts({}, ev, [{"move_in_date": None}], True, case_tenants=True, case_names=["김철수", "이영희"])
+    assert "doc_tenants" not in both
+    assert build_facts({}, ev, [], False)["doc_tenants"]["pre"] is True
 
 
 def test_rehab_resumed():

@@ -201,11 +201,13 @@ def signals(f: dict[str, Any]) -> list[Signal]:
     if (dt := f.get("doc_tenants")) and not (f.get("lease_reg_released") and dt.get("lease_only")):
         # 현황조사서에 임차인이 없는데(폐문 등) 법원 문건(송달 · 접수)에는 임차인 · 임차권자가 있음(11/24 —
         # 진행 물건 765건이 「임차인 없음」으로 보였음). 대항력은 모르니 확인 필요로만
-        add(
-            "risk.tenant_unlisted", "mid",
-            f"현황조사서에 없는 임차인 {dt['n']}명 — 법원 문건에 있어요 · 매각물건명세서 · 등기부로 확인",
-            Status.NEEDS_CHECK, n=dt["n"],
-        )  # fmt: skip
+        # 11/30 대표님: 현황조사서를 받기 전이면 「현황조사서에 없는」이라 하지 않음(서류가 없을 뿐)
+        title = (
+            f"법원 문건에 임차인 {dt['n']}명이 있어요 — 매각물건명세서 · 등기부로 확인"
+            if dt.get("pre")
+            else f"현황조사서에 없는 임차인 {dt['n']}명 — 법원 문건에 있어요 · 매각물건명세서 · 등기부로 확인"
+        )
+        add("risk.tenant_unlisted", "mid", title, Status.NEEDS_CHECK, n=dt["n"])
     if doubt := f.get("tenant_doubt"):  # 가짜 임차인 의심(11/15) — 단정하지 않고 확인 필요로만
         add(
             "risk.tenant_doubt",
