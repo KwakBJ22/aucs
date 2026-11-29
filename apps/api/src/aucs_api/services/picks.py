@@ -48,7 +48,7 @@ _TABLE_SQL = add_cols(
 # 11/14 배포 뒤 잼: 칸마다 카드 칸까지 300줄씩 받으면 분석 글을 물건마다 풀어 한 번에 1초씩(세 번 3초) → 가벼운 줄은 0.1초
 _LIGHT_SQL = f"""
 select i.item_id, i.sale_date, i.status_code, c.court_code, c.case_no, i.sigungu, i.gu,
-       i.building_desc, ps.score, ps.likely_fail
+       i.building_desc, i.usage_name, ps.score, ps.likely_fail
 from core.items i
 join core.cases c using (case_id)
 join analysis.pick_scores ps on ps.item_id = i.item_id and ps.purpose = %(pp)s
@@ -101,6 +101,7 @@ def light_card(r: dict[str, Any], today: date) -> dict[str, Any]:
         "case_no": r["case_no"],
         "place": " ".join(x for x in [r["sigungu"], r["gu"]] if x),
         "building": r["building_desc"],
+        "usage": r["usage_name"],  # 11/29: 메인 고를 때 같은 종류 4건까지
         "d_day": (r["sale_date"] - today).days if r["sale_date"] else None,
     }
 

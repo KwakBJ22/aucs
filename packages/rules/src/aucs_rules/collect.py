@@ -13,7 +13,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from aucs_rules.pick import _won_short, assumes_debt, expected_price, overvalued
+from aucs_rules.pick import _won_short, assumes_debt, expected_price, market_trust, overvalued
 from aucs_rules.result import RuleResult, Status
 from aucs_rules.sale_rate import judge_failed
 from aucs_rules.walk import station_name, walk_estimate
@@ -51,7 +51,8 @@ def collect(x: CollectInput) -> RuleResult:
     deep = overvalued(app, mn, x.failed_count, a)  # 11/26: 많이 유찰된 물건은 「싸게 살 여지」에서도 뺌
     if market and not fatal and not debt:
         gap = market - expect
-        if not deep and gap >= max(10_000_000, market * 0.1):
+        # 11/29: 같은 단지 1년 3건 이상 시세일 때만 「싸게 살 여지」
+        if not deep and market_trust(a.get("market")) >= 1.0 and gap >= max(10_000_000, market * 0.1):
             pct = round(gap * 100 / market)  # 비율 순으로 늘어놓으므로 이유에도 비율을(11/7)
             out["cheap"] = {
                 "reason": f"시세보다 {_won_short(gap)}({pct}%) 낮게 살 여지",

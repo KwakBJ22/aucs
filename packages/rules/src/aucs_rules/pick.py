@@ -75,6 +75,22 @@ def overvalued(
     ) >= OVERVALUED_FAILS or min_price_krw * 100 < appraisal_krw * OVERVALUED_RATE
 
 
+VALUE_FULL = 0.40  # 예상 낙찰가가 시세보다 이만큼 싸면 「싼 정도」 만점(11/29 — 25%면 다 만점이라 점수가 94에 몰렸음)
+
+
+def market_trust(market: dict[str, Any] | None) -> float:
+    """시세를 얼마나 믿나(11/29 대표님): 같은 단지 1년 3건 이상 = 1.0 · 다른 종류 거래로 셈 · 2년치 2건 이상 = 0.6 ·
+    그 밖(2년치 1건 · 주변 500m) = 0.5 · 없음 = 0. 1.0 일 때만 「시세보다 ○ 낮게」를 이유로 냄."""
+    if not market or not market.get("price_krw"):
+        return 0.0
+    lv, n = market.get("level"), market.get("n") or 0
+    if lv == 1 and n >= 3:
+        return 0.6 if market.get("other_kind") else 1.0
+    if lv == 2 and n >= 2:
+        return 0.6
+    return 0.5
+
+
 def _clamp(x: float, lo: float = 0.0, hi: float = 1.0) -> float:
     return max(lo, min(hi, x))
 
@@ -148,8 +164,9 @@ def pick_score(x: PickInput, purpose: str | None = None) -> RuleResult:
     market = (a.get("market") or {}).get("price_krw")
     if market and expect:
         gap = market - expect
-        r_value = _clamp(gap / market / 0.25)
-        if gap >= 10_000_000:
+        trust = market_trust(a.get("market"))
+        r_value = _clamp(gap / market / VALUE_FULL) * trust
+        if gap >= 10_000_000 and trust >= 1.0:  # 11/29: 근거가 약한 시세로는 「싸다」를 앞세우지 않음
             reasons.append(f"시세보다 {_won_short(gap)} 낮게 살 여지")
     elif app and mn:
         # 시세가 없으면 감정가 대비로만 — 믿을 만하지 않아 낮게. 유찰이 많을수록 「싸다」가 아니라
@@ -178,6 +195,8 @@ def pick_score(x: PickInput, purpose: str | None = None) -> RuleResult:
             safety -= 5
             flagged += 1
     if (a.get("tenant_count") or 0) > 0:
+        safety -= 3
+    elif a.get("possession_unknown"):  # 11/29: 폐문부재로 임차인을 못 만난 물건이 「임차인 0명」으로 앞서지 않게
         safety -= 3
     r_safety = max(0.0, safety) / 25
     # 11/27: 법원에 올라왔는데 현황조사서를 못 받은 물건은 「위험 신호 없음」이라 하지 않음
@@ -266,27 +285,42 @@ def case_key(r: dict[str, Any]) -> str:
 
 
 def diversify(
-    rows: list[dict[str, Any]], n: int, per_gu: int = 2, skip_cases: set[str] | None = None
-) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]], n: int, per_gu: int = 2, skip_cases: set[str] | None = None,
+    per_court: int = 3, per_kind: int = 4,
+) -> list[dict[str, Any]]:  # fmt: skip
     """점수 순 목록에서 같은 사건·같은 단지는 1건, 같은 구는 per_gu 건까지만 골라 n 건.
-    skip_cases: 앞 칸에 이미 나온 사건(같은 사건의 다른 호실이 또 나오지 않게, 11/9)."""
+    skip_cases: 앞 칸에 이미 나온 사건(같은 사건의 다른 호실이 또 나오지 않게, 11/9).
+    11/29 대표님: 같은 법원 per_court · 같은 종류(빌라 등) per_kind 건까지 — 메인이 인천 빌라로만 차지 않게.
+    종류는 줄에 usage 가 있을 때만 셈."""
     out: list[dict[str, Any]] = []
     seen_bld: set[str] = set()
     seen_case: set[str] = set(skip_cases or ())
     gu_n: dict[str, int] = {}
+    court_n: dict[str, int] = {}
+    kind_n: dict[str, int] = {}
     for r in rows:
         bld = f"{r.get('place')}|{r.get('building')}"
         gu = str(r.get("place") or "")
+        court = str(r.get("court") or "")
+        kind = usage_kind(r.get("usage")) if r.get("usage") else ""
         if case_key(r) in seen_case:
             continue
         if r.get("building") and bld in seen_bld:
             continue
         if gu_n.get(gu, 0) >= per_gu:
             continue
+        if court and court_n.get(court, 0) >= per_court:
+            continue
+        if kind and kind_n.get(kind, 0) >= per_kind:
+            continue
         out.append(r)
         seen_bld.add(bld)
         seen_case.add(case_key(r))
         gu_n[gu] = gu_n.get(gu, 0) + 1
+        if court:
+            court_n[court] = court_n.get(court, 0) + 1
+        if kind:
+            kind_n[kind] = kind_n.get(kind, 0) + 1
         if len(out) >= n:
             break
     return out

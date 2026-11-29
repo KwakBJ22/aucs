@@ -6,7 +6,7 @@ from aucs_rules.collect import CollectInput, collect
 def _x(**kw: object) -> CollectInput:
     base: dict[str, object] = dict(
         appraisal_krw=500_000_000, min_price_krw=350_000_000, is_share=False, is_special=False,
-        analysis={"market": {"price_krw": 600_000_000}, "sale_rate": {"p50": 80},
+        analysis={"market": {"price_krw": 600_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80},
                   "signals": [], "tenant_count": 0},
     )  # fmt: skip
     base.update(kw)

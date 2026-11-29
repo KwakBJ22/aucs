@@ -7,7 +7,7 @@ def _x(**kw: object) -> PickInput:
     base: dict[str, object] = dict(
         usage="아파트", appraisal_krw=500_000_000, min_price_krw=350_000_000, failed_count=1,
         area_m2=84.0, is_share=False, is_special=False, d_day=20,
-        analysis={"market": {"price_krw": 520_000_000}, "sale_rate": {"p50": 80},
+        analysis={"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80},
                   "court_cell": {"p50": 85}, "signals": [], "tenant_count": 0},
     )  # fmt: skip
     base.update(kw)
@@ -73,10 +73,10 @@ def test_overvalued_without_market_not_picked() -> None:
 def test_assumed_debt_not_picked_and_unknown_not_safe() -> None:
     """11/9 강남 논현동: 선순위 임차권 인수 물건이 「시세보다 2억 싸게」로 추천 1위였음."""
     t1 = {"ftype": "T1", "level": "high", "status": "추정", "title": "선순위 임차권 인수"}
-    a = {"market": {"price_krw": 520_000_000}, "sale_rate": {"p50": 80}, "signals": [t1]}
+    a = {"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80}, "signals": [t1]}
     assert pick_score(_x(analysis=a)).value["excluded"] == "떠안는 돈 있음"
     unk = {"level": "info", "status": "모름", "title": "임차인 자료 미확인"}
-    b = {"market": {"price_krw": 520_000_000}, "sale_rate": {"p50": 80}, "signals": [unk]}
+    b = {"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80}, "signals": [unk]}
     assert "위험 신호 없음" not in pick_score(_x(analysis=b)).value["reasons"]
 
 
@@ -104,3 +104,28 @@ def test_absurd_rent_yield_is_ignored() -> None:
     assert (
         v["parts"]["yield"] == pick_score(_x(), "rent").value["parts"]["yield"]
     )  # 모를 때와 같은 점수
+
+
+def test_market_trust_and_possession_11_29() -> None:
+    """11/29 대표님: 근거가 약한 시세는 「싸다」를 덜 믿고 이유로 안 냄 · 폐문부재는 임차인 있는 물건처럼 조금 깎음."""
+    from aucs_rules.pick import market_trust
+
+    assert market_trust({"price_krw": 1, "level": 1, "n": 3}) == 1.0
+    assert market_trust({"price_krw": 1, "level": 1, "n": 5, "other_kind": "apt"}) == 0.6
+    assert market_trust({"price_krw": 1, "level": 2, "n": 2}) == 0.6
+    assert market_trust({"price_krw": 1, "level": 2, "n": 1}) == 0.5
+    assert market_trust(None) == 0.0
+    weak = {"market": {"price_krw": 520_000_000, "level": 2, "n": 2}, "sale_rate": {"p50": 80}, "signals": []}
+    strong = {**weak, "market": {"price_krw": 520_000_000, "level": 1, "n": 5}}
+    w, s = pick_score(_x(analysis=weak)).value, pick_score(_x(analysis=strong)).value
+    assert s["score"] > w["score"]
+    assert not any(r.startswith("시세보다") for r in w["reasons"])
+    pu = pick_score(_x(analysis={**strong, "possession_unknown": True})).value
+    assert pu["score"] < s["score"]
+
+
+def test_diversify_court_kind_11_29() -> None:
+    rows = [{"court": "인천", "case_no": f"c{i}", "place": f"구{i}", "building": f"b{i}", "usage": "다세대"}
+            for i in range(6)] + [{"court": "수원", "case_no": "s1", "place": "x", "building": "y", "usage": "아파트"}]  # fmt: skip
+    got = diversify(rows, 8)
+    assert sum(r["court"] == "인천" for r in got) == 3 and got[-1]["court"] == "수원"
