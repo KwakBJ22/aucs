@@ -122,3 +122,22 @@ def test_fragments_one_person() -> None:
     r = rows[0]
     assert r["name"] == "박수연" and r["deposit_krw"] == 210_000_000 and r["part"] == "601호"
     assert r["move_in_date"] == date(2022, 6, 21) and r["claim_date"] == date(2025, 12, 31)
+
+
+def test_nameless_row_goes_to_matching_person() -> None:
+    # 서울남부 2024타경6257: 이름은 사람마다 세 줄(등기 · 현황조사 · 권리신고) 가운데 — 등기 줄은 뒤 사람 몫.
+    # 예전엔 앞 사람 이름을 붙여 「김민수 202호 1억」이 따로 생겼음(한 사람 두 번 셈)
+    rows = _rows("spec_words_6257.json")
+    assert [(r["name"], r["deposit_krw"]) for r in rows] == [
+        ("권상수", 125_000_000),
+        ("김민수", 5_000_000),
+        ("김민혁", 100_000_000),
+    ]
+    assert rows[2]["part"] == "202호" and rows[2]["claim_date"] == date(2025, 2, 15)
+
+
+def test_name_over_two_rows_is_one_person() -> None:
+    # 서울북부 2026타경50142: 「주식회사에이치와이디자인」이 다섯 줄로 현황조사 · 권리신고 두 본 줄에 걸침 → 한 사람
+    rows = _rows("spec_words_50142.json")
+    assert [r["name"] for r in rows] == ["주식회사에이치와이디자인"]
+    assert rows[0]["deposit_krw"] == 30_000_000 and rows[0]["claim_date"] == date(2026, 3, 30)

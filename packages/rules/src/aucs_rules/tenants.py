@@ -55,7 +55,8 @@ def power_tenants(tenants: list[Tenant], base_date: date | None) -> dict[str, An
     }
 
 
-GUARANTOR = re.compile(r"보증공사|보증보험|주택금융|도시보증|주택도|에스지아이|SGI|HUG|\(임차인", re.I)
+# 11/30: 한국토지주택공사(LH 전세임대 — LH 가 계약자, 입주자가 사는 사람) 도 같은 임대차 두 줄
+GUARANTOR = re.compile(r"보증공사|보증보험|주택금융|도시보증|주택도|토지주택공사|에스지아이|SGI|HUG|\(임차인", re.I)
 
 
 def merge_guarantor(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

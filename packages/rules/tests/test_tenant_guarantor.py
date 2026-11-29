@@ -55,3 +55,14 @@ def test_unknown_deposit_not_unclaimed() -> None:
           Tenant(move_in_date=date(2022, 9, 13))]  # fmt: skip
     tp = power_tenants(ts, date(2023, 1, 1))
     assert tp and tp["n"] == 2 and tp["deposit_krw"] == 148_000_000 and tp["unclaimed"] is False
+
+
+def test_lh_jeonse_rental_one_tenancy() -> None:
+    # 2024타경144128(11/30): LH 전세임대 — 입주자 줄과 한국토지주택공사 줄(배당요구는 LH 쪽)이 같은 1.26억
+    d = date(2023, 3, 30)
+    rows = [
+        {"name_raw": "김기정", "move_in_date": d, "claim_date": None, "deposit_krw": 126_000_000},
+        {"name_raw": "한국토지주택공사", "move_in_date": d, "claim_date": date(2025, 2, 17), "deposit_krw": 126_000_000},
+    ]
+    out = merge_guarantor(rows)
+    assert len(out) == 1 and out[0]["name_raw"] == "김기정" and out[0]["claim_date"] == date(2025, 2, 17)

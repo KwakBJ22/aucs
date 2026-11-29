@@ -172,10 +172,13 @@ def parse_tenants(ws: list[Word]) -> dict[str, Any]:
     if not mains:
         return {"none": none, "rows": []}
     recs: list[dict[str, list[str]]] = [{} for _ in mains]
+    name_at: list[list[tuple[int, float]]] = [[] for _ in mains]  # 이름 낱말의 (쪽, y)
 
     def put(r: int, w: Word) -> None:
         c = _col(w[2] + 1, cols)
         recs[r].setdefault(c, []).append(w[4])
+        if c == "name":
+            name_at[r].append((w[0], w[1]))
 
     # 본 줄 사이를 가장 넓은 틈에서 나눔 → 줄 i 가 몇 번째 본 줄 몫인지
     owner = [0] * len(lines)
@@ -215,7 +218,7 @@ def parse_tenants(ws: list[Word]) -> dict[str, Any]:
                 )
                 put(near, w)
     rows: list[dict[str, Any]] = []
-    for r in recs:
+    for k_rec, r in enumerate(recs):
         name = _join(r.get("name", []))
         dates_in = DATE.findall(_join_dates(r.get("move_in", [])))
         dates_fx = DATE.findall(_join_dates(r.get("fixed", [])))
@@ -232,6 +235,7 @@ def parse_tenants(ws: list[Word]) -> dict[str, Any]:
             "fixed_date": parse_dot_date(dates_fx[0]) if dates_fx else None,
             "claim_date": parse_dot_date(claim_t),
             "claim_text": claim_t or None,
+            "_k": k_rec,
         }
         if not row["name"] and rows:
             prev = rows[-1]
@@ -256,12 +260,61 @@ def parse_tenants(ws: list[Word]) -> dict[str, Any]:
                     elif k in ("title", "period") and v and prev.get(k) and v not in prev[k]:
                         prev[k] = prev[k] + v
                 continue
-            row["name"] = prev[
-                "name"
-            ]  # 이름 칸이 두 줄을 한 칸으로 묶은 경우(같은 사람 · 출처만 다름)
-            row["name_shared"] = True
+            row["name_shared"] = True  # 이름 칸이 여러 줄을 한 칸으로 묶은 경우 — 이름은 아래 _borrow_names 가 정함
         rows.append(row)
+    _borrow_names(rows)
+    # 한 이름이 여러 줄로 두 본 줄에 걸쳐 갈라진 것(「주식회 / 사 / 에이치 | 와이디 / 자인」, 서울북부 2026타경50142):
+    # 앞 칸 마지막 이름 줄과 뒤 칸 첫 이름 줄이 칸 안 줄 간격만큼 붙어 있고 두 줄이 같은 임대차(전입 · 보증금 같고
+    # 다른 값 없음)일 때만 한 이름. 외국인 두 사람 이름이 붙어 있어도 전입이 달라 잇지 않음(서울동부 2025타경51836)
+    for a, b in zip(rows, rows[1:], strict=False):
+        ka, kb = a["_k"], b["_k"]
+        na, nb = name_at[ka], name_at[kb]
+        if (kb == ka + 1 and na and nb and na[-1][0] == nb[0][0] and 0 < na[-1][1] - nb[0][1] <= NAME_LINE_GAP
+                and a.get("name") != b.get("name") and _same_tenancy(a, b) >= 2):  # fmt: skip
+            a["name"] = b["name"] = _join(recs[ka].get("name", []) + recs[kb].get("name", []))
+    for r in rows:
+        r.pop("_k", None)
     return {"none": none and not rows, "rows": merge_same(fix_names(merge_fragments(rows)))}
+
+
+NAME_LINE_GAP = 15  # 한 칸 안 줄 간격(약 13) — 이보다 가까우면 같은 이름 칸
+
+
+def _same_tenancy(a: dict[str, Any], b: dict[str, Any]) -> int:
+    """두 줄이 같은 임대차로 보이는 정도 — 서로 다른 값이 있으면 -1, 아니면 같은 값 수(「미상」 호는 셈하지 않음)."""
+    n = 0
+    for k in ("move_in_date", "deposit_krw", "fixed_date", "part"):
+        x, y = a.get(k), b.get(k)
+        if k == "part" and "미상" in (x, y):
+            continue
+        if x is None or y is None:
+            continue
+        if x != y:
+            return -1
+        n += 1
+    return n
+
+
+def _borrow_names(rows: list[dict[str, Any]]) -> None:
+    """이름 없는 줄(이름 칸이 여러 줄을 한 칸으로 묶음)의 이름을 앞 · 뒤 줄 가운데 같은 임대차인 쪽에서 가져옴.
+
+    이름은 칸 가운데(보통 현황조사 줄)에 있어 위 줄(등기사항)은 뒤 사람, 아래 줄(권리신고)은 앞 사람 몫.
+    예전엔 늘 앞 사람 이름을 써서 다음 사람의 등기 줄이 앞 사람 것이 됐음(서울남부 2024타경6257 — 김민수 202호 1억,
+    한 사람을 두 번 셈). 같은 값이 없으면 예전처럼 앞 사람."""
+    named = [r.get("name") for r in rows]
+    for i, r in enumerate(rows):
+        if named[i] or not r.get("name_shared"):
+            continue
+        best, score = None, 0
+        for j in (i - 1, i + 1, i - 2, i + 2):
+            if 0 <= j < len(rows) and named[j]:
+                sc = _same_tenancy(r, rows[j])
+                if sc > score:
+                    best, score = j, sc
+        if best is None and i and named[i - 1]:
+            best = i - 1
+        if best is not None:
+            r["name"] = named[best]
 
 
 GUARANTORS = ("주택도시보증공사", "한국주택금융공사", "서울보증보험", "한국토지주택공사")
