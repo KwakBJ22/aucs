@@ -67,7 +67,6 @@ def _todo(red: list[dict[str, str]], n: dict[str, Any], tmp: list[str]) -> list[
             t["ack_job"] = p[1]  # 다시 돌릴 일이 아니면 「확인함」으로 넘김
         out.append(t)
     for key, text, go in (
-        ("review_wait", "감정평가서 확인 {}건 · 기계가 못 가른 것", "review"),
         ("reports_open", "제보 {}건", "review"),
         ("inq_open", "답 안 한 문의 {}건", "members"),
         ("refunds_wait", "환불 요청 {}건", "members"),
@@ -104,8 +103,6 @@ def today() -> dict[str, Any]:
                 (select count(*) from app.refund_requests where status = 'waiting') as refunds_wait,
                 (select count(*) from app.pay_orders where status = 'waiting') as pay_waiting,
                 (select count(*) from app.payments where auto_renew and renew_fails > 0) as renew_failed,
-                (select count(*) from app.contrib_uploads where kind = 'appraisal' and status = 'review'
-                   and note in ('ocr_none', 'ocr_other')) as review_wait,
                 (select count(distinct user_id) from app.academy_progress) as academy_users,
                 (select count(*) from app.academy_progress where key not like 'task:%') as academy_lessons,
                 (select max(computed_at) from analysis.pick_scores) as picks_at,
@@ -193,100 +190,8 @@ def ack_job(actor: str | None, job_id: str) -> bool | None:
     return bool(row)
 
 
-# 감정평가서 받기(11/14 대표님): 원본이 없는 사건을 홈에 뜨는 물건 → 역 가까운 물건 → 입찰일 순으로.
-# 관리자는 법원에서 받아 PC 의 받은 폴더에 두기만 하면 5분 작업(appraisal_folder.inbox)이 올림.
-_APPRAISAL_SQL = """
-select i.case_id, c.court_code, c.case_no, min(i.sale_date) as sale_date,
-       (array_agg(i.item_id order by i.sale_date, i.item_id))[1] as item_id,
-       (array_agg(concat_ws(' ', i.sigungu, i.gu, coalesce(i.building_desc, i.usage_name))
-                  order by i.sale_date, i.item_id))[1] as place,
-       min(p.rank) is not null as home, bool_or(s.item_id is not null) as station,
-       count(*) over () as total, count(min(p.rank)) over () as home_n,
-       sum(bool_or(s.item_id is not null)::int) over () as station_n
-from core.items i join core.cases c using (case_id)
-left join (select item_id, min(rn) as rank
-           from (select item_id, row_number() over (partition by purpose order by score desc) as rn
-                 from analysis.pick_scores) x
-           where rn <= 300 group by item_id) p on p.item_id = i.item_id
-left join analysis.collection_items s on s.item_id = i.item_id and s.key = 'station'
-where i.display_policy = 'public' and i.sale_date >= (now() at time zone 'Asia/Seoul')::date
-  and i.status_code is distinct from 'gone' and coalesce(i.usage_name, '') !~ %(vehicles)s
-  and not exists (select 1 from core.appraisal_files f where f.case_id = i.case_id)
-  and (%(sg)s::text is null or concat_ws(' ', left(i.sido, 2), i.sigungu, i.gu) = %(sg)s)
-  -- 11/27 대표님 「우선 받을 목록」: 법원이 지금 열어 둔 것(감정평가서는 매각기일 2주 전 ~ 매각기일)만
-  and (not %(soon)s or i.sale_date <= (now() at time zone 'Asia/Seoul')::date + 14)
-group by i.case_id, c.court_code, c.case_no
--- soon 이면 앞의 세 줄(입찰일 → 홈 → 역)이 순서를 정하고, soon 이 아니면 그 줄들은 모두 null(무시)
-order by case when %(soon)s then min(i.sale_date) end,
-         case when %(soon)s then min(p.rank) end nulls last,
-         case when %(soon)s then not bool_or(s.item_id is not null) end,
-         case when min(p.rank) is null then 2
-              when min(i.sale_date) <= (now() at time zone 'Asia/Seoul')::date + 14 then 0 else 1 end,  -- 홈 추천은 입찰 14일 안
-         min(p.rank), not bool_or(s.item_id is not null), min(i.sale_date), i.case_id
-offset %(offset)s limit %(limit)s"""
-APPRAISAL_PAGE = 30
-
-
-# 11/25 대표님: 관리자 위에서 시군구로 골라 받기 — 남은 사건이 있는 시군구와 건수(사건 단위)
-_APPRAISAL_AREAS_SQL = """
-select concat_ws(' ', left(i.sido, 2), i.sigungu, i.gu) as area,  -- 「서울 중구」 · 「인천 중구」를 가름
-       count(distinct i.case_id) as n  -- 11/26: 앞 줄 끝 주석에 묻혀 n 이 없어 「잠시 문제가 생겼어요」였음
-from core.items i
-where i.display_policy = 'public' and i.sale_date >= (now() at time zone 'Asia/Seoul')::date
-  and i.status_code is distinct from 'gone' and coalesce(i.usage_name, '') !~ %(vehicles)s
-  and not exists (select 1 from core.appraisal_files f where f.case_id = i.case_id)
-  and coalesce(i.sigungu, '') <> ''
-  -- 우선 받을 목록(soon)이면 건수도 그 목록 기준 — 목록과 시군구 건수가 같은 기준이어야 함(11/27)
-  and (not %(soon)s or i.sale_date <= (now() at time zone 'Asia/Seoul')::date + 14)
-group by 1 order by 1"""
-
-
-def appraisal_targets(offset: int = 0, sigungu: str | None = None, soon: bool = False) -> dict[str, Any]:
-    """감정평가서 원본이 없는 사건 30건씩(홈 노출 · 역 가까운 곳 먼저) + 받은 폴더의 마지막 결과.
-    soon = 우선 받을 목록(법원이 지금 열어 둔 입찰 14일 안만 — 기일이 지나면 법원에서 닫힘)."""
-    from aucs_rules.courts import COURTS
-    from aucs_rules.find_filter import VEHICLES
-
-    with connect() as c:
-        rows = c.execute(
-            _APPRAISAL_SQL,
-            {"vehicles": VEHICLES, "offset": offset, "limit": APPRAISAL_PAGE, "sg": sigungu or None, "soon": soon},
-        ).fetchall()
-        areas = (
-            c.execute(_APPRAISAL_AREAS_SQL, {"vehicles": VEHICLES, "soon": soon}).fetchall()
-            if offset == 0
-            else []
-        )
-        last = c.execute(
-            """select started_at, status, item_count, left(message, 500) as message from ops.job_runs
-               where job_id = 'appraisal_inbox' order by started_at desc limit 1"""
-        ).fetchone()
-    f = rows[0] if rows else {}
-    return {
-        "rows": [
-            {
-                "case_id": r["case_id"],
-                "item_id": r["item_id"],
-                "case_no": r["case_no"],
-                "place": r["place"],
-                "court": COURTS.get(r["court_code"], r["court_code"]),
-                "home": r["home"],
-                "station": r["station"],
-                "sale_date": r["sale_date"].isoformat() if r["sale_date"] else None,
-            }
-            for r in rows
-        ],  # fmt: skip
-        "total": int(f.get("total") or 0),
-        "home": int(f.get("home_n") or 0),
-        "station": int(f.get("station_n") or 0),
-        "next": offset + APPRAISAL_PAGE,
-        "last": last,
-        "areas": [{"area": a["area"], "n": int(a["n"])} for a in areas],
-    }
-
-
 def case_items(q: str) -> list[dict[str, Any]]:
-    """서류 올리기(11/18 대표님): 사건번호(2025타경12345 · 25-12345 · 12345)로 물건 찾기 — 30건까지, 입찰 늦은 순."""
+    """등기부 받기(11/18 대표님): 사건번호(2025타경12345 · 25-12345 · 12345)로 물건 찾기 — 30건까지, 입찰 늦은 순."""
     from aucs_rules.courts import COURTS
 
     from aucs_api.services.items import parse_query
@@ -297,8 +202,7 @@ def case_items(q: str) -> list[dict[str, Any]]:
     v = pq["case_no"] if pq["kind"] == "case" else "%" + pq["suffix"]
     with connect() as c:
         rows = c.execute(
-            """select i.item_id, c.court_code, c.case_no, i.item_no, i.address, i.usage_name, i.sale_date,
-                      exists (select 1 from core.appraisal_files f where f.case_id = i.case_id) as has_appraisal
+            """select i.item_id, c.court_code, c.case_no, i.item_no, i.address, i.usage_name, i.sale_date
                from core.items i join core.cases c using (case_id)
                where c.case_no like %s
                order by i.sale_date desc nulls last, c.court_code, i.item_no limit 30""",
@@ -313,7 +217,6 @@ def case_items(q: str) -> list[dict[str, Any]]:
             "address": r["address"],
             "usage": r["usage_name"],
             "sale_date": r["sale_date"].isoformat() if r["sale_date"] else None,
-            "has_appraisal": r["has_appraisal"],
         }
         for r in rows
     ]
@@ -1107,85 +1010,3 @@ def hidden_items() -> list[dict[str, Any]]:
                select item_id, null, null from core.onbid_items where display_policy = 'blocked'
                order by 1 limit 200"""
         ).fetchall()
-
-
-# 11/27 대표님: 관리자에서 받은 감정평가서를 그 줄에서 바로 올림(폴더 말고도). 큰 PDF(수십 MB)는 Vercel 이 못 받아
-# 화면이 보관함(appraisal-pdfs)에 바로 올리고(서명된 주소), 서버는 다 올라간 뒤 읽어 적기만 함.
-def _storage() -> tuple[str, dict[str, str]] | None:
-    from aucs_api import settings
-
-    if not settings.SUPABASE_URL or not settings.SUPABASE_SECRET_KEY:
-        return None
-    k = settings.SUPABASE_SECRET_KEY
-    return f"{settings.SUPABASE_URL}/storage/v1", {"apikey": k, "Authorization": f"Bearer {k}"}
-
-
-def _appraisal_path(case_id: str) -> str:
-    from aucs_workers.photos import safe_name
-
-    return f"{safe_name(case_id)}.pdf"
-
-
-def appraisal_upload_url(case_id: str) -> dict[str, Any]:
-    """이 사건 감정평가서를 올릴 서명된 주소(2시간)."""
-    import httpx
-
-    st = _storage()
-    if not st:
-        raise RuntimeError("파일 보관함 설정이 없어요")
-    with connect() as c:
-        if not c.execute("select 1 from core.cases where case_id = %s", (case_id,)).fetchone():
-            raise LookupError("사건을 찾지 못했어요")
-    base, h = st
-    r = httpx.post(f"{base}/object/upload/sign/appraisal-pdfs/{_appraisal_path(case_id)}",
-                   headers={**h, "x-upsert": "true"}, json={}, timeout=15)  # fmt: skip
-    if r.status_code >= 300:
-        raise RuntimeError(f"올릴 주소를 못 받았어요({r.status_code})")
-    return {"url": base + r.json()["url"]}
-
-
-def appraisal_uploaded(case_id: str) -> dict[str, Any]:
-    """보관함에 올라간 PDF 를 읽어 적음(감정평가서인지 · 이 사건인지 확인 — 아니면 지움)."""
-    import httpx
-    from aucs_workers.collectors.parse import checksum
-    from aucs_workers.extract.appraisal_pdf import case_numbers, read_pdf
-
-    st = _storage()
-    if not st:
-        raise RuntimeError("파일 보관함 설정이 없어요")
-    base, h = st
-    path = _appraisal_path(case_id)
-    r = httpx.get(f"{base}/object/appraisal-pdfs/{path}", headers=h, timeout=120)
-    if r.status_code != 200:
-        raise LookupError("올린 파일을 찾지 못했어요 · 다시 올려 주세요")
-    raw = r.content
-
-    def drop(why: str) -> dict[str, Any]:
-        httpx.request("DELETE", f"{base}/object/appraisal-pdfs", headers=h, json={"prefixes": [path]}, timeout=15)
-        return {"ok": False, "why": why}
-
-    if not raw.startswith(b"%PDF"):
-        return drop("not_pdf")
-    try:
-        data = {"from": "admin", **read_pdf(raw)}
-    except Exception:  # noqa: BLE001 — 깨진 PDF
-        return drop("broken")
-    head = str(data.get("head") or "")
-    with connect() as c:
-        if c.execute("select 1 from core.appraisal_files where case_id = %s", (case_id,)).fetchone():
-            return {"ok": True, "already": True}
-        case_no = case_id.split("-", 1)[-1]
-        nums = case_numbers(head)
-        if not data["scanned"] and ("감정평가" not in head or (nums and case_no not in nums)):
-            return drop("other_doc")
-        c.execute(
-            "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,'appraisal_pdf',%s,%s) on conflict do nothing",
-            (case_id, Jsonb(data), checksum(data)),
-        )
-        c.execute(
-            """insert into core.appraisal_files (case_id, appraisal_no, path, firm, pages, bytes)
-               values (%s,%s,%s,%s,%s,%s) on conflict (case_id) do nothing""",
-            (case_id, None, path, data.get("firm"), data.get("pages"), len(raw)),
-        )
-    return {"ok": True, "firm": data.get("firm"), "pages": data.get("pages"),
-            "points": len(data.get("points") or []), "scanned": bool(data.get("scanned"))}  # fmt: skip

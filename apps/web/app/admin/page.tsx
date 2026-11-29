@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import { AdminGate } from "@/components/admin/gate";
 import { AdminProvider } from "@/components/admin/ctx";
 import { signOut } from "@/lib/auth";
-import { AppraisalGet } from "@/components/admin/appraisal-get";
 import { DocsGet } from "@/components/admin/docs-get";
 import { SpecGet } from "@/components/admin/spec-get";
 import { BroadcastView } from "@/components/admin/broadcasts";
@@ -86,13 +85,8 @@ export default function AdminPage() {
                   <ReviewView />
                 </>
               )}
-              {/* 서류 올리기 = 찾아서 감정평가서 · 등기부등본 받기 + 감정평가서 받을 목록(11/24 대표님) — 받은 파일은 PC 가 폴더로 옮겨 올림 */}
-              {m === "upload" && (
-                <>
-                  <DocsGet />
-                  <AppraisalGet />
-                </>
-              )}
+              {/* 등기부 받기(11/24 대표님) — 11/30: 감정평가서는 PC 가 다 받아 올려서 받기 · 올리기를 걷어냄 */}
+              {m === "upload" && <DocsGet />}
               {/* 명세서 올리기(11/27 대표님): 법원에서 더는 못 받는 지난 물건의 매각물건명세서 PDF */}
               {m === "spec" && <SpecGet />}
               {m === "members" && <MembersView />}

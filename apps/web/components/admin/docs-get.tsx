@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { DDay } from "@/components/dday";
-import { OriginalLink } from "@/components/item/appraisal";
 import { adminApi, type CaseItem } from "@/lib/api/admin";
 import { copiedAt, copiedText, markCopied } from "@/lib/copied-mark";
 import { copy } from "@/lib/copy.ko";
@@ -15,8 +14,8 @@ const t = copy.admin.docsGet;
 const dDay = (iso: string | null) =>
   iso ? Math.round((parseTime(iso).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5) : null;
 
-// 서류 받기(11/24 대표님): 사건번호로 찾아 감정평가서(법원) · 등기부등본(인터넷등기소)을 받음.
-// 받은 PDF 는 다운로드 폴더에 두면 PC 가 감정평가서 · 등기부등본 폴더로 옮겨 알아서 올림
+// 등기부 받기(11/24 대표님): 사건번호로 찾아 인터넷등기소에서 등기부등본을 받음 — 받은 PDF 는 PC 가 폴더로 옮겨 알아서 올림.
+// 11/30 대표님: 감정평가서는 PC 가 다 받아 올림 — 감정평가서 받기 · 있음 표시는 뺌
 export function DocsGet() {
   const { token, say } = useAdmin();
   const [q, setQ] = useState("");
@@ -64,11 +63,9 @@ export function DocsGet() {
             <div className="sub adm-item-info">
               <DDay d={dDay(r.sale_date)} /> · {r.court} {r.case_no} {t.item(r.item_no)}
               {r.usage && ` · ${r.usage}`}
-              {r.has_appraisal && <span className="chip green ml-6">{t.hasAppraisal}</span>}
               {at && <span className="chip gray ml-6">{copiedText(at)}</span>}
             </div>
             <div className="adm-item-btns">
-              {!r.has_appraisal && <OriginalLink court={r.court} caseNo={r.case_no} compact />}
               <a
                 className="btn soft sm"
                 href={IROS_HOME}
