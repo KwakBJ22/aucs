@@ -129,3 +129,15 @@ def test_diversify_court_kind_11_29() -> None:
             for i in range(6)] + [{"court": "수원", "case_no": "s1", "place": "x", "building": "y", "usage": "아파트"}]  # fmt: skip
     got = diversify(rows, 8)
     assert sum(r["court"] == "인천" for r in got) == 3 and got[-1]["court"] == "수원"
+
+
+def test_complex_key_same_complex_once_11_29() -> None:
+    """11/29: 연천 백의리아느칸빌 204호 · 104호가 다른 단지로 셈돼 메인에 두 번 나왔음."""
+    from aucs_rules.pick import complex_key
+
+    assert complex_key("백의리아느칸빌아파트 104동 2층 204호") == complex_key("백의리아느칸빌아파트 104동 1층 104호")
+    assert complex_key("송학레미안2차 다동 4층 403호") == "송학레미안2차"
+    assert complex_key("제5층 제503호") == "" and complex_key("3층201호") == ""
+    rows = [{"court": "의정부", "case_no": "a", "place": "연천군", "building": "백의리아느칸빌아파트 104동 2층 204호"},
+            {"court": "의정부", "case_no": "b", "place": "연천군", "building": "백의리아느칸빌아파트 104동 1층 104호"}]  # fmt: skip
+    assert len(diversify(rows, 8)) == 1

@@ -10,6 +10,7 @@
 남은 날(d_day)·같은 단지 월세 가운데값(rent)은 부르는 쪽이 넣음(현재 시각을 직접 쓰지 않음).
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -284,6 +285,21 @@ def case_key(r: dict[str, Any]) -> str:
     return str(r.get("item_id") or id(r))
 
 
+# 동 · 층 · 호 낱말(「104동」 「제5층」 「지하1층」 「9층오피스텔906호」 「다동」 「에이동」)
+_UNIT = re.compile(r"^(제?\s*(지하|B)?\d+(동|층|호)|[가-힣A-Za-z]{1,3}동$)")
+
+
+def complex_key(building: str | None) -> str:
+    """건물 설명 → 단지 이름(동 · 층 · 호를 뗌). 11/29: 「백의리아느칸빌아파트 104동 2층 204호」와 「… 1층 104호」가
+    다른 단지로 셈돼 메인에 같은 단지가 두 번 나왔음. 이름 없이 층 · 호뿐이면 빈 글."""
+    out: list[str] = []
+    for w in (building or "").split():
+        if _UNIT.match(w) or w == "제":
+            break  # 첫 동 · 층 · 호 낱말부터는 호실
+        out.append(w)
+    return " ".join(out)
+
+
 def diversify(
     rows: list[dict[str, Any]], n: int, per_gu: int = 2, skip_cases: set[str] | None = None,
     per_court: int = 3, per_kind: int = 4,
@@ -299,13 +315,14 @@ def diversify(
     court_n: dict[str, int] = {}
     kind_n: dict[str, int] = {}
     for r in rows:
-        bld = f"{r.get('place')}|{r.get('building')}"
+        cx = complex_key(r.get("building"))
+        bld = f"{r.get('place')}|{cx}"
         gu = str(r.get("place") or "")
         court = str(r.get("court") or "")
         kind = usage_kind(r.get("usage")) if r.get("usage") else ""
         if case_key(r) in seen_case:
             continue
-        if r.get("building") and bld in seen_bld:
+        if cx and bld in seen_bld:
             continue
         if gu_n.get(gu, 0) >= per_gu:
             continue
