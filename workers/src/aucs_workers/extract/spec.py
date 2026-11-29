@@ -237,11 +237,12 @@ def parse_tenants(ws: list[Word]) -> dict[str, Any]:
             "claim_text": claim_t or None,
             "_k": k_rec,
         }
-        if not row["name"] and rows:
-            prev = rows[-1]
+        if not row["name"]:
+            prev = rows[-1] if rows else {}
             # 한 사람 칸이 두 본 줄로 잡힌 경우(출처 줄 · 금액 줄이 따로) — 서로 비는 칸만 채우면 합침
             if (
-                not row["source"]
+                prev
+                and not row["source"]
                 and not row["part"]
                 and all(
                     prev.get(k) is None or row.get(k) is None or prev[k] == row[k]
@@ -262,7 +263,10 @@ def parse_tenants(ws: list[Word]) -> dict[str, Any]:
                 continue
             row["name_shared"] = True  # 이름 칸이 여러 줄을 한 칸으로 묶은 경우 — 이름은 아래 _borrow_names 가 정함
         rows.append(row)
-    _borrow_names(rows)
+    # 본 줄 자리(쪽, y) · 이름 자리(쪽, 가운데 y) — 이름 없는 줄은 자리가 가까운 같은 임대차 이름을 씀
+    at = [(lines[m][0][0], lines[m][0][1]) for m in mains]
+    nm_at = [(a[0][0], sum(y for _, y in a) / len(a)) if a else None for a in name_at]
+    _borrow_names(rows, [at[r["_k"]] for r in rows], [nm_at[r["_k"]] for r in rows])
     # 한 이름이 여러 줄로 두 본 줄에 걸쳐 갈라진 것(「주식회 / 사 / 에이치 | 와이디 / 자인」, 서울북부 2026타경50142):
     # 앞 칸 마지막 이름 줄과 뒤 칸 첫 이름 줄이 칸 안 줄 간격만큼 붙어 있고 두 줄이 같은 임대차(전입 · 보증금 같고
     # 다른 값 없음)일 때만 한 이름. 외국인 두 사람 이름이 붙어 있어도 전입이 달라 잇지 않음(서울동부 2025타경51836)
@@ -295,26 +299,35 @@ def _same_tenancy(a: dict[str, Any], b: dict[str, Any]) -> int:
     return n
 
 
-def _borrow_names(rows: list[dict[str, Any]]) -> None:
-    """이름 없는 줄(이름 칸이 여러 줄을 한 칸으로 묶음)의 이름을 앞 · 뒤 줄 가운데 같은 임대차인 쪽에서 가져옴.
+def _borrow_names(
+    rows: list[dict[str, Any]],
+    at: list[tuple[int, float]] | None = None,
+    name_at: list[tuple[int, float] | None] | None = None,
+) -> None:
+    """이름 없는 줄(이름 칸이 여러 줄을 한 칸으로 묶음)의 이름을 앞 · 뒤 줄에서 가져옴.
 
     이름은 칸 가운데(보통 현황조사 줄)에 있어 위 줄(등기사항)은 뒤 사람, 아래 줄(권리신고)은 앞 사람 몫.
     예전엔 늘 앞 사람 이름을 써서 다음 사람의 등기 줄이 앞 사람 것이 됐음(서울남부 2024타경6257 — 김민수 202호 1억,
-    한 사람을 두 번 셈). 같은 값이 없으면 예전처럼 앞 사람."""
+    한 사람을 두 번 셈). 서로 다른 값이 없는 줄 가운데 같은 값이 많은 쪽 → 이름 자리가 가까운 쪽. 아무것도 없으면 앞 사람."""
     named = [r.get("name") for r in rows]
+
+    def dist(i: int, j: int) -> float:
+        if not at or not name_at or name_at[j] is None or at[i][0] != name_at[j][0]:  # type: ignore[index]
+            return 999.0
+        return abs(at[i][1] - name_at[j][1])  # type: ignore[index]
+
     for i, r in enumerate(rows):
         if named[i] or not r.get("name_shared"):
             continue
-        best, score = None, 0
-        for j in (i - 1, i + 1, i - 2, i + 2):
-            if 0 <= j < len(rows) and named[j]:
-                sc = _same_tenancy(r, rows[j])
-                if sc > score:
-                    best, score = j, sc
-        if best is None and i and named[i - 1]:
-            best = i - 1
-        if best is not None:
-            r["name"] = named[best]
+        cands = [
+            (sc, -dist(i, j), j)
+            for j in (i - 1, i + 1, i - 2, i + 2)
+            if 0 <= j < len(rows) and named[j] and (sc := _same_tenancy(r, rows[j])) >= 0
+        ]
+        if cands:
+            r["name"] = named[max(cands)[2]]
+        elif i and named[i - 1]:
+            r["name"] = named[i - 1]
 
 
 GUARANTORS = ("주택도시보증공사", "한국주택금융공사", "서울보증보험", "한국토지주택공사")
@@ -401,7 +414,10 @@ def merge_same(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
              and (o["deposit_krw"] == r["deposit_krw"]
                   # 11/27: 현황조사 줄(보증금 「미상」)과 권리신고 줄 — 같은 이름 · 같은 전입이면 한 사람
                   or (not heir and None in (o["deposit_krw"], r["deposit_krw"]) and o["move_in_date"] is not None))
-             and (heir or o["move_in_date"] == r["move_in_date"])),
+             and (heir or o["move_in_date"] == r["move_in_date"]
+                  # 11/30: 등기 줄(전세권 — 전입 없음)과 권리신고 줄, 같은 이름 · 같은 보증금(수원 2025타경52939)
+                  or (o["deposit_krw"] is not None and o["deposit_krw"] == r["deposit_krw"]
+                      and None in (o["move_in_date"], r["move_in_date"])))),
             None,
         )  # fmt: skip
         if not twin:

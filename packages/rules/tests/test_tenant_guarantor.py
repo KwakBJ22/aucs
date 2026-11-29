@@ -66,3 +66,27 @@ def test_lh_jeonse_rental_one_tenancy() -> None:
     ]
     out = merge_guarantor(rows)
     assert len(out) == 1 and out[0]["name_raw"] == "김기정" and out[0]["claim_date"] == date(2025, 2, 17)
+
+
+def test_guarantor_part_of_deposit_and_bank() -> None:
+    # 수원 2026타경50376: 임차인 2.7억 · 한국주택금융공사 2.5억(전입 · 확정 같음) → 한 사람 2.7억
+    d, f = date(2021, 3, 16), date(2021, 2, 25)
+    rows = [
+        {"name_raw": "박용운", "move_in_date": d, "fixed_date": f, "claim_date": None, "deposit_krw": 270_000_000},
+        {"name_raw": "한국주택금융공사", "move_in_date": d, "fixed_date": f, "claim_date": date(2026, 2, 20),
+         "deposit_krw": 250_000_000},
+    ]  # fmt: skip
+    out = merge_guarantor(rows)
+    assert len(out) == 1 and out[0]["deposit_krw"] == 270_000_000 and out[0]["claim_date"] == date(2026, 2, 20)
+    # 수원 2025타경51419: 전세대출 은행이 넘겨받은 같은 2.1억
+    rows = [
+        {"name_raw": "김형원", "move_in_date": d, "deposit_krw": 210_000_000},
+        {"name_raw": "주식회사우리은행", "move_in_date": d, "deposit_krw": 210_000_000, "claim_date": date(2025, 3, 11)},
+    ]
+    assert len(merge_guarantor(rows)) == 1
+    # 확정일자가 다르면 다른 임대차(묶지 않음)
+    rows = [
+        {"name_raw": "박용운", "move_in_date": d, "fixed_date": f, "deposit_krw": 270_000_000},
+        {"name_raw": "한국주택금융공사", "move_in_date": d, "fixed_date": date(2023, 1, 1), "deposit_krw": 250_000_000},
+    ]
+    assert len(merge_guarantor(rows)) == 2

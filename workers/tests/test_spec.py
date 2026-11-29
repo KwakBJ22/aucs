@@ -141,3 +141,10 @@ def test_name_over_two_rows_is_one_person() -> None:
     rows = _rows("spec_words_50142.json")
     assert [r["name"] for r in rows] == ["주식회사에이치와이디자인"]
     assert rows[0]["deposit_krw"] == 30_000_000 and rows[0]["claim_date"] == date(2026, 3, 30)
+
+
+def test_first_row_without_name_and_jeonse() -> None:
+    # 수원 2025타경52939: 이름 없는 맨 앞 등기 줄(전세권 16.3억 · 전입 없음) + 현황조사 + 권리신고 → 박인숙 한 사람
+    rows = _rows("spec_words_52939.json")
+    assert [(r["name"], r["deposit_krw"]) for r in rows] == [("박인숙", 1_626_360_000)]
+    assert rows[0]["claim_date"] == date(2025, 9, 29)

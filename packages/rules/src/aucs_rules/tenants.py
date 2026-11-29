@@ -55,8 +55,23 @@ def power_tenants(tenants: list[Tenant], base_date: date | None) -> dict[str, An
     }
 
 
-# 11/30: 한국토지주택공사(LH 전세임대 — LH 가 계약자, 입주자가 사는 사람) 도 같은 임대차 두 줄
-GUARANTOR = re.compile(r"보증공사|보증보험|주택금융|도시보증|주택도|토지주택공사|에스지아이|SGI|HUG|\(임차인", re.I)
+# 11/30: 한국토지주택공사(LH 전세임대 — LH 가 계약자, 입주자가 사는 사람) · 은행(전세대출 은행이 보증금 반환채권을
+# 넘겨받음 — 수원 2025타경51419 우리은행) 도 같은 임대차 두 줄
+GUARANTOR = re.compile(r"보증공사|보증보험|주택금융|도시보증|주택도|토지주택공사|은행|에스지아이|SGI|HUG|\(임차인", re.I)
+
+
+def _part_of(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """보증기관이 보증금 일부만 넘겨받은 줄(수원 2026타경50376: 임차인 2.7억 · 한국주택금융공사 2.5억) — 전입일과
+    확정일자가 둘 다 같고, 보증기관 쪽 금액이 더 적을 때만 같은 임대차."""
+    ga, gb = GUARANTOR.search(a.get("name_raw") or ""), GUARANTOR.search(b.get("name_raw") or "")
+    if bool(ga) == bool(gb) or not (a.get("deposit_krw") and b.get("deposit_krw")):
+        return False
+    g, t = (a, b) if ga else (b, a)
+    return (
+        g.get("move_in_date") is not None and g.get("move_in_date") == t.get("move_in_date")
+        and g.get("fixed_date") is not None and g.get("fixed_date") == t.get("fixed_date")
+        and g["deposit_krw"] < t["deposit_krw"]
+    )  # fmt: skip
 
 
 def merge_guarantor(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -71,7 +86,7 @@ def merge_guarantor(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if r.get("deposit_krw"):
             twin = next(
                 (o for o in out
-                 if o.get("deposit_krw") == r["deposit_krw"]
+                 if (o.get("deposit_krw") == r["deposit_krw"] or _part_of(o, r))
                  and (o.get("move_in_date") is None or r.get("move_in_date") is None
                       or o.get("move_in_date") == r.get("move_in_date"))
                  and (GUARANTOR.search(o.get("name_raw") or "") or GUARANTOR.search(r.get("name_raw") or ""))),
@@ -82,6 +97,7 @@ def merge_guarantor(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         if GUARANTOR.search(twin.get("name_raw") or "") and not GUARANTOR.search(r.get("name_raw") or ""):
             twin["name_raw"] = r.get("name_raw")  # 남는 이름은 원래 임차인 쪽
+        twin["deposit_krw"] = max(twin.get("deposit_krw") or 0, r["deposit_krw"])  # 보증기관 몫이 일부면 원래 보증금
         for k in ("move_in_date", "fixed_date", "claim_date", "monthly_rent_krw"):
             if twin.get(k) is None and r.get(k) is not None:
                 twin[k] = r[k]

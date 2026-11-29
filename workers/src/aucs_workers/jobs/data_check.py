@@ -122,7 +122,9 @@ select l.item_id from live l join (
   select a.item_id, sum(a.deposit_krw) s from t a
   -- 보증기관 줄은 같은 보증금 · 전입의 원래 임차인 줄이 있으면 한 사람(분석의 merge_guarantor 와 같게, 11/27)
   where not (coalesce(a.name_raw, '') ~ '{_GUAR}' and exists (
-    select 1 from t b where b.item_id = a.item_id and b.tenant_id <> a.tenant_id and b.deposit_krw = a.deposit_krw
+    select 1 from t b where b.item_id = a.item_id and b.tenant_id <> a.tenant_id
+      and (b.deposit_krw = a.deposit_krw  -- 11/30: 보증기관이 일부만 넘겨받음(전입 · 확정 같고 금액 적음)
+           or (b.deposit_krw > a.deposit_krw and b.move_in_date = a.move_in_date and b.fixed_date = a.fixed_date))
       and coalesce(b.name_raw, '') !~ '{_GUAR}'))
   group by 1) x using (item_id)
 where l.appraisal_krw > 0 and x.s > 1.5 * l.appraisal_krw
