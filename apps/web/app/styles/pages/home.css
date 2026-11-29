@@ -434,3 +434,56 @@ a.col-chip span {
     padding: 7px 12px;
   }
 }
+
+/* 11/30 대표님: 모아 보기 칩이 화면 세 줄을 차지 → 한 줄 알약(그림 · 이름 · 건수 가로)
+   휴대폰은 한 줄 옆으로 밀기, PC 는 4칸 × 2줄. 홈 바로가기(a.col-chip)는 그대로 */
+.col-chips button.col-chip {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+}
+.col-chips button.col-chip .col-ico {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+.col-chips button.col-chip .col-ico svg {
+  width: 16px;
+  height: 16px;
+}
+.col-chips button.col-chip b {
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.col-chips button.col-chip span.num {
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+@media (min-width: 1024px) {
+  .col-chips:has(button.col-chip) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .col-chips button.col-chip {
+    padding: 8px 14px 8px 8px;
+    border-radius: 14px;
+  }
+  .col-chips button.col-chip .col-ico {
+    width: 28px;
+    height: 28px;
+    margin: 0;
+  }
+  .col-chips button.col-chip b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .col-chips button.col-chip span.num {
+    margin-left: auto;
+  }
+}
