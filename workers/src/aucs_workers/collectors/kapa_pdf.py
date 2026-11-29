@@ -314,7 +314,7 @@ def main() -> None:
     if (
         PAUSE.exists()
         and time.time() - PAUSE.stat().st_mtime < PAUSE_HOURS * 3600
-        and not (a.probe or a.case)
+        and not (a.probe or a.case or a.assist)  # 11/29: 창을 띄워 받을 때(--assist)는 대표님이 보고 있으므로 쉬지 않음
     ):
         print(f"KAPA 원본이 안 와서 쉬는 중 — {PAUSE} 를 지우면 다시")
         return
@@ -386,7 +386,8 @@ def main() -> None:
                     if not pdf:
                         print(f"   {case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 사흘 뒤 다시")
                         log_assist(a.assist, f"{case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 건너뜀")
-                        misses += 1
+                        # 11/29: 법원이 「없다」고 한 사건은 KAPA 쪽 문제가 아니므로 연달아 못 받음에 세지 않음
+                        misses += 0 if no_file else 1
                         missed[case_id] = today.isoformat()
                         MISSED.write_text(json.dumps(missed), encoding="utf-8")
                         if (
