@@ -244,12 +244,37 @@ def run_nationwide() -> None:
         print(f"   전국 보관 멈춤({code}) — 내일 다시", flush=True)
 
 
+# 11/29 대표님: 감정평가서 원본(KAPA)을 두 PC 가 나눠 받음 — 사람 속도라 다른 단계와 나란히 뒤에서, 다음 차례(매시 10분) 5분 전까지
+def start_kapa() -> tuple[subprocess.Popen[bytes], datetime]:
+    end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+    print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--hourly"],
+        env=dict(os.environ, AUCS_DEADLINE=str(end.timestamp())),
+    )
+    return proc, end
+
+
+def finish_kapa(proc: subprocess.Popen[bytes], end: datetime) -> None:
+    """감정평가서가 끝날 때까지(늦어도 다음 차례 5분 전 + 3분) — 잠금이 먼저 풀려 겹치지 않게."""
+    try:
+        proc.wait(timeout=max(60.0, end.timestamp() - time.time() + 180))
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        print("   감정평가서 원본 시간이 넘어 멈춤", flush=True)
+
+
+# 11/29 대표님: 지난 60일 명세서는 미룸(그 시간에 감정평가서) — 다시 받으려면 True
+SPEC_OLD_ON = False
+
+
 def docs_main() -> None:
-    """2번 PC: 명세서 원본(입찰 7일 안) → 서류 보관."""
+    """2번 PC: 감정평가서 원본(뒤에서) · 명세서 원본(입찰 7일 안) → 서류 보관."""
     heartbeat()
     if nationwide_due(datetime.now()):
         run_nationwide()
         return
+    kapa, kapa_end = start_kapa()
     # 11/26 대표님: 2번 PC 는 한도 · 시간 몫 없이 계속(polite.uncapped) — 다음 차례(매시 10분) 2분 전까지만
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=8)
     # 11/26 밤 지시 1126a: 매각물건명세서 원본 먼저 — 한 차례 최대 SPEC_MINUTES분, 남는 시간은 서류 보관
@@ -261,7 +286,7 @@ def docs_main() -> None:
     spec_end = min(end, start + timedelta(minutes=SPEC_MINUTES))
     for extra, label in (([], "급한 것"), (["--old"], "지난 것")):
         if label == "지난 것":
-            if datetime.now() >= spec_end - timedelta(minutes=1):
+            if not SPEC_OLD_ON or datetime.now() >= spec_end - timedelta(minutes=1):
                 break
             print("── 명세서 원본 · 지난 것(2번 PC)", flush=True)
         env = dict(os.environ, AUCS_DEADLINE=str(spec_end.timestamp()))
@@ -283,6 +308,7 @@ def docs_main() -> None:
     code = subprocess.call(cmd, env=env)
     if code != 0:
         print(f"   서류 보관 멈춤({code}) — 한도·막힘이면 다음 시간에 이어서", flush=True)
+    finish_kapa(kapa, kapa_end)
 
 
 def main() -> None:
@@ -299,13 +325,7 @@ def main() -> None:
             docs_main()
             return
         print("서류 보관 · 전국 보관은 2번 PC 몫 — 건너뜀", flush=True)
-        # 11/29 대표님: 감정평가서 원본(KAPA)을 다시 — 사람 속도라 다른 단계와 나란히 뒤에서, 다음 차례(매시 10분) 5분 전까지
-        end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
-        print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
-        kapa = subprocess.Popen(
-            [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--hourly"],
-            env=dict(os.environ, AUCS_DEADLINE=str(end.timestamp())),
-        )
+        kapa, kapa_end = start_kapa()
         share = hour_share(_cap())
         # 11/18: 새 사건이 없으면 그 몫(40)을 첫 바퀴로 → 첫 바퀴도 끝났으면 둘 다 서류 보관(현황조사서)으로(11/12)
         new_spare = 0 if _new_left() else 25
@@ -348,11 +368,7 @@ def main() -> None:
             cmd = [sys.executable, "-m", "aucs_workers.collectors.official_prices", "--cap", "1500"]
             if subprocess.call(cmd) != 0:
                 print("   공시가격 멈춤 — 내일 다시", flush=True)
-        try:  # 감정평가서가 끝날 때까지(늦어도 다음 차례 5분 전 + 3분) — 잠금이 먼저 풀려 겹치지 않게
-            kapa.wait(timeout=max(60.0, end.timestamp() - time.time() + 180))
-        except subprocess.TimeoutExpired:
-            kapa.kill()
-            print("   감정평가서 원본 시간이 넘어 멈춤", flush=True)
+        finish_kapa(kapa, kapa_end)
     finally:
         LOCK.unlink(missing_ok=True)
 

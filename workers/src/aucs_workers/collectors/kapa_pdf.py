@@ -44,7 +44,7 @@ from aucs_workers.jobs.runlog import run
 DAY_MAX = 150  # --probe · --case 가 아닌 손으로 돌릴 때의 옛 한도(매시 차례는 BUDGET 의 하루 한도)
 # 11/29 대표님: 하루 500건에서 서서히 늘림 — 사흘 막히지 않으면 20%, 막히면 20% 줄임
 START_CAP, CAP_MAX, GROW_AFTER_DAYS = 500, 2000, 3
-GAP_SEC, GAP_JITTER = 120, 60  # 사건 사이(사람이 하나씩 열어 보는 속도)
+GAP_SEC, GAP_JITTER = 45, 30  # 사건 사이 45초~1분 15초(11/29 대표님 「2~3분은 너무 느림」 — 사람이 하나씩 열어 보는 속도)
 BUDGET = Path(__file__).resolve().parents[4] / "logs" / "kapa_budget.json"
 COURT_PAGE = "https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml"
 WAIT_SEC = 20
@@ -103,8 +103,12 @@ def save_budget(b: dict[str, Any]) -> None:
     os.replace(tmp, BUDGET)
 
 
-def targets(conn: psycopg.Connection, today: date, limit: int) -> list[tuple[str, dict[str, Any]]]:
-    """감정서 번호가 있고 원본을 아직 안 받은 진행 사건 — 관심 물건 먼저, 그다음 입찰 가까운 순."""
+def targets(
+    conn: psycopg.Connection, today: date, limit: int, part: int | None = None
+) -> list[tuple[str, dict[str, Any]]]:
+    """감정서 번호가 있고 원본을 아직 안 받은 진행 사건 — 관심 물건 먼저, 그다음 입찰 가까운 순.
+
+    part(11/29): 두 PC 가 나눠 받음 — 사건 번호를 둘로 갈라 1번 PC 는 0, 2번 PC 는 1(같은 사건을 둘이 받지 않게)."""
     rows = conn.execute(
         """select a.case_id, a.payload -> 'info' as info
            from (select distinct on (case_id) case_id, payload from raw.court_doc_raw
@@ -115,8 +119,9 @@ def targets(conn: psycopg.Connection, today: date, limit: int) -> list[tuple[str
            where a.payload -> 'info' ->> 'aeeWevlNo' is not null
              and not exists (select 1 from raw.court_doc_raw p where p.case_id = a.case_id and p.doc_kind = 'appraisal_pdf'
                              and p.payload ->> 'no' = a.payload -> 'info' ->> 'aeeWevlNo')
+             and (%s::int is null or abs(hashtext(a.case_id)) %% 2 = %s::int)
            order by s.watched desc, s.d limit %s""",
-        (today, limit),
+        (today, part, part, limit),
     ).fetchall()
     return [(r[0], dict(r[1])) for r in rows]
 
@@ -243,7 +248,8 @@ def main() -> None:
     # 팝업이 법원에 요청 한 번 — 법원 하루 한도에는 셈. 매시 차례는 시간 몫 대신 KAPA 하루 한도 · 사람 속도로(11/29)
     polite = Polite(daily_limit=left if a.hourly else DAY_MAX, hourly=not (a.probe or a.hourly))
     with connect() as conn, run(conn, "kapa_pdf", "감정평가서 원본") as job:
-        todo = targets(conn, today, 1 if a.probe else (left if a.hourly else DAY_MAX))
+        part = (1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0) if a.hourly else None
+        todo = targets(conn, today, 1 if a.probe else (left if a.hourly else DAY_MAX), part)
         if a.case:
             todo = [
                 t for t in targets(conn, date.today(), 100000) if t[0] == f"{a.case[0]}-{a.case[1]}"

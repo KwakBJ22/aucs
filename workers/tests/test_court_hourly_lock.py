@@ -63,7 +63,8 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     monkeypatch.setenv("AUCS_ROLE", "docs")
     m.main()
     # 11/26 밤: 2번 PC 는 명세서 원본 → 서류 보관
-    assert [c[-1] for c in calls] == ["aucs_workers.collectors.court_spec", "--old", "5", "--archive"]  # 11/29 전국 보관 조금씩(--slice 5)
+    # 11/29 대표님: 감정평가서 원본을 뒤에서(--hourly) · 지난 60일 명세서(--old)는 미룸
+    assert [c[-1] for c in calls] == ["--hourly", "aucs_workers.collectors.court_spec", "5", "--archive"]  # 전국 보관 조금씩(--slice 5)
     calls.clear()
     monkeypatch.setenv("AUCS_ROLE", "main")
     monkeypatch.setattr(m, "docs_pc_alive", lambda: True)
