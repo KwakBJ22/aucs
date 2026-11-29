@@ -2,7 +2,14 @@
 
 from datetime import date
 
-from aucs_api.services.upcoming import expect, lot_label, market_by_lot, timing_table
+from aucs_api.services.upcoming import (
+    expect,
+    lot_from_jibun,
+    lot_label,
+    market_by_lot,
+    timing_table,
+    unit_of,
+)
 
 
 def test_timing_table_small_court_uses_all() -> None:
@@ -37,3 +44,15 @@ def test_lot_label_cuts_at_lot_and_drops_sido() -> None:
     a = "경기도 안산시 단원구 와동 709-2 시온캐슬 4층401호"
     assert lot_label(a, "709-2") == "안산시 단원구 와동 709-2"
     assert lot_label("서울특별시 강서구 화곡동 1-1", None) == "강서구 화곡동 1-1"
+
+
+def test_home_watch_address_11_29() -> None:
+    """내 집 지키기: 우편번호 서비스 지번 주소 → 법원 lot_no 꼴 · 호 숫자."""
+    assert lot_from_jibun("경기 안산시 단원구 와동 709-2") == "709-2"
+    assert lot_from_jibun("서울 강남구 개포동 산 12-3") == "산12-3"
+    assert lot_from_jibun("인천 강화군 선원면 창리 551") == "551"
+    assert lot_from_jibun("경기 성남시 분당구 정자동 178-0") == "178"
+    assert lot_from_jibun("서울 강남구 개포동") is None and lot_from_jibun(None) is None
+    assert unit_of("401호") == "401" and unit_of("101동 1203호") == "1203"
+    assert unit_of("0401") == "401"
+    assert unit_of("") is None and unit_of(None) is None

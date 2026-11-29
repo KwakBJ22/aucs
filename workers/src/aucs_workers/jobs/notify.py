@@ -11,6 +11,7 @@
 import argparse
 import json
 import os
+import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -349,6 +350,7 @@ def make_upcoming_alerts(conn: psycopg.Connection) -> int:
 
 
 # ── 경매개시 알림(11/28, 예정물건 3단계) — 동네(시군구) · 단지(지역 코드 + 지번). 걸어 둔 뒤 처음 본 것만.
+HOME_LINK, UP_LINK = "/more/home-watch", "/collections?key=upcoming"  # 내 집 · 단지 알림 누르면
 UP_KINDS = ["01", "02", "03"]  # 토지 · 건물 · 집합건물(자동차 등은 주소 칸이 밀려 뺌)
 AREA_SQL = """
 select count(*)::int as n, max(u.first_seen_at) as last
@@ -369,6 +371,13 @@ select i.item_id, c.case_no, i.sale_date, i.address
    and (select min(fetched_at) from raw.court_item_raw r where r.doc_key = i.doc_key) > %(since)s"""
 
 
+def unit_match(unit: str | None, text: str | None) -> bool:
+    """(순수 함수) 내 집에 호를 적었으면 그 호가 적힌 사건 · 물건만(「4층401호」 · 「101동 401호」). 호가 없으면 모두."""
+    if not unit:
+        return True
+    return bool(re.search(rf"(^|[^0-9]){re.escape(unit)}\s*호", text or ""))
+
+
 def area_text(sigungu: list[str], n: int) -> tuple[str, str]:
     """(순수 함수) 동네 알림 글 — 하루 한 번 묶음."""
     place = sigungu[0] + (f" 외 {len(sigungu) - 1}곳" if len(sigungu) > 1 else "")
@@ -379,9 +388,12 @@ def area_text(sigungu: list[str], n: int) -> tuple[str, str]:
 
 
 def lot_text(
-    label: str, case_no: str, *, unit: str | None = None, sale_date: Any = None
+    label: str, case_no: str, *, unit: str | None = None, sale_date: Any = None, home: bool = False
 ) -> tuple[str, str]:
-    """(순수 함수) 단지 알림 글 — 공고 전 사건(sale_date 없음) · 매각공고 물건(sale_date 있음)."""
+    """(순수 함수) 단지 알림 글 — 공고 전 사건(sale_date 없음) · 매각공고 물건(sale_date 있음).
+    home = 내 집 지키기(11/29) — 「내 집(…)」으로."""
+    if home:
+        label = f"내 집({label})"
     if sale_date:
         return f"{label}에 경매 물건이 나왔어요", f"{case_no} · 첫 매각기일 {sale_date:%m월 %d일}"
     return (
@@ -412,23 +424,28 @@ def make_area_alerts(conn: psycopg.Connection) -> int:
 def make_lot_alerts(conn: psycopg.Connection) -> int:
     n = 0
     today = date.today()
-    for uid, rc, lot, label, since in conn.execute(
-        "select user_id, region_code, lot_no, label, created_at from app.lot_watches"
+    for uid, rc, lot, label, since, kind, my_unit in conn.execute(
+        "select user_id, region_code, lot_no, label, created_at, kind, unit from app.lot_watches"
     ).fetchall():
         p = {"rc": rc, "lot": lot, "since": since, "kinds": UP_KINDS, "today": today}
         name = label or lot
+        home = kind == "home"
         for court, case_no, bname, unit, _ in conn.execute(LOT_UP_SQL, p).fetchall():
+            if not unit_match(my_unit, unit):
+                continue
             eid = _event(conn, uid, f"up:{court}:{case_no}", "lot_upcoming", None, case_no)
             if eid:
                 title, body = lot_text(
-                    name, case_no, unit=" ".join(x for x in (bname, unit) if x) or None
+                    name, case_no, unit=" ".join(x for x in (bname, unit) if x) or None, home=home
                 )
-                _noti(conn, uid, eid, title, body, "/collections?key=upcoming")
+                _noti(conn, uid, eid, title, body, HOME_LINK if home else UP_LINK)
                 n += 1
-        for item_id, case_no, sale_date, _ in conn.execute(LOT_ITEM_SQL, p).fetchall():
+        for item_id, case_no, sale_date, address in conn.execute(LOT_ITEM_SQL, p).fetchall():
+            if not unit_match(my_unit, address):
+                continue
             eid = _event(conn, uid, item_id, "lot_listed", None, case_no)
             if eid:
-                title, body = lot_text(name, case_no, sale_date=sale_date)
+                title, body = lot_text(name, case_no, sale_date=sale_date, home=home)
                 _noti(conn, uid, eid, title, body, f"/item/{item_id}")
                 n += 1
     return n  # 같은 사건 · 물건은 alert_events 가 한 번만 — 켠 때(created_at) 뒤 것을 늘 다시 봄

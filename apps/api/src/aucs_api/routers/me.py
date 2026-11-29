@@ -339,6 +339,41 @@ def delete_lot_watch(item_id: str, uid: Uid) -> dict[str, bool]:
     return {"ok": True}
 
 
+class HomeIn(BaseModel):
+    bcode: str = Field(min_length=10, max_length=10)  # 법정동 코드(주소 찾기 결과)
+    jibun: str = Field(min_length=2, max_length=120)  # 지번 주소
+    label: str = Field(default="", max_length=120)  # 손님이 고른 주소(도로명이면 도로명)
+    unit: str | None = Field(default=None, max_length=20)  # 호(「401호」 · 「401」)
+
+
+@router.get("/homes")
+def get_homes(uid: Uid) -> list[dict[str, Any]]:
+    """내 집 지키기(11/29) — 걸어 둔 집과 지금 그 집에 걸린 경매."""
+    from aucs_api.services import upcoming
+
+    return upcoming.homes(uid, date.today())
+
+
+@router.post("/homes")
+def post_home(body: HomeIn, uid: Uid) -> dict[str, Any]:
+    from aucs_api.services import upcoming
+
+    try:
+        return upcoming.home_add(uid, body.bcode, body.jibun, body.label, body.unit)
+    except ValueError as e:
+        if str(e) == "max":
+            raise HTTPException(409, f"집은 {upcoming.HOME_MAX}곳까지 걸 수 있어요") from e
+        raise HTTPException(422, "번지가 있는 주소를 골라 주세요") from e
+
+
+@router.delete("/homes/{region_code}/{lot_no}")
+def delete_home(region_code: str, lot_no: str, uid: Uid) -> dict[str, bool]:
+    from aucs_api.services import upcoming
+
+    upcoming.home_del(uid, region_code, lot_no)
+    return {"ok": True}
+
+
 @router.get("/searches")
 def get_searches(uid: Uid) -> list[dict[str, Any]]:
     return me.searches(uid)

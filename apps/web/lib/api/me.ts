@@ -12,6 +12,19 @@ export const WATCH_STEPS: WatchStep[] = [
   "result",
   "after",
 ];
+export type Home = {
+  region_code: string;
+  lot_no: string;
+  unit: string | null;
+  label: string;
+  now: {
+    kind: "item" | "upcoming";
+    id: string;
+    case_no: string;
+    sale_date: string | null;
+    place: string | null;
+  }[];
+};
 export type WatchCard = ItemCard & {
   step: WatchStep;
   in_compare: boolean;
@@ -332,6 +345,12 @@ export const meApi = {
     call<{ on: boolean }>(t, `/lot-watch/${encodeURIComponent(id)}`),
   setLotWatch: (t: string, id: string, on: boolean) =>
     call(t, `/lot-watch/${encodeURIComponent(id)}`, { method: on ? "PUT" : "DELETE" }),
+  /** 내 집 지키기(11/29) — 걸어 둔 집과 지금 걸린 경매. */
+  homes: (t: string) => call<Home[]>(t, "/homes"),
+  addHome: (t: string, h: { bcode: string; jibun: string; label: string; unit: string | null }) =>
+    call(t, "/homes", { method: "POST", body: JSON.stringify(h) }),
+  removeHome: (t: string, rc: string, lot: string) =>
+    call(t, `/homes/${rc}/${encodeURIComponent(lot)}`, { method: "DELETE" }),
   searches: (t: string) => call<SavedSearch[]>(t, "/searches"),
   addSearch: (t: string, name: string, filters: Record<string, unknown>) =>
     call<SavedSearch>(t, "/searches", {

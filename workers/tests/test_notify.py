@@ -6,6 +6,7 @@ from aucs_workers.jobs.notify import (
     change_text,
     lot_text,
     match_sql,
+    unit_match,
     watch_changes,
     won,
 )
@@ -109,3 +110,14 @@ def test_area_and_lot_texts():
     assert t == "강서구 화곡동 1-1에 경매가 시작됐어요" and "1203호" in b
     t, b = lot_text("강서구 화곡동 1-1", "2026타경1", sale_date=date(2027, 3, 4))
     assert t.endswith("경매 물건이 나왔어요") and b == "2026타경1 · 첫 매각기일 03월 04일"
+
+
+def test_home_watch_texts_and_unit_11_29():
+    """내 집 지키기: 「내 집(…)」 글 · 호를 적으면 그 호만(같은 건물 다른 호는 소음)."""
+    t, _ = lot_text("와동 709-2", "2026타경1", home=True)
+    assert t == "내 집(와동 709-2)에 경매가 시작됐어요"
+    t, _ = lot_text("와동 709-2", "2026타경1", sale_date=date(2027, 3, 4), home=True)
+    assert t == "내 집(와동 709-2)에 경매 물건이 나왔어요"
+    assert unit_match(None, "아무거나") and unit_match("401", "시온캐슬 4층401호")
+    assert unit_match("401", "101동 401 호") and not unit_match("401", "4층1401호")
+    assert not unit_match("401", "4층402호") and not unit_match("401", None)

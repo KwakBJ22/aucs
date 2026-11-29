@@ -284,6 +284,27 @@ export const copy = {
     areaOn: (n: number) => `내 지역 ${n}곳 알림 받는 중 · 끄기`,
   },
   // 같은 단지 경매 알림(11/28) — 물건 상세 「같은 단지」 칸
+  homeWatch: {
+    title: "내 집 지키기",
+    lead: "사는 집 주소를 걸어 두면, 그 집에 경매가 시작되거나 매각 공고가 나올 때 바로 알려 드려요",
+    find: "주소 찾기",
+    findFail: "주소 찾기를 열지 못했어요 · 잠시 뒤 다시 해 주세요",
+    unit: "호(아파트 · 빌라면 적어 주세요 — 같은 건물 다른 집은 알리지 않아요)",
+    unitPh: "예: 401",
+    save: "이 집 지키기",
+    cancel: "다시 고르기",
+    saved: "걸어 두었어요 · 새 사건이 들어오면 알려 드려요",
+    del: "지우기",
+    calm: "지금 이 집에 걸린 경매는 없어요",
+    found: (n: number) => `지금 이 집에 걸린 경매 ${n}건`,
+    item: (no: string, d: string | null) =>
+      `${no}${d ? ` · 매각기일 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일` : ""}`,
+    upcoming: (no: string) => `${no} · 경매가 시작됐어요(매각 날짜 잡히기 전)`,
+    max: 3,
+    full: "집은 3곳까지 걸 수 있어요",
+    badAddr: "번지가 있는 주소를 골라 주세요",
+    fail: "잠시 뒤 다시 해 주세요",
+  },
   lotAlert: {
     off: "이 단지에 경매가 나오면 알림 받기",
     on: "이 단지 알림 받는 중 · 끄기",
@@ -562,6 +583,7 @@ export const copy = {
     title: "내 정보",
     sub: "로그인하면 관심·알림·계산 저장을 쓸 수 있어요",
     items: [
+      ["내 집 지키기", "/more/home-watch"],
       ["이용권 보기", "/plans"],
       ["낙찰가 성적표", "/pro/market"],
       ["옥스아카데미", "/academy"],
