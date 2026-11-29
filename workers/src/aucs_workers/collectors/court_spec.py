@@ -160,7 +160,11 @@ def read_viewer(
                 try:
                     b64 = fr.evaluate(
                         """async ([sid, tok]) => {
-                          const r = await fetch('/streamdocs/v4/documents/' + sid, { headers: { Authorization: 'Bearer ' + tok } });
+                          // 11/29: 답이 안 오면 끝없이 기다려 2번 PC 가 17:44 부터 멈췄음 → 20초에 끊음
+                          const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 20000);
+                          let r; try { r = await fetch('/streamdocs/v4/documents/' + sid,
+                                     { headers: { Authorization: 'Bearer ' + tok }, signal: ac.signal }); }
+                          catch (e) { return ''; } finally { clearTimeout(tm); }
                           if (!r.ok) return '';
                           const b = new Uint8Array(await r.arrayBuffer()); let s = '';
                           for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));

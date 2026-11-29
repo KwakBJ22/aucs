@@ -268,6 +268,16 @@ def finish_kapa(proc: subprocess.Popen[bytes], end: datetime) -> None:
 SPEC_OLD_ON = False
 
 
+def _call(cmd: list[str], env: dict[str, str], until: datetime) -> int:
+    """11/29: 하위 작업이 멈춰도(17:44 명세서 받기가 답 없는 요청에 걸림) 정한 때 + 3분에 끊음 — 다음 차례가 막히지 않게."""
+    left = max(60.0, (until - datetime.now()).total_seconds() + 180)
+    try:
+        return subprocess.call(cmd, env=env, timeout=left)
+    except subprocess.TimeoutExpired:
+        print(f"   {cmd[2].rsplit('.', 1)[-1]} 시간 넘김 — 끊고 다음 차례에 이어서", flush=True)
+        return 124
+
+
 def docs_main() -> None:
     """2번 PC: 감정평가서 원본(뒤에서) · 명세서 원본(입찰 7일 안) → 서류 보관."""
     heartbeat()
@@ -291,7 +301,7 @@ def docs_main() -> None:
             print("── 명세서 원본 · 지난 것(2번 PC)", flush=True)
         env = dict(os.environ, AUCS_DEADLINE=str(spec_end.timestamp()))
         cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", *extra]
-        code = subprocess.call(cmd, env=env)
+        code = _call(cmd, env, spec_end)
         if code != 0:
             print(f"   명세서 원본({label}) 멈춤({code}) — 다음 차례에 이어서", flush=True)
     # 11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 남는 시간에 최대 5분 · 30쪽, 없어지는 것(매각결과)부터
@@ -300,12 +310,12 @@ def docs_main() -> None:
         slice_end = min(end, datetime.now() + timedelta(minutes=NATIONWIDE_SLICE_MIN))
         env = dict(os.environ, AUCS_DEADLINE=str(slice_end.timestamp()))
         cmd = [sys.executable, "-m", "aucs_workers.collectors.court_nationwide", "--slice", str(NATIONWIDE_SLICE_MIN)]
-        if subprocess.call(cmd, env=env) != 0:
+        if _call(cmd, env, slice_end) != 0:
             print("   전국 보관 멈춤 — 막혔으면 오늘은 쉬고 내일 쪽 수 절반", flush=True)
     print("── 서류 보관(2번 PC)", flush=True)
     env = dict(os.environ, AUCS_DEADLINE=str(end.timestamp()))
     cmd = [sys.executable, "-m", "aucs_workers.collectors.court_docs", "--archive"]
-    code = subprocess.call(cmd, env=env)
+    code = _call(cmd, env, end)
     if code != 0:
         print(f"   서류 보관 멈춤({code}) — 한도·막힘이면 다음 시간에 이어서", flush=True)
     finish_kapa(kapa, kapa_end)
