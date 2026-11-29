@@ -42,6 +42,10 @@ select
     and abs(hashtext(case_id)) %% 2 = 0) as appr1,
  (select count(*) from core.appraisal_files where created_at >= %(t0)s and created_at < %(t1)s
     and abs(hashtext(case_id)) %% 2 = 1) as appr2,
+ (select count(*) from raw.court_doc_raw where doc_kind = 'appraisal_miss' and payload->>'kind' = 'slow'
+    and fetched_at >= %(t0)s and fetched_at < %(t1)s) as miss_slow,
+ (select count(*) from raw.court_doc_raw where doc_kind = 'appraisal_miss' and payload->>'kind' = 'none'
+    and fetched_at >= %(t0)s and fetched_at < %(t1)s) as miss_none,
  (select count(distinct case_id) from raw.court_doc_raw where doc_kind = 'status_report'
     and fetched_at >= %(t0)s and fetched_at < %(t1)s) as status,
  (select count(distinct case_id) from raw.court_doc_raw where doc_kind = 'deliveries'
@@ -134,6 +138,7 @@ def got_lines(g: dict[str, Any], day: date) -> list[str]:
         f"명세서 급한 것 {g['spec_soon']:,}건(2번 PC) · 지난 것 {old:,}건(1번 {g['spec_old1']:,} · 2번 {g['spec_old2']:,})"
         f" · 원본 PDF {g['spec_pdf']:,}건",
         f"감정평가서 원본 {g['appr1'] + g['appr2']:,}건(1번 {g['appr1']:,} · 2번 {g['appr2']:,})",
+        f"감정평가서 못 받음 · 시간 넘김 {g['miss_slow']:,}건 · 법원 「없음」 {g['miss_none']:,}건",
         f"전국 보관 {g['nation']:,}줄(2번 PC 조금씩)",
     ]
 

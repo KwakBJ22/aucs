@@ -25,7 +25,7 @@ import json
 import os
 import random
 import time
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -52,9 +52,11 @@ WAIT_SEC = 20
 #   10건 연달아 못 받을 때만(KAPA 쪽 문제) 한 시간 쉼
 MISS_STOP = 10
 PAUSE_HOURS = 1
-MISS_SKIP_DAYS = 3
+# 11/30 대표님: 못 받은 사건 다시 묻기 — 시간 넘김(slow)은 1시간 뒤 → 다음 날 → 사흘마다,
+#   법원 「없음」(none)은 이틀 뒤, 매각일이 3일 안이면 매일
+MISS_KEEP_DAYS = 30
 PAUSE = Path(__file__).resolve().parents[4] / "logs" / "kapa_paused.txt"
-MISSED = Path(__file__).resolve().parents[4] / "logs" / "kapa_missed.json"  # {사건: 못 받은 날}
+MISSED = Path(__file__).resolve().parents[4] / "logs" / "kapa_missed.json"  # {사건: {at, n, kind}}
 # 11/29 대표님: KAPA 는 한 세션 5건째쯤 캡차를 띄움(대표님 확인) — 매시 차례는 캡차로 보이면 그 차례만 끝냄(사건은 건너뛰지 않음).
 #   --assist: 창을 띄워 두고 캡차가 나오면 대표님이 직접 풀 때까지 기다렸다 이어 받음 — 한 번 풀면 몇 건까지 되는지 재기
 ASSIST_WAIT_SEC = 600
@@ -105,13 +107,54 @@ def load_budget(today: date) -> dict[str, Any]:
     return {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False}
 
 
-def load_missed(today: date) -> dict[str, str]:
-    """사흘 안에 원본을 못 받은 사건(다시 묻지 않음)."""
+def load_missed(today: date) -> dict[str, dict[str, Any]]:
+    """못 받은 사건 기록 — 언제 다시 물을지는 miss_due 가 정함."""
     try:
         m = json.loads(MISSED.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         return {}
-    return {k: v for k, v in m.items() if (today - date.fromisoformat(v)).days < MISS_SKIP_DAYS}
+    out: dict[str, dict[str, Any]] = {}
+    for k, v in m.items():
+        rec = {"at": f"{v}T00:00:00", "n": 1, "kind": "none"} if isinstance(v, str) else v  # 11/30 전 기록(날짜만)
+        if (today - datetime.fromisoformat(rec["at"]).date()).days < MISS_KEEP_DAYS:
+            out[k] = rec
+    return out
+
+
+def miss_due(rec: dict[str, Any] | None, sale: date | None, now: datetime) -> bool:
+    """다시 물을 때가 됐나(기록이 없으면 바로)."""
+    if not rec:
+        return True
+    at = datetime.fromisoformat(rec["at"])
+    days = (now.date() - at.date()).days
+    if rec.get("kind") == "none":
+        soon = sale is not None and (sale - now.date()).days <= 3
+        return days >= (1 if soon else 2)
+    n = int(rec.get("n", 1))
+    if n <= 1:
+        return now - at >= timedelta(hours=1)
+    if n == 2:
+        return days >= 1
+    return days >= 3
+
+
+def mark_miss(conn: psycopg.Connection, missed: dict[str, dict[str, Any]], case_id: str, kind: str) -> int:
+    """못 받음을 적음(PC 파일 + 하루 몇 건인지 보려고 DB 에도) — 같은 까닭으로 몇 번째인지 돌려줌."""
+    old = missed.get(case_id)
+    n = int(old.get("n", 1)) + 1 if old and old.get("kind") == kind else 1
+    at = datetime.now().isoformat(timespec="seconds")
+    missed[case_id] = {"at": at, "n": n, "kind": kind}
+    MISSED.write_text(json.dumps(missed), encoding="utf-8")
+    data = {"kind": kind, "n": n, "at": at, "pc": "pc2" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "pc1"}
+    try:
+        conn.execute(
+            "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,'appraisal_miss',%s,%s) on conflict do nothing",
+            (case_id, Jsonb(data), checksum(data)),
+        )
+        conn.commit()
+    except Exception:  # noqa: BLE001 — 기록 못 해도 받기는 계속
+        conn.rollback()
+    return n
 
 
 def save_budget(b: dict[str, Any]) -> None:
@@ -123,12 +166,12 @@ def save_budget(b: dict[str, Any]) -> None:
 
 def targets(
     conn: psycopg.Connection, today: date, limit: int, part: int | None = None
-) -> list[tuple[str, dict[str, Any]]]:
+) -> list[tuple[str, dict[str, Any], date]]:
     """감정서 번호가 있고 원본을 아직 안 받은 진행 사건 — 관심 물건 먼저, 그다음 입찰 가까운 순.
 
     part(11/29): 두 PC 가 나눠 받음 — 사건 번호를 둘로 갈라 1번 PC 는 0, 2번 PC 는 1(같은 사건을 둘이 받지 않게)."""
     rows = conn.execute(
-        """select a.case_id, a.payload -> 'info' as info
+        """select a.case_id, a.payload -> 'info' as info, s.d
            from (select distinct on (case_id) case_id, payload from raw.court_doc_raw
                  where doc_kind = 'appraisal' order by case_id, fetched_at desc) a
            join lateral (select min(i.sale_date) as d,
@@ -141,7 +184,7 @@ def targets(
            order by s.watched desc, s.d limit %s""",
         (today, part, part, limit),
     ).fetchall()
-    return [(r[0], dict(r[1])) for r in rows]
+    return [(r[0], dict(r[1]), r[2]) for r in rows]
 
 
 # 11/29 대표님: 캡차가 떠도 PC 앞에 있어야 알 수 있었음 → 휴대폰 ntfy 앱으로 알림(채널 이름을 구독)
@@ -417,7 +460,7 @@ def main() -> None:
         t0 = time.time()
         missed = load_missed(today)
         want = 1 if a.probe else (left if a.hourly else DAY_MAX)
-        todo = [t for t in targets(conn, today, want + len(missed), part) if t[0] not in missed][:want]
+        todo = [t for t in targets(conn, today, want + len(missed), part) if miss_due(missed.get(t[0]), t[2], datetime.now())][:want]
         if a.case:
             todo = [
                 t for t in targets(conn, date.today(), 100000) if t[0] == f"{a.case[0]}-{a.case[1]}"
@@ -435,7 +478,9 @@ def main() -> None:
             probe: list[str] | None = [] if a.probe else None
             try:
                 open_court(page)
-                for n, (case_id, info) in enumerate(todo):
+                for n, (case_id, info, sale) in enumerate(todo):
+                    if not miss_due(missed.get(case_id), sale, datetime.now()):
+                        continue  # 1시간 뒤 다시 묻으려고 뒤에 붙인 사건 — 아직 때가 안 됨
                     if a.assist:
                         ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
                     tries += 1
@@ -458,14 +503,14 @@ def main() -> None:
                         print(f"   {e} — 오늘은 멈춤, 내일 다시 · 한도 {budget['cap']}건으로 줄임")
                         break
                     except Exception as e:  # noqa: BLE001
-                        # 11/29 대표님: 한 사건에서 멈추지 않게 — 화면이 답이 없으면(아래 60초 기본 시간) 이 사건은 사흘 뒤로 · 법원 화면 다시
+                        # 11/29 대표님: 한 사건에서 멈추지 않게 — 화면이 답이 없으면(아래 60초 기본 시간) 이 사건은 1시간 뒤 다시 · 법원 화면 다시
                         if "closed" in str(e).lower():  # 창을 닫음 — 끝
                             raise
                         why = " ".join(str(e).split())[:80]
                         print(f"   {case_id} 시간 넘김 · 건너뜀({type(e).__name__}: {why})", flush=True)
                         log_assist(a.assist, f"{case_id} 시간 넘김 · 건너뜀 — {type(e).__name__}")
-                        missed[case_id] = today.isoformat()
-                        MISSED.write_text(json.dumps(missed), encoding="utf-8")
+                        if mark_miss(conn, missed, case_id, "slow") == 1:
+                            todo.append((case_id, info, sale))  # 1시간 뒤 이 창에서 다시
                         try:
                             open_court(page)
                         except Exception:  # noqa: BLE001
@@ -489,13 +534,13 @@ def main() -> None:
                     try:
                         pdf = download(page, res["url"], probe) if res.get("url") and not no_file else None
                     except Exception as e:  # noqa: BLE001
-                        # 11/30 00:33 2번 PC: PDF 받기가 3분 넘게 답이 없어 창이 통째로 끝났음(85건째) → 이 사건만 사흘 뒤로
+                        # 11/30 00:33 2번 PC: PDF 받기가 3분 넘게 답이 없어 창이 통째로 끝났음(85건째) → 이 사건만 1시간 뒤 다시
                         if "closed" in str(e).lower():
                             raise
                         print(f"   {case_id} 원본 받기 시간 넘김 · 건너뜀({type(e).__name__})", flush=True)
                         log_assist(a.assist, f"{case_id} 원본 받기 시간 넘김 · 건너뜀")
-                        missed[case_id] = today.isoformat()
-                        MISSED.write_text(json.dumps(missed), encoding="utf-8")
+                        if mark_miss(conn, missed, case_id, "slow") == 1:
+                            todo.append((case_id, info, sale))  # 1시간 뒤 이 창에서 다시
                         pause(a.hourly, polite)
                         continue
                     if len(CAPTCHAS) > caps:  # --assist: 캡차를 풀고 이어 받음
@@ -517,12 +562,12 @@ def main() -> None:
                         log_assist(a.assist, f"끝 · {why} · 모두 {got}건 · 마지막 캡차 뒤 {since_captcha}건")
                         break
                     if not pdf:
-                        print(f"   {case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 사흘 뒤 다시")
+                        print(f"   {case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 나중에 다시")
                         log_assist(a.assist, f"{case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 건너뜀")
                         # 11/29: 법원이 「없다」고 한 사건은 KAPA 쪽 문제가 아니므로 연달아 못 받음에 세지 않음
                         misses += 0 if no_file else 1
-                        missed[case_id] = today.isoformat()
-                        MISSED.write_text(json.dumps(missed), encoding="utf-8")
+                        if mark_miss(conn, missed, case_id, "none" if no_file else "slow") == 1 and not no_file:
+                            todo.append((case_id, info, sale))
                         if (
                             misses >= MISS_STOP and not a.case
                         ):  # 연달아 안 오면 KAPA 쪽 문제 — 한 시간 쉼
