@@ -1502,6 +1502,12 @@ export const copy = {
       note: "같은 건물 거래가 없어 어림한 값이에요 · 입찰가 계산에는 넣지 않아요",
     },
     recentTrades: "최근 거래",
+    // 해마다 공시가격(11/30 대표님 — 탱크옥션보다 낫게): 지난 5년 + 올해 한 줄
+    official: {
+      label: (land: boolean) => (land ? "공시지가 (해마다)" : "공시가격 (해마다)"),
+      value: (year: number, v: string, land: boolean) => `${year}년 ${land ? "㎡당 " : ""}${v}`,
+      change: (years: number, pct: number) => `${years}년 새 ${pct > 0 ? "+" : ""}${pct}%`,
+    },
     deposit: "입찰보증금",
     calc: {
       assumeTitle: "떠안는 돈이 있을 수 있어요",

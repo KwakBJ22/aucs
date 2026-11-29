@@ -3,7 +3,7 @@
 import { copy } from "@/lib/copy.ko";
 import { CalcBox, Row } from "@/components/calc-box";
 import type { ItemDetail, Question } from "@/lib/api/items";
-import { won } from "@/lib/format";
+import { won, wonShort } from "@/lib/format";
 import { BuildingRows, ComplexBlock } from "@/components/item/building";
 import { CheckBody } from "@/components/item/checklist";
 import { AppraisalPoints, OriginalLink } from "@/components/item/appraisal";
@@ -26,6 +26,31 @@ const FAIL_CHIP: Record<string, string> = {
   대비됨: "blue",
   "해당 없음": "gray",
 };
+
+type Official = {
+  kind: "home" | "land";
+  years: { year: number; krw: number }[];
+  change_pct: number | null;
+};
+
+// 해마다 공시가격(11/30): 올해 값 + 아래 한 줄에 해마다 · 몇 년 새 몇 %
+function OfficialYears({ o }: { o: Official }) {
+  const land = o.kind === "land";
+  const last = o.years[o.years.length - 1];
+  const span = last.year - o.years[0].year;
+  return (
+    <>
+      <Row
+        label={t.official.label(land)}
+        value={<b>{t.official.value(last.year, won(last.krw), land)}</b>}
+      />
+      <div className="sub m-0 fs-xs">
+        {o.years.map((x) => `${String(x.year).slice(2)}년 ${wonShort(x.krw)}`).join(" · ")}
+        {o.change_pct != null && ` · ${t.official.change(span, o.change_pct)}`}
+      </div>
+    </>
+  );
+}
 
 // 임차인(11/11 대표님 — 32명을 다 늘어놓지 않음): 명수 한 줄 + 처음 5명, 나머지는 「모두 보기」
 function Tenants({ list }: { list: Record<string, string | number | null>[] }) {
@@ -406,6 +431,7 @@ export function Body({ q, d }: { q: Question; d: ItemDetail }) {
             ))}
           </>
         )}
+        {b.official_years && <OfficialYears o={b.official_years} />}
         {b.complex && <ComplexBlock cx={b.complex} />}
         {b.complex && <LotAlert id={d.item_id} />}
         <GoLinks keys={["kb", "kapt", "asil"]} d={d} />

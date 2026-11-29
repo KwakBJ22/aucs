@@ -119,3 +119,31 @@ def official_price(
     if kind != "land" and appraisal_krw and not RATIO_MIN <= krw / appraisal_krw <= RATIO_MAX:
         return None
     return {"krw": krw, "year": int(it.get("stdrYear") or (payload or {}).get("year") or 0)}
+
+
+def official_years(
+    rows: list[dict[str, Any]],
+    area_m2: float | None = None,
+    appraisal_krw: int | None = None,
+    address: str | None = None,
+) -> dict[str, Any] | None:
+    """해마다 공시가격(11/30 — raw.official_price_years 줄 {kind, std_year, payload}) → 상세 「얼마짜리인가」 한 줄.
+    집값(공동주택 · 개별주택)이 두 해 넘게 맞으면 집값, 아니면 땅값(㎡당). 해마다 official_price 와 같은 거르기 —
+    이 집 값이 아닌 해는 빼고, 남은 해가 둘 아래면 None(한 해만으로는 흐름이 아님)."""
+    for kinds in (("apt", "house"), ("land",)):
+        by_year: dict[int, int] = {}
+        for r in rows:
+            if r.get("kind") not in kinds or not r.get("std_year"):
+                continue
+            op = official_price(r["kind"], r.get("payload"), area_m2, appraisal_krw, address)
+            if op:
+                by_year[int(r["std_year"])] = op["krw"]
+        if len(by_year) >= 2:
+            ys = sorted(by_year)
+            first, last = by_year[ys[0]], by_year[ys[-1]]
+            return {
+                "kind": "land" if kinds == ("land",) else "home",
+                "years": [{"year": y, "krw": by_year[y]} for y in ys],
+                "change_pct": round((last / first - 1) * 100) if first else None,
+            }
+    return None

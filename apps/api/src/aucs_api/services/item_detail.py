@@ -9,6 +9,7 @@ from aucs_rules.appraisal_points import parse_points
 from aucs_rules.building import lot_key, parse_jibun, pick_title
 from aucs_rules.find_filter import VEHICLES
 from aucs_rules.fmt import won
+from aucs_rules.holding_tax import official_years
 from aucs_rules.location import (
     HUBS,
     ZONE_ADDRESS_SQL,
@@ -502,6 +503,11 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
                     order by straight_m, z.zone_id limit 30""",
                 (item_id,),
             )
+            # 해마다 공시가격(11/30 대표님 — 탱크옥션보다 낫게): 지난 5년 + 올해
+            q_off = c.execute(
+                "select kind, std_year, payload from raw.official_price_years where item_id = %s",
+                (item_id,),
+            )
             q_sale = c.execute(
                 """select result, winning_bid_krw, sale_rate, sale_date from core.sale_results
                    where item_id = %s order by sale_date desc limit 1""",
@@ -529,6 +535,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         stations = q_stn.fetchall()
         hubs = q_hubs.fetchall()
         zones = q_zones.fetchall()
+        off = q_off.fetchall()
     spec, spec_at = (
         (spec_sheet(sp["spec_payload"], hide=ended), sp["spec_at"]) if sp and sp.get("spec_payload") else (None, None)
     )
@@ -554,6 +561,9 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         if q["key"] == "worth":
             q["body"]["complex"] = cx
             q["body"]["history_n"] = hist
+            q["body"]["official_years"] = official_years(
+                off, c_area(r), r.get("appraisal_krw"), r.get("address")
+            )
             q["body"]["nearby_ok"] = (
                 not hist and near["n"] >= NEAR_MIN_N and near["lots"] >= NEAR_MIN_LOTS
             )

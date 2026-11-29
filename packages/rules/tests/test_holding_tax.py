@@ -67,3 +67,25 @@ def test_official_price_drops_other_dong() -> None:
     assert official_price("apt", p, 51.73, 314000000, "대화동 1474-2 주건축물제1동 3층301호") is None
     assert official_price("apt", p, 51.73, 314000000, "대화동 1474-2 주건축물제2동 3층301호") is not None
     assert official_price("apt", p, 51.73, 314000000, "대화동 1474-2 3층301호") is not None
+
+
+def test_official_years_home_first_then_land():
+    from aucs_rules.holding_tax import official_years
+
+    def apt(y, v):
+        return {"kind": "apt", "std_year": y, "payload": {"year": y, "items": [
+            {"pblntfPc": str(v), "prvuseAr": "59.9", "dongNm": "", "stdrYear": str(y)}]}}
+
+    def land(y, v):
+        return {"kind": "land", "std_year": y, "payload": {"year": y, "items": [{"pblntfPclnd": str(v)}]}}
+
+    got = official_years([apt(2021, 200_000_000), apt(2026, 250_000_000), land(2026, 5_000_000)], 59.9,
+                         300_000_000)
+    assert got == {"kind": "home", "years": [{"year": 2021, "krw": 200_000_000}, {"year": 2026, "krw": 250_000_000}],
+                   "change_pct": 25}
+    # 면적이 다른 해(다른 집 줄)는 빠지고, 집값이 한 해뿐이면 땅값으로
+    bad = apt(2021, 200_000_000)
+    bad["payload"]["items"][0]["prvuseAr"] = "84.9"
+    got = official_years([bad, apt(2026, 250_000_000), land(2025, 4_000_000), land(2026, 5_000_000)], 59.9)
+    assert got["kind"] == "land" and got["change_pct"] == 25
+    assert official_years([apt(2026, 250_000_000)], 59.9) is None

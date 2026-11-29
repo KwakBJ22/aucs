@@ -424,6 +424,10 @@ def main() -> None:
             cmd = [sys.executable, "-m", "aucs_workers.collectors.official_prices", "--cap", "1500"]
             if subprocess.call(cmd) != 0:
                 print("   공시가격 멈춤 — 내일 다시", flush=True)
+            # 11/30 대표님: 지난 5년 공시가격 — 하루 20분씩 이어 받음(같은 필지 · 해는 한 번만)
+            cmd = [sys.executable, "-m", "aucs_workers.collectors.official_prices", "--years", "--minutes", "20"]
+            if subprocess.call(cmd) != 0:
+                print("   공시가격 해마다 멈춤 — 내일 다시", flush=True)
         finish_kapa(kapa, kapa_end)
     finally:
         LOCK.unlink(missing_ok=True)

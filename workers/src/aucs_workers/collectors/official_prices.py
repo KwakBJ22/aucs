@@ -7,6 +7,8 @@
 
 - 아파트·연립·다세대 → 공동주택가격(apt) · 단독·다가구·근린주택 → 개별주택가격(house) · 모든 물건 → 개별공시지가(land, ㎡당).
 - 같은 물건은 180일 안에 다시 받지 않음(공시는 한 해 한 번). 올해 것이 없으면 지난해 것.
+- 해마다(11/30 대표님 — 탱크옥션보다 낫게): `--years` 는 올해 것을 받아 둔 진행 물건의 지난 5년을
+  raw.official_price_years 에 채움(같은 필지 · 같은 해는 한 번만). 매시 묶음이 하루 한 번 `--minutes` 만큼 이어 받음.
 - 키: .env 의 VWORLD_API_KEY (브이월드 「인증키 발급」 · 서비스에 국가중점데이터 포함). 하루 한도·인증 오류면 받은 데까지 두고 멈춤.
 """
 
@@ -53,6 +55,25 @@ select i.item_id, i.region_code, i.lot_no, coalesce(i.usage_name, '') || ' ' || 
 from core.items i join raw.official_price_raw r on r.item_id = i.item_id and r.kind = 'apt'
 where i.sale_date >= current_date and length(i.region_code) = 10 and coalesce(i.lot_no, '') <> ''
 """
+
+
+YEARS_BACK = 5  # 올해 + 지난 5년(탱크옥션 2021~2026 과 같은 폭)
+# 올해 것을 받아 둔 진행 물건 · 종류(공동주택 · 개별주택이 있으면 집값만, 없으면 땅값) — 아직 안 채운 해가 있는 것만
+YEARS_SQL = """
+select r.item_id, r.kind, r.pnu, r.std_year, r.payload, i.address
+from raw.official_price_raw r join core.items i using (item_id)
+where i.sale_date >= current_date and i.status_code is distinct from 'gone'
+  and jsonb_array_length(coalesce(r.payload -> 'items', '[]'::jsonb)) > 0
+  and (r.kind <> 'land' or not exists (select 1 from raw.official_price_raw h where h.item_id = r.item_id
+       and h.kind in ('apt', 'house') and jsonb_array_length(coalesce(h.payload -> 'items', '[]'::jsonb)) > 0))
+  and (select count(*) from raw.official_price_years y where y.item_id = r.item_id and y.kind = r.kind
+       and y.std_year >= %s) < %s
+order by exists (select 1 from app.watch_items w where w.item_id = i.item_id) desc, i.sale_date, r.pnu
+"""
+YEARS_PUT = """insert into raw.official_price_years (item_id, kind, std_year, pnu, payload)
+               values (%s,%s,%s,%s,%s)
+               on conflict (item_id, kind, std_year) do update set pnu = excluded.pnu, payload = excluded.payload,
+                 fetched_at = now()"""
 
 
 class ApiError(Exception):
@@ -125,6 +146,53 @@ def pick_unit(items: list[dict[str, Any]], address: str | None) -> list[dict[str
     return [max(hits, key=lambda x: (str(x.get("stdrYear")), str(x.get("stdrMt")), str(x.get("lastUpdtDt"))))]
 
 
+def years(conn: Any, key: str, domain: str, minutes: float) -> int:
+    """지난 5년 공시가격(11/30). 같은 필지 · 해는 한 번만 묻고, 공동주택은 해마다 이 집 한 줄만 둠.
+    없는 해(그해 공시 없음 · 새 건물)는 빈 줄로 남겨 다시 묻지 않음. 시간이 다 되면 받은 데까지 두고 끝."""
+    this_year = date.today().year
+    rows = conn.execute(YEARS_SQL, (this_year - YEARS_BACK, YEARS_BACK + 1)).fetchall()
+    have = {(x[0], x[1], x[2]) for x in conn.execute(
+        "select item_id, kind, std_year from raw.official_price_years where item_id = any(%s)",
+        ([r[0] for r in rows],)).fetchall()}  # fmt: skip
+    print(f"[해마다] 물건 · 종류 {len(rows):,}건")
+    until = time.monotonic() + minutes * 60
+    cache: dict[tuple[str, str, int], dict[str, Any]] = {}
+    calls = done = 0
+    with httpx.Client(timeout=30, headers={"Accept": "application/json"}) as client:
+        for item_id, kind, pnu, std_year, payload, address in rows:
+            if time.monotonic() > until:
+                print(f"  시간 다 됨 — 다음 차례에 이어서 (물어본 {calls:,}번)")
+                break
+            for year in range(this_year - YEARS_BACK, this_year + 1):
+                if (item_id, kind, year) in have:
+                    continue
+                if year == std_year:  # 올해(또는 지난해) 것은 이미 받아 둔 것을 그대로
+                    got = payload
+                else:
+                    got = cache.get((kind, pnu, year))
+                    if got is None:
+                        try:
+                            got = fetch(client, key, domain, kind, pnu, year)
+                        except (ApiError, httpx.HTTPError) as e:
+                            print(f"\n[멈춤] {kind} {pnu} {year}: {e} — 받은 데까지 저장")
+                            conn.commit()
+                            return 1
+                        calls += 1
+                        cache[(kind, pnu, year)] = got
+                    if kind == "apt":
+                        got = {**got, "items": pick_unit(got["items"], address)}
+                if year == this_year and not got.get("items"):
+                    continue  # 올해 공시 전이면 빈 줄을 두지 않음 — 공시되면 다음 차례에 받음
+                conn.execute(YEARS_PUT, (item_id, kind, year, pnu, Jsonb(got)))
+            done += 1
+            if done % 50 == 0:
+                conn.commit()
+                print(f"  {done:,}/{len(rows):,} · 물어본 {calls:,}번")
+        conn.commit()
+    print(f"[해마다] 끝: {done:,}건 · 물어본 {calls:,}번")
+    return 0
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cap", type=int, default=800)
@@ -134,6 +202,8 @@ def main() -> None:
         "--try", dest="try_", nargs="*", metavar="기능",
         help="브이월드 기능 시험(11/21 — 지목을 주는 기능 찾기): 「대지,임야,전답」 땅 한 필지로 불러 첫 줄을 보여 줌",
     )  # fmt: skip
+    ap.add_argument("--years", action="store_true", help="지난 5년 공시가격 채우기(11/30)")
+    ap.add_argument("--minutes", type=float, default=600, help="--years 를 이만큼만 돌리고 끝(다음 차례에 이어서)")
     a = ap.parse_args()
     key = os.getenv("VWORLD_API_KEY", "").strip().strip("\"'")
     domain = os.getenv("VWORLD_DOMAIN", "https://aucs.co.kr").strip()
@@ -157,6 +227,9 @@ def main() -> None:
                     if '"field"' in (r.text or ""):
                         break
         return
+    if a.years:
+        with connect() as conn:
+            raise SystemExit(years(conn, key, domain, a.minutes))
     this_year = date.today().year
     with connect() as conn, run(conn, "official_prices", "공시가격") as job:
         if a.recheck:
