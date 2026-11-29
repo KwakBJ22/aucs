@@ -164,7 +164,10 @@ where {LIVE} and exists (select 1 from raw.court_doc_raw d where d.case_id = i.c
 GOLDEN = Path(__file__).with_name("golden_items.json")
 LATEST2_SQL = """
 select item_id, version, result from (
-  select a.item_id, a.version, a.result, row_number() over (partition by a.item_id order by a.version desc) n
+  -- 11/30: 결과 통째(물건마다 수십 KB) 대신 쓰는 칸만 — 아침 재분석 뒤 수천 건을 두 판씩 받다 시간 초과
+  select a.item_id, a.version,
+         jsonb_build_object('signals', a.result -> 'signals', 'tenant_count', a.result -> 'tenant_count') as result,
+         row_number() over (partition by a.item_id order by a.version desc) n
   from analysis.item_analysis a where a.item_id = any(%s)) x where n <= 2 order by item_id, version desc
 """
 CHANGED_IDS_SQL = f"""
@@ -279,8 +282,10 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     g = _latest2(cur, [k for k in expected if not k.startswith("_")])
     found["golden"] = golden_misses(expected, {k: v[0] for k, v in g.items()})
+    t = time.monotonic()
     ch = _latest2(cur, [r[0] for r in cur.execute(CHANGED_IDS_SQL).fetchall()])
     changes = change_summary({k: (v[0], v[1]) for k, v in ch.items() if len(v) == 2})
+    ms["changes"] = int((time.monotonic() - t) * 1000)
     out: dict[str, Any] = {k: {"n": len(v), "ex": v[:5]} for k, v in found.items()}
     out |= {k: {"n": None, "err": e} for k, e in errs.items()}
     return out | {"changes": changes, "engine": ENGINE_VERSION, "ms": ms}
