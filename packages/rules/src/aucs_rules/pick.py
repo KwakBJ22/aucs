@@ -60,6 +60,17 @@ def assumes_debt(signals: list[dict[str, Any]]) -> bool:
     )
 
 
+def prior_tenant_unknown(signals: list[dict[str, Any]]) -> bool:
+    """말소기준보다 먼저 전입한 세대가 있는데 보증금을 모름(risk.tenant_power, 제목에 「 · 보증금 ○」이 없음).
+    대항력이 있으면 떠안을 돈이 얼마인지 몰라 추천에서 뺌 — 명세서 원본으로 보증금이 나오면 다시 들어옴(11/29 대표님)."""
+    return any(
+        s.get("rule_id") == "risk.tenant_power"
+        and s.get("status") not in ("없음",)
+        and " · 보증금 " not in (s.get("title") or "")
+        for s in signals
+    )
+
+
 def overvalued(
     appraisal_krw: int | None,
     min_price_krw: int | None,
@@ -155,6 +166,8 @@ def pick_score(x: PickInput, purpose: str | None = None) -> RuleResult:
         excluded = "금액 모름"
     elif assumes_debt(signals):
         excluded = "떠안는 돈 있음"
+    elif prior_tenant_unknown(signals):
+        excluded = "먼저 전입 세대 보증금 모름"
     elif overvalued(app, mn, x.failed_count, a):
         # 시세가 없는데 많이 유찰됐거나 감정가의 30% 아래 = 시장이 감정가를 인정하지 않은 물건(11/9 —
         # 수원 2024타경101239: 감정가 1.16억 → 9번 유찰 · 같은 건물이 감정가 17%에 팔림). 찾기에는 그대로.

@@ -141,3 +141,13 @@ def test_complex_key_same_complex_once_11_29() -> None:
     rows = [{"court": "의정부", "case_no": "a", "place": "연천군", "building": "백의리아느칸빌아파트 104동 2층 204호"},
             {"court": "의정부", "case_no": "b", "place": "연천군", "building": "백의리아느칸빌아파트 104동 1층 104호"}]  # fmt: skip
     assert len(diversify(rows, 8)) == 1
+
+
+def test_prior_tenant_unknown_deposit_not_picked_11_29() -> None:
+    """11/29 동작 2025타경104108: 먼저 전입한 세대(보증금 모름)가 있는데 「시세보다 5억 3천만 원 낮게」로 추천됐음."""
+    base = {"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80}}
+    unk = {"ftype": "T1", "level": "mid", "status": "확인 필요", "rule_id": "risk.tenant_power",
+           "title": "말소기준보다 먼저 전입한 세대 1곳 — 임차인인지 · 보증금이 있는지 매각물건명세서 · 전입세대로 확인"}  # fmt: skip
+    assert pick_score(_x(analysis={**base, "signals": [unk]})).value["excluded"] == "먼저 전입 세대 보증금 모름"
+    known = {**unk, "title": "말소기준보다 먼저 전입한 임차인 1명 · 보증금 5,000만 원 — 배당에서 다 못 받은 보증금은 떠안아요 · 매각물건명세서 확인"}  # fmt: skip
+    assert pick_score(_x(analysis={**base, "signals": [known]})).value["excluded"] is None
