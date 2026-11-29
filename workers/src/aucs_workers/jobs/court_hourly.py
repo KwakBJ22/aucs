@@ -265,7 +265,9 @@ def finish_kapa(proc: subprocess.Popen[bytes], end: datetime) -> None:
 
 
 # 11/29 대표님: 지난 60일 명세서는 미룸(그 시간에 감정평가서) — 다시 받으려면 True
-SPEC_OLD_ON = False
+# 11/29 19:14 대표님 「pc2도 꽉차게」: 감정평가서는 뒤에서 따로 도므로 다시 켬 — 급한 것을 다 받고 남는 시간에,
+#   지난 것은 1번 PC 와 사건을 나눠(court_spec 파티션 0 · 1)
+SPEC_OLD_ON = True
 # 11/29 저녁: 1번 PC 가 시간 몫을 다 못 쓰던 것(하루 1,800 / 6,400) → 남는 몫으로 지난 60일 명세서(오래된 것부터)
 PC1_SPEC_OLD_ON = True
 

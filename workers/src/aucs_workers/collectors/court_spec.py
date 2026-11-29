@@ -17,6 +17,7 @@
 import argparse
 import base64
 import json
+import os
 import re
 from datetime import date, timedelta
 from typing import Any
@@ -66,6 +67,8 @@ join lateral (select payload from raw.court_doc_raw r where r.case_id = i.case_i
               and jsonb_typeof(r.payload->'dma_result') = 'object' order by r.fetched_at desc limit 1) d on true
 where {AREA} and {REAL_ESTATE} and i.status_code is distinct from 'gone' and i.item_no is not null
   and i.sale_date between %(from)s and %(to)s
+  -- 11/29: 지난 것은 두 PC 가 나눠(1번 PC 0 · 2번 PC 1) — 같은 물건을 둘이 받지 않게
+  and (%(part)s::int is null or abs(hashtext(i.case_id)) %% 2 = %(part)s::int)
   and coalesce(d.payload->'dma_result'->'dspslGdsDxdyInfo'->>'dspslGdsSpcfcEcdocId', '') <> ''
   -- 같은 문서를 이미 글까지 받았으면 건너뜀 · 못 받았으면(아직 비공개 등) 하루 뒤 다시
   and not exists (select 1 from raw.court_doc_raw s where s.case_id = i.case_id and s.doc_kind = 'spec_' || i.item_no
@@ -80,11 +83,13 @@ def targets(conn: psycopg.Connection, today: date, mode: str = "soon") -> list[d
     """soon = 오늘 ~ 입찰 7일 안(급한 것) · old = 지난 60일(없어지기 직전 것부터). 둘 다 입찰일 이른 순."""
     if mode == "old":
         frm, to = today - timedelta(days=SPEC_BACK_DAYS), today - timedelta(days=1)
+        part: int | None = 1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0
     else:
         frm, to = today, today + timedelta(days=SPEC_DAYS)
+        part = None
     rows = conn.execute(
         TARGETS_SQL,
-        {"from": frm, "to": to,
+        {"from": frm, "to": to, "part": part,
          "usages": list(ARCHIVE_USAGES), "n": SPEC_MAX},
     ).fetchall()  # fmt: skip
     cols = ["item_id", "case_id", "court", "case_no", "item_no", "cs_no", "ecdoc"]
