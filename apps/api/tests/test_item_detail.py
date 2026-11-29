@@ -340,3 +340,17 @@ def test_cap_notes_failed_ceiling_and_high_floors():
     assert cap_notes({**r, "min_price_krw": 212_000_000}, {"unit_floor": 14}, 190_000_000) == {}
     # 지난 유찰가보다 낮은 「여기까지」는 그대로
     assert "failed_krw" not in cap_notes(r, {}, 120_000_000)
+
+
+def test_cap_notes_sale_rate_ceiling():
+    from aucs_api.services.item_calc import cap_notes
+
+    # 수원 2026타경50572: 감정가 4억 · 한 번 유찰(30%) · 최저가 2억 8,000만 · 시세로 셈한 「여기까지」 3억 8,636만
+    r = {"appraisal_krw": 400_000_000, "min_price_krw": 280_000_000, "reduction_pct": 30,
+         "sale_rate": {"n": 69, "p50": 83.1, "p75": 88.7, "small_sample": False}}  # fmt: skip
+    n = cap_notes(r, {}, 386_360_000)
+    assert n["rate_krw"] == 354_800_000 and n["rate_pct"] == 88.7
+    # 표본이 적으면 안 씀 · 신건이면 안 씀 · 이미 낮으면 그대로
+    assert "rate_krw" not in cap_notes({**r, "sale_rate": {**r["sale_rate"], "small_sample": True}}, {}, 386_360_000)
+    assert "rate_krw" not in cap_notes({**r, "min_price_krw": 400_000_000}, {}, 386_360_000)
+    assert "rate_krw" not in cap_notes(r, {}, 340_000_000)

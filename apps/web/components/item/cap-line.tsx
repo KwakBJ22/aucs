@@ -56,6 +56,9 @@ export function CapLine({ id, minPrice }: { id: string; minPrice: number | null 
           )}
         </div>
       )}
+      {p?.rate_pct ? (
+        <div className="sub m-0 fs-xs mt-2">{c.rate(p.rate_pct)}</div>
+      ) : null}
       {p?.failed_krw ? (
         <div className="sub m-0 fs-xs mt-2">{c.failed(won(p.failed_krw))}</div>
       ) : null}

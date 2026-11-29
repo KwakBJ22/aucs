@@ -191,7 +191,9 @@ function Report() {
             )}
             {calc?.cap_krw != null && (
               <p className="report-note">
-                {calc.cap_parts?.failed_krw
+                {calc.cap_parts?.rate_krw
+                  ? t.capRate(won(calc.cap_krw))
+                  : calc.cap_parts?.failed_krw
                   ? t.capFailed(won(calc.cap_krw))
                   : t.cap(won(calc.cap_krw))}
               </p>

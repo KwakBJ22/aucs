@@ -166,6 +166,7 @@ FLOOR_GAP = 5  # 같은 건물 거래가 모두 이 물건보다 이만큼 넘�
 def cap_notes(r: dict[str, Any], b: dict[str, Any], cap: int) -> dict[str, Any]:
     """(순수 함수) 「여기까지」 손질(11/29 대표님 · 화성 2025타경59681).
     ① 이미 유찰된 물건: 지난 회차 최저가(아무도 쓰지 않은 값)보다 높게 말하지 않음 — 예상 낙찰가(11/8)와 같은 천장.
+    ③ 비슷한 물건 낙찰가율 p75 × 감정가 위로도 올리지 않음(11/29, 수원 2026타경50572).
     ② 시세 거래가 모두 이 물건보다 FLOOR_GAP 층 넘게 높으면 그 층 범위를 알림(층 보정은 하지 않음)."""
     from aucs_rules.sale_rate import last_failed_price
 
@@ -176,6 +177,15 @@ def cap_notes(r: dict[str, Any], b: dict[str, Any], cap: int) -> dict[str, Any]:
         failed = last_failed_price(r["appraisal_krw"], r["min_price_krw"], r.get("reduction_pct"))
     if failed and cap > failed:
         out["failed_krw"] = failed
+    # ③ 이미 유찰된 물건: 비슷한 물건 낙찰가율 위쪽 1/4(p75) × 감정가보다 높게 말하지 않음(11/29 대표님 · 수원 2026타경50572 —
+    #    4억에 아무도 안 쓴 아파트에 「여기까지 3억 8,636만」). 표본이 적으면 안 씀.
+    sr = r.get("sale_rate") or {}
+    p75 = sr.get("p75")
+    if failed and p75 and not sr.get("small_sample"):
+        rate = int(r["appraisal_krw"] * float(p75) / 100) // 10_000 * 10_000
+        if cap > rate and rate < (out.get("failed_krw") or cap):
+            out["rate_krw"] = rate
+            out["rate_pct"] = round(float(p75), 1)
     floors = [x.get("floor") for x in (r.get("market") or {}).get("recent") or []]
     mine = b.get("unit_floor")
     if mine and floors and all(isinstance(f, int) and f > 0 for f in floors):
@@ -258,7 +268,7 @@ def build_calc(
         }
         cap = mkt - cap_parts["tax_krw"] - cap_parts["fix_krw"] - extra
         cap_parts.update(cap_notes(r, b, cap))
-        cap = cap_parts.get("failed_krw") or cap
+        cap = cap_parts.get("rate_krw") or cap_parts.get("failed_krw") or cap
     return {
         "cls": cls,
         "cases": cases,

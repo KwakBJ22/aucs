@@ -589,6 +589,8 @@ export type Calc = {
     fix_krw: number;
     assume_krw: number;
     failed_krw?: number; // 11/29: 지난 회차 최저가로 막았을 때
+    rate_krw?: number; // 11/29: 비슷한 물건 낙찰가율(4건 중 3건) × 감정가로 막았을 때
+    rate_pct?: number;
     floors?: { lo: number; hi: number; mine: number }; // 시세 거래가 모두 훨씬 높은 층일 때
   } | null;
   slider: { min: number; max: number; step: number };
