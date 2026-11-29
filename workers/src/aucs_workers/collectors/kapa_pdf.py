@@ -144,6 +144,29 @@ def targets(
     return [(r[0], dict(r[1])) for r in rows]
 
 
+# 11/29 대표님: 캡차가 떠도 PC 앞에 있어야 알 수 있었음 → 휴대폰 ntfy 앱으로 알림(채널 이름을 구독)
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC") or "aucs-kapa-98805978c4"
+
+
+def pc_name() -> str:
+    return "2번 PC" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "1번 PC"
+
+
+def notify_phone(title: str, msg: str, high: bool = True) -> None:
+    """휴대폰 ntfy 알림 — 못 보내도 받기는 그대로."""
+    import urllib.request
+
+    try:
+        body = {"topic": NTFY_TOPIC, "title": title, "message": msg, "priority": 4 if high else 3, "tags": ["warning"]}
+        req = urllib.request.Request(  # 한글 제목은 JSON 으로(머리글은 한글이 깨짐)
+            "https://ntfy.sh/", data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST",
+        )  # fmt: skip
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception as e:  # noqa: BLE001
+        print(f"   휴대폰 알림 못 보냄({type(e).__name__})", flush=True)
+
+
 def assist_wait(page: Any, seen: list[str], n: int) -> None:
     """원본이 안 오면(캡차로 보임) 화면을 남기고 대표님이 풀 때까지 기다림 — 풀면 브라우저가 PDF 를 열어 seen 이 참."""
     CAPTCHAS.append(time.time())
@@ -152,10 +175,12 @@ def assist_wait(page: Any, seen: list[str], n: int) -> None:
     except Exception:  # noqa: BLE001
         pass
     print(f"\a   ▶ 캡차로 보여요 — 크롬 창에서 풀어 주세요(최대 {ASSIST_WAIT_SEC // 60}분 기다림)", flush=True)
+    notify_phone(f"{pc_name()} 감정평가서 캡차", f"{time.strftime('%H:%M')} · {n + 1}번째 사건 — 크롬 창에서 풀어 주세요({ASSIST_WAIT_SEC // 60}분 기다림)")
     for _ in range(ASSIST_WAIT_SEC * 2):
         if seen:
             return
         page.wait_for_timeout(500)
+    notify_phone(f"{pc_name()} 감정평가서 창 끝남", f"{time.strftime('%H:%M')} · 캡차를 {ASSIST_WAIT_SEC // 60}분 안에 못 풀어 끝 — 창을 다시 띄워 주세요")
 
 
 NO_APPRAISAL = "NONE"  # 법원이 「감정평가서가 존재하지 않습니다」라고 한 사건(11/29 — 캡차로 잘못 보고 소리 냈음)
