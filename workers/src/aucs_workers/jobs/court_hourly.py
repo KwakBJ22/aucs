@@ -266,6 +266,8 @@ def finish_kapa(proc: subprocess.Popen[bytes], end: datetime) -> None:
 
 # 11/29 대표님: 지난 60일 명세서는 미룸(그 시간에 감정평가서) — 다시 받으려면 True
 SPEC_OLD_ON = False
+# 11/29 저녁: 1번 PC 가 시간 몫을 다 못 쓰던 것(하루 1,800 / 6,400) → 남는 몫으로 지난 60일 명세서(오래된 것부터)
+PC1_SPEC_OLD_ON = True
 
 
 def _call(cmd: list[str], env: dict[str, str], until: datetime) -> int:
@@ -366,6 +368,21 @@ def main() -> None:
             code = subprocess.call([sys.executable, "-m", *mod], env=env)
             if code != 0:
                 print(f"   {name} 멈춤({code}) — 한도·막힘이면 다음 시간에 이어서", flush=True)
+        # 11/29 대표님 「하루 6,000번 넘게 한도가 있는데 꽉 채워서」: 앞 단계가 쓰고 남은 이 시간 몫으로 지난 60일 명세서
+        #   (2번 PC 는 감정평가서 때문에 미뤄 둠 — SPEC_OLD_ON). 법원경매정보는 물건마다 1번 · 원문은 다른 서버. 시간 몫 안에서만.
+        if PC1_SPEC_OLD_ON:
+            try:
+                used = int(Polite(site="court", jitter=False)._load()[1].get("hours", {}).get(f"{datetime.now():%H}", 0))
+            except Exception:  # noqa: BLE001
+                used = share
+            left = share - used
+            if left >= 20:
+                print(f"── 지난 명세서 · 남는 몫 {left}번(1번 PC)", flush=True)
+                until = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+                env = dict(os.environ, AUCS_STEP_REQ=str(left), AUCS_DEADLINE=str(until.timestamp()))
+                cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"]
+                if _call(cmd, env, until) != 0:
+                    print("   지난 명세서 멈춤 — 다음 차례에 이어서", flush=True)
         if notices_due(datetime.now()):
             print("── 예정물건(배당요구종기공고, 하루 한 번)", flush=True)
             NOTICES_DONE.write_text(datetime.now().date().isoformat(), encoding="utf-8")
