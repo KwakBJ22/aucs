@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { academyHit } from "@/lib/academy-hit";
 import { Delayed, Sk, SkLines } from "@/components/skeleton";
 import Link from "next/link";
@@ -109,6 +110,7 @@ export function CalcBox({ id }: { id: string }) {
   // 계산과 입찰표 검사를 한 번에 받음. 처음 받은 추천 입찰가로 같은 계산을 또 부르지 않음(10/27)
   const fromServer = useRef<number | null>(null);
   const tracked = useRef(false); // 계산을 처음 열었을 때 한 번만 기록
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     if (homes == null) return;
     if (bid != null && bid === fromServer.current) {
@@ -141,7 +143,7 @@ export function CalcBox({ id }: { id: string }) {
         .catch(() => setD(null));
     }, 250);
     return () => clearTimeout(h);
-  }, [id, bid, homes, first, loan, selling, income, otherMonthly, assume]);
+  }, [id, bid, homes, first, loan, selling, income, otherMonthly, assume, fresh]);
 
   const pickHomes = (n: number) => {
     setHomes(n);

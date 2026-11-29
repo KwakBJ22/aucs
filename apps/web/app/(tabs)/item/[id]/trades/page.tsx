@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -64,11 +65,12 @@ export default function TradesPage() {
   const [failed, setFailed] = useState(false);
   const [all, setAll] = useState(false);
 
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchItemTrades(id, area)
       .then(setD)
       .catch(() => setFailed(true));
-  }, [id, area]);
+  }, [id, area, fresh]);
 
   if (failed) return <LoadError onRetry={() => window.location.reload()} />;
   const rows = d ? (all ? d.recent : d.recent.slice(0, FIRST)) : [];

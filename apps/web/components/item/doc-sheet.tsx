@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, SkLines } from "@/components/skeleton";
 import { useEffect, useState } from "react";
 import { fetchDocs, type DocKind, type ItemDocs } from "@/lib/api/items";
@@ -77,11 +78,12 @@ export function DocSheet({
   const c = t.doc;
   const [docs, setDocs] = useState<ItemDocs | null | undefined>(undefined);
   const [all, setAll] = useState(false);
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchDocs(id)
       .then(setDocs)
       .catch(() => setDocs(null));
-  }, [id]);
+  }, [id, fresh]);
   const sr = docs?.status_report;
   const dl = docs?.deliveries;
   const sp = docs?.spec_sheet;

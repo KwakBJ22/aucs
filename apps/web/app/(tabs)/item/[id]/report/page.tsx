@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { SkDetail } from "@/components/skeleton";
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
@@ -28,6 +29,7 @@ function Report() {
   const [calc, setCalc] = useState<Calc | null>(null);
   const [failed, setFailed] = useState(false);
 
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     const p = loadProfile();
     fetchItem(id)
@@ -36,7 +38,7 @@ function Report() {
     fetchCalc(id, { bid, homes: p?.homes ?? 0, first: Boolean(p?.firstTime) })
       .then(setCalc)
       .catch(() => setCalc(null));
-  }, [id, bid]);
+  }, [id, bid, fresh]);
 
   if (failed) return <LoadError onRetry={() => window.location.reload()} />;
   if (!d)

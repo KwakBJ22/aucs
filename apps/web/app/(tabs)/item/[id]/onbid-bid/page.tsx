@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { SkDetail } from "@/components/skeleton";
 import { copyText } from "@/lib/copy-text";
 import { useEffect, useState } from "react";
@@ -30,6 +31,7 @@ export default function OnbidBid() {
   const [ready, setReady] = useState<boolean[]>([false, false, false]);
   const [copied, setCopied] = useState(false);
 
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchItem(id)
       .then((x) => {
@@ -46,7 +48,7 @@ export default function OnbidBid() {
     } catch {
       /* 저장 못 해도 계속 */
     }
-  }, [id]);
+  }, [id, fresh]);
 
   const bid = Number(bidMan.replace(/[^0-9]/g, "")) * 10_000;
   useEffect(() => {
@@ -57,7 +59,7 @@ export default function OnbidBid() {
         .catch(() => setChk(null));
     }, 300);
     return () => clearTimeout(h);
-  }, [id, bid]);
+  }, [id, bid, fresh]);
 
   const tick = (i: number) => {
     const next = ready.map((v, j) => (j === i ? !v : v));

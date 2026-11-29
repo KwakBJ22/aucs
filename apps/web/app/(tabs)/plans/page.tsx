@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -17,11 +18,12 @@ export default function Plans() {
   // 가격은 기준표(관리자 「이용권·포인트」)에서 — 받기 전에는 문구의 값(같은 값)으로 그림(11/12)
   const [pr, setPr] = useState<Prices | null>(null);
   const pc = useIsPc();
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchPrices()
       .then(setPr)
       .catch(() => setPr(null));
-  }, []);
+  }, [fresh]);
   const month = (k: string, fb: string) => {
     const v = pr?.[k]?.month ?? pr?.[k]?.one;
     return v ? won(v) : fb;

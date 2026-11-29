@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AskBox } from "@/components/ask-box";
@@ -17,11 +18,12 @@ export default function HelpPage() {
   const { session } = useSession();
   const [notices, setNotices] = useState<PublicNotice[] | null>(null);
   const [asks, setAsks] = useState<MyInquiry[]>([]);
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchNotices()
       .then(setNotices)
       .catch(() => setNotices([]));
-  }, []);
+  }, [fresh]);
   useEffect(() => {
     if (!session) return;
     meApi

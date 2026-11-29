@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, SkLines } from "@/components/skeleton";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -22,11 +23,12 @@ export default function CalcPage() {
   const { session } = useSession();
   const [d, setD] = useState<ItemDetail | null>(null);
   const [w, setW] = useState<Workspace | null>(null);
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchItem(id)
       .then(setD)
       .catch(() => setD(null));
-  }, [id]);
+  }, [id, fresh]);
   useEffect(() => {
     if (session)
       meApi

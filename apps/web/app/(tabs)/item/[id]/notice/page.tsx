@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, SkLines } from "@/components/skeleton";
 import { copyText } from "@/lib/copy-text";
 import { useEffect, useState } from "react";
@@ -19,11 +20,12 @@ export default function NoticePage() {
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchNotice(id)
       .then(setD)
       .catch(() => setFailed(true));
-  }, [id]);
+  }, [id, fresh]);
 
   if (failed) return <LoadError onRetry={() => window.location.reload()} />;
   return (

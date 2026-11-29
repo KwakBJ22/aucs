@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { useEffect, useState } from "react";
 import { fetchItemTrades, type ItemTrades } from "@/lib/api/items";
 import { wonShort } from "@/lib/format";
@@ -71,10 +72,11 @@ export function TradesChart({ d, wide }: { d: ItemTrades; wide?: boolean }) {
 // 상세 「얼마짜리인가」에 실거래 그래프(11/24 대표님 — 한눈에 거래 금액, 전체는 새 창). 못 받으면 아무것도 안 그림
 export function WorthTradesChart({ id }: { id: string }) {
   const [d, setD] = useState<ItemTrades | null>(null);
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchItemTrades(id)
       .then(setD)
       .catch(() => setD(null));
-  }, [id]);
+  }, [id, fresh]);
   return d && d.years.length > 1 ? <TradesChart d={d} /> : null;
 }

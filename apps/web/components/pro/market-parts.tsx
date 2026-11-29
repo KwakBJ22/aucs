@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, SkLines } from "@/components/skeleton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -50,6 +51,7 @@ export function StatTable({
 export function OnbidMarket(f: { sido: string; sigungu: string; usage: string[]; months: number }) {
   const [m, setM] = useState<OM | null>(null);
   const { sido, sigungu, usage, months } = f;
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     let stale = false;
     fetchOnbidMarket({ sido: sido || undefined, sigungu: sigungu || undefined, usage, months })
@@ -58,7 +60,7 @@ export function OnbidMarket(f: { sido: string; sigungu: string; usage: string[];
     return () => {
       stale = true;
     };
-  }, [sido, sigungu, usage, months]);
+  }, [sido, sigungu, usage, months, fresh]);
   if (!m)
     return (
       <Delayed>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, Sk } from "@/components/skeleton";
 import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
@@ -112,6 +113,7 @@ function ProItems() {
     } catch {}
   }, []);
   // 조건을 바꿔도 앞 표를 지우지 않고 새 표가 오면 바꿈(깜빡임 없게), 늦게 온 앞 결과는 버림(10/27)
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     let stale = false;
     fetchPro(f)
@@ -129,7 +131,7 @@ function ProItems() {
     return () => {
       stale = true;
     };
-  }, [f]);
+  }, [f, fresh]);
 
   // 조건이 바뀌면 주소창에 그대로 남김(그 주소를 저장·공유하면 같은 조건)
   const set = (patch: Partial<ProFilter>) => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, SkLines } from "@/components/skeleton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -17,6 +18,7 @@ export function PickPanel({ id }: { id: string | null }) {
   const [d, setD] = useState<ItemDetail | OnbidDetail | null>(null);
   const { session } = useSession();
   const [msg, setMsg] = useState("");
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     setD(null);
     setMsg("");
@@ -24,7 +26,7 @@ export function PickPanel({ id }: { id: string | null }) {
       fetchItem(id)
         .then((x) => setD(x as ItemDetail | OnbidDetail))
         .catch(() => setD(null));
-  }, [id, session]);
+  }, [id, session, fresh]);
   if (!id || !session)
     return (
       <section className="section">

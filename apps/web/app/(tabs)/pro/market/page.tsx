@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, SkLines } from "@/components/skeleton";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/layout/page-header";
@@ -35,6 +36,7 @@ function ProMarket() {
       .then(setRegions)
       .catch(() => {});
   }, []);
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     let stale = false;
     if (onbid) return;
@@ -45,7 +47,7 @@ function ProMarket() {
     return () => {
       stale = true;
     };
-  }, [sido, sigungu, usage, months, onbid, tries]);
+  }, [sido, sigungu, usage, months, onbid, tries, fresh]);
 
   const sel = {
     fontSize: 14,

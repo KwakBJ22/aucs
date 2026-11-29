@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -33,11 +34,12 @@ function Checkout() {
   const [err, setErr] = useState("");
   const period = plan === "one" ? "one" : yearly ? "year" : "month";
 
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchPrices()
       .then(setPr)
       .catch(() => setPr(null));
-  }, []);
+  }, [fresh]);
   // 값 · 기간 · 결제가 열렸는지 · 한 건 물건 이름(상세가 잠겨 있어도) — 서버가 정한 값
   useEffect(() => {
     if (!session) return;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { PageHeader } from "@/components/layout/page-header";
 import { PrintHead } from "@/components/print-head";
 import Link from "next/link";
@@ -57,11 +58,12 @@ function Sheet() {
     return () => window.removeEventListener("afterprint", clear);
   }, []);
 
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchBidDay(id)
       .then(setDay)
       .catch(() => setDay(null));
-  }, [id]);
+  }, [id, fresh]);
   // 글자 칠 때마다 부르지 않고 멈춘 뒤 한 번(10/27)
   useEffect(() => {
     setSure(false);
@@ -76,7 +78,7 @@ function Sheet() {
       stale = true;
       clearTimeout(h);
     };
-  }, [id, bid]);
+  }, [id, bid, fresh]);
 
   const canPrint = chk && chk.level !== "block" && (chk.level === "ok" || sure);
   const dep = chk?.deposit_krw ?? day?.deposit_krw ?? null;

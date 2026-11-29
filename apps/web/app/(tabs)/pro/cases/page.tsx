@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, SkRows } from "@/components/skeleton";
 import { PageHeader } from "@/components/layout/page-header";
 import Link from "next/link";
@@ -270,6 +271,7 @@ function Cases() {
     router.replace(`/pro/cases?${p}`);
   };
   // 사건을 고를 때(주소의 id만 바뀔 때)는 목록을 다시 부르지 않음(10/27)
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     let stale = false;
     setList(null);
@@ -283,13 +285,13 @@ function Cases() {
     return () => {
       stale = true;
     };
-  }, [cat, sq]);
+  }, [cat, sq, fresh]);
   useEffect(() => {
     if (!id) return setD(null);
     fetchCase(id)
       .then(setD)
       .catch(() => setD(null));
-  }, [id]);
+  }, [id, fresh]);
 
   if (!pc && id)
     return (

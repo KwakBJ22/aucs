@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchCalc, type Calc } from "@/lib/api/items";
@@ -14,6 +15,7 @@ export function CapLine({ id, minPrice }: { id: string; minPrice: number | null 
   const c = t.cap;
   const [d, setD] = useState<Calc | null>(null);
   const [homes, setHomes] = useState(0);
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     const p = loadProfile();
     const h = p?.homes ?? 0;
@@ -25,7 +27,7 @@ export function CapLine({ id, minPrice }: { id: string; minPrice: number | null 
     })
       .then(setD)
       .catch(() => setD(null));
-  }, [id]);
+  }, [id, fresh]);
   if (!d) return null;
   const calcHref = `/item/${encodeURIComponent(id)}/calc`;
   // 떠안는 돈을 모르면 선을 긋지 않음(계산 상자와 같은 까닭)

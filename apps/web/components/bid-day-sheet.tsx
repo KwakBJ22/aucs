@@ -1,5 +1,6 @@
 "use client";
 
+import { useFresh } from "@/lib/api/fresh";
 import { Delayed, SkLines, SkRows } from "@/components/skeleton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -15,6 +16,7 @@ export function BidDaySheet({ id, wide = false }: { id: string; wide?: boolean }
   const [d, setD] = useState<BidDay | null>(null);
   const [done, setDone] = useState<Record<string, boolean>>({});
 
+  const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
   useEffect(() => {
     fetchBidDay(id)
       .then(setD)
@@ -22,7 +24,7 @@ export function BidDaySheet({ id, wide = false }: { id: string; wide?: boolean }
     try {
       setDone(JSON.parse(localStorage.getItem(KEY(id)) ?? "{}"));
     } catch {}
-  }, [id]);
+  }, [id, fresh]);
   const tick = (k: string) => {
     const next = { ...done, [k]: !done[k] };
     setDone(next);
