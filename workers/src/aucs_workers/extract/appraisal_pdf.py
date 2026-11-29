@@ -209,7 +209,7 @@ def read_pdf(data: bytes) -> dict[str, Any]:
     from pypdf import PdfReader
 
     # 11/29 대표님: 받을 때마다 「fontTools is required …」 글꼴 알림이 창에 계속 뜸 — 받기 · 글 읽기에는 지장 없어 숨김
-    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    logging.getLogger("pypdf").setLevel(logging.CRITICAL)  # 11/29: 「Advanced encoding /KSCms-UHC-H」 는 pypdf 가 error 로 냄
     r = PdfReader(io.BytesIO(data))
     texts = []
     for pg in r.pages[:HEAD_PAGES]:
