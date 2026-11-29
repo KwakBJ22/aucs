@@ -187,7 +187,13 @@ function Report() {
             ) : (
               <p>{t.none}</p>
             )}
-            {calc?.cap_krw != null && <p className="report-note">{t.cap(won(calc.cap_krw))}</p>}
+            {calc?.cap_krw != null && (
+              <p className="report-note">
+                {calc.cap_parts?.failed_krw
+                  ? t.capFailed(won(calc.cap_krw))
+                  : t.cap(won(calc.cap_krw))}
+              </p>
+            )}
             {s && <p className="report-note">{t.loanWho(s.loan.who, s.loan.pct)}</p>}
           </section>
         </div>

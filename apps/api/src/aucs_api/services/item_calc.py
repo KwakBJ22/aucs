@@ -160,6 +160,30 @@ def assume_risk(signals: list[dict[str, Any]]) -> bool:
     return assumes_debt(signals)
 
 
+FLOOR_GAP = 5  # 같은 건물 거래가 모두 이 물건보다 이만큼 넘게 높은 층이면 한 줄
+
+
+def cap_notes(r: dict[str, Any], b: dict[str, Any], cap: int) -> dict[str, Any]:
+    """(순수 함수) 「여기까지」 손질(11/29 대표님 · 화성 2025타경59681).
+    ① 이미 유찰된 물건: 지난 회차 최저가(아무도 쓰지 않은 값)보다 높게 말하지 않음 — 예상 낙찰가(11/8)와 같은 천장.
+    ② 시세 거래가 모두 이 물건보다 FLOOR_GAP 층 넘게 높으면 그 층 범위를 알림(층 보정은 하지 않음)."""
+    from aucs_rules.sale_rate import last_failed_price
+
+    out: dict[str, Any] = {}
+    # 공매는 회차마다 10%씩 내려 법원 저감률(모르면 30%)로 셈하면 천장이 너무 낮아짐 → 법원 물건만
+    failed = None
+    if not r.get("onbid"):
+        failed = last_failed_price(r["appraisal_krw"], r["min_price_krw"], r.get("reduction_pct"))
+    if failed and cap > failed:
+        out["failed_krw"] = failed
+    floors = [x.get("floor") for x in (r.get("market") or {}).get("recent") or []]
+    mine = b.get("unit_floor")
+    if mine and floors and all(isinstance(f, int) and f > 0 for f in floors):
+        if min(floors) - int(mine) > FLOOR_GAP:
+            out["floors"] = {"lo": min(floors), "hi": max(floors), "mine": int(mine)}
+    return out
+
+
 def build_calc(
     r: dict[str, Any],
     tables: dict[str, Any],
@@ -233,6 +257,8 @@ def build_calc(
             "assume_krw": extra,
         }
         cap = mkt - cap_parts["tax_krw"] - cap_parts["fix_krw"] - extra
+        cap_parts.update(cap_notes(r, b, cap))
+        cap = cap_parts.get("failed_krw") or cap
     return {
         "cls": cls,
         "cases": cases,
@@ -282,7 +308,7 @@ def onbid_calc(item_id: str, *, bid_krw: int | None, homes: int, first_time: boo
         bldg = onbid_detail.building_summary(c, r, today)
     d = onbid_detail.detail(item_id, today) or {}
     solo = next((e for e in d.get("expected") or [] if e.get("bucket") == "혼자"), None)
-    row = {**r, "note_masked": None, "sale_rate": None, "signals": [], "new_item": True,
+    row = {**r, "note_masked": None, "sale_rate": None, "signals": [], "new_item": True, "onbid": True,
            "building": bldg, "market": d.get("market")}  # fmt: skip
     lo, hi = (tables.get("move_out_repair") or {}).get("onbid_lawsuit_krw") or ONBID_LAWSUIT_KRW
     out = build_calc(

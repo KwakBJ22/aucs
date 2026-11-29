@@ -54,6 +54,14 @@ export function CapLine({ id, minPrice }: { id: string; minPrice: number | null 
           )}
         </div>
       )}
+      {p?.failed_krw ? (
+        <div className="sub m-0 fs-xs mt-2">{c.failed(won(p.failed_krw))}</div>
+      ) : null}
+      {p?.floors ? (
+        <div className="sub m-0 fs-xs mt-2">
+          {c.floors(p.floors.lo, p.floors.hi, p.floors.mine)}
+        </div>
+      ) : null}
       <div className="sub m-0 fs-xs mt-2">
         {c.basis(homes)}{" "}
         <Link href={calcHref} className="link in fs-xs">

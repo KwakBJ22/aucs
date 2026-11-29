@@ -582,7 +582,14 @@ export type Calc = {
   law_change?: string | null;
   cap_krw: number | null;
   // 손해 안 보는 선 풀이(11/20): 시세에서 뺀 것 — 시세가 없거나 떠안는 돈을 모르면 null
-  cap_parts?: { market_krw: number; tax_krw: number; fix_krw: number; assume_krw: number } | null;
+  cap_parts?: {
+    market_krw: number;
+    tax_krw: number;
+    fix_krw: number;
+    assume_krw: number;
+    failed_krw?: number; // 11/29: 지난 회차 최저가로 막았을 때
+    floors?: { lo: number; hi: number; mine: number }; // 시세 거래가 모두 훨씬 높은 층일 때
+  } | null;
   slider: { min: number; max: number; step: number };
   resale: boolean;
   assume?: { risk: boolean; krw: number | null }; // 떠안는 돈(선순위 전세권·대항력 임차인 등, 11/1)

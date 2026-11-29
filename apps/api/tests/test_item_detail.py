@@ -183,9 +183,10 @@ def test_build_calc_cases_and_cap():
     d = build_calc(r, tables, bid_krw=None, homes=0, first_time=False, loan_krw=None)
     assert d["cls"] == "regulated" and len(d["cases"]) == 3
     assert d["selected"]["bid_krw"] == d["cases"][1]["bid_krw"]
-    assert (
-        d["cap_krw"] == 1_200_000_000 - d["selected"]["tax"]["tax_krw"] * 0 - 39_600_000 - 2_400_000
-    )
+    p = d["cap_parts"]
+    assert p["market_krw"] - p["tax_krw"] - p["fix_krw"] == 1_200_000_000 - 39_600_000 - 2_400_000
+    # 한 번 유찰(감정가 10억 1,500만 → 최저가 7억 1,050만): 「여기까지」는 지난 회차 최저가에서 멈춤(11/29)
+    assert p["failed_krw"] == 1_015_000_000 and d["cap_krw"] == 1_015_000_000
 
 
 def test_build_calc_onbid_lawsuit():
@@ -324,3 +325,18 @@ def test_restart_note():
         "감정가부터 다시 시작했어요 · 매각물건명세서 비고에 2026.10.12 대항력 포기 확약서 내용이 있어요"
     )
     assert restart_note(x, "말소에 동의하는 확약서가 제출됨").endswith("(날짜 없음)")
+
+
+def test_cap_notes_failed_ceiling_and_high_floors():
+    from aucs_api.services.item_calc import cap_notes
+
+    # 화성 2025타경59681: 감정가 2억 1,200만 · 두 번 유찰 · 최저가 1억 388만(30%씩) · 거래는 15~25층, 이 물건 6층
+    r = {"appraisal_krw": 212_000_000, "min_price_krw": 103_880_000, "reduction_pct": 30,
+         "market": {"recent": [{"floor": 25}, {"floor": 20}, {"floor": 15}]}}  # fmt: skip
+    n = cap_notes(r, {"unit_floor": 6}, 190_000_000)
+    assert n["failed_krw"] == 148_400_000
+    assert n["floors"] == {"lo": 15, "hi": 25, "mine": 6}
+    # 신건(유찰 없음) · 비슷한 층이면 아무것도 없음
+    assert cap_notes({**r, "min_price_krw": 212_000_000}, {"unit_floor": 14}, 190_000_000) == {}
+    # 지난 유찰가보다 낮은 「여기까지」는 그대로
+    assert "failed_krw" not in cap_notes(r, {}, 120_000_000)

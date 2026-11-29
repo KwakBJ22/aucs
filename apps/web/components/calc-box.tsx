@@ -397,7 +397,7 @@ export function CalcBox({ id }: { id: string }) {
             )}
             {d.cap_krw != null && (
               <div className="fs-sm mt-6" style={{ color: over ? "var(--red)" : "var(--muted)" }}>
-                ◆ {c.cap(won(d.cap_krw))}
+                ◆ {d.cap_parts?.failed_krw ? c.capFailed(won(d.cap_krw)) : c.cap(won(d.cap_krw))}
               </div>
             )}
             {d.resale && <div className="sub">{t.resale}</div>}

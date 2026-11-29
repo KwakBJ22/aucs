@@ -1078,6 +1078,8 @@ export const copy = {
     assumed: "떠안는 돈",
     cashTotal: "내 돈",
     cap: (x: string) => `${x}을 넘으면 추정 시세보다 비싸게 사요`,
+    capFailed: (x: string) =>
+      `${x}은 지난 회차에 아무도 쓰지 않은 값이에요 · 그보다 높게 쓸 까닭이 없어요`,
     loanWho: (who: string, pct: number | null) =>
       pct == null
         ? who === "unknown"
@@ -1385,6 +1387,10 @@ export const copy = {
         `${homes === 0 ? "집 없음" : homes === 1 ? "집 1채" : "집 2채 이상"} 기준 · 이익은 빼지 않은 값`,
       toCalc: "내 조건으로 셈하기",
       assumeUnknown: "떠안는 돈을 몰라 「여기까지」를 셈하지 않았어요",
+      // 11/29: 이미 유찰된 값 위로는 「여기까지」를 올리지 않음 · 시세 거래가 모두 훨씬 높은 층일 때
+      failed: (x: string) => `지난 회차 최저가 ${x}에 아무도 쓰지 않아 그 위로는 보지 않았어요`,
+      floors: (lo: number, hi: number, mine: number) =>
+        `시세는 같은 건물 ${lo === hi ? `${lo}층` : `${lo}~${hi}층`} 거래예요 · 이 물건은 ${mine}층이라 더 낮을 수 있어요`,
     },
     appraisal: {
       head: "감정평가 요점",
@@ -1515,6 +1521,8 @@ export const copy = {
       vsCash: (more: boolean, x: string) =>
         more ? `가진 현금보다 ${x} 더 필요해요` : `가진 현금에서 ${x} 남아요`,
       cap: (x: string) => `${x}을 넘으면 추정 시세보다 비싸게 사는 셈이에요`,
+      capFailed: (x: string) =>
+        `${x}은 지난 회차에 아무도 쓰지 않은 값이에요 · 그보다 높게 쓸 까닭이 없어요`,
       region: { regulated: "규제지역", metro: "수도권", other: "비수도권" } as Record<
         string,
         string
