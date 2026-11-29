@@ -117,3 +117,17 @@ def test_join_use_and_complex_name():
     assert join_use("공동주택", "다세대주택") == "공동주택 다세대주택"
     assert complex_facts({"names": ["(1046-3)"], "unit_cnt": 16})["complex_name"] is None
     assert complex_facts({"names": ["평산빌라(1,2동)"]})["complex_name"] == "평산빌라(1,2동)"
+
+
+def test_home_match_dong_and_ho_11_29() -> None:
+    """내 집 지키기: 다른 동 같은 호는 아님(대표님 11/29) · 동이 안 적힌 한 동짜리는 호만."""
+    from aucs_rules.building import home_match
+
+    assert home_match("101", "1203", "OO아파트 101동 12층1203호")
+    assert not home_match("101", "1203", "OO아파트 102동 12층1203호")
+    assert not home_match("101", "1203", "OO아파트 101동 12층1204호")
+    assert home_match("101", "401", "시온캐슬 4층401호")  # 글에 동이 없음 — 호만
+    assert home_match(None, "401", "114동 4층401호") and not home_match(None, "401", "4층1401호")
+    assert home_match("A", None, "에이동 3층301호") and not home_match("A", None, "비동 3층301호")
+    assert home_match(None, None, "아무 글") and not home_match(None, "401", None)
+    assert not home_match("101", None, "와동 709-2 102동 3층303호")

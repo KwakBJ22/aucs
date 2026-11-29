@@ -91,6 +91,21 @@ def same_unit(a: str | None, b: str | None) -> bool:
     return not (da and db and _key(da) != _key(db))
 
 
+def home_match(dong: str | None, ho: str | None, text: str | None) -> bool:
+    """내 집 지키기(11/29): 손님이 적은 동 · 호와 사건 · 물건 글(「101동 12층1203호」)이 같은 집인지.
+    호를 적었으면 글의 호가 같아야 함. 동을 적었으면 글의 동이 같아야 함 — 다른 동 같은 호는 알리지 않음
+    (대표님 11/29). 글에 동이 없으면(한 동짜리 건물) 호만 봄. 둘 다 안 적었으면 그 지번 모두."""
+    if ho:
+        h = ho_from_address(text)
+        if h is None or h.lstrip("0") != str(ho).lstrip("0"):
+            return False
+    if dong:
+        d = unit_from_address(text)["dong"]
+        if d and dong_key(d) != dong_key(dong):
+            return False
+    return True
+
+
 def _key(s: Any) -> str:
     """동 이름 비교용: 「제304동」·「304동」·「304」 → 「304」."""
     return re.sub(r"(제|동|\s)", "", str(s or ""))

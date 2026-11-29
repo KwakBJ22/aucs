@@ -11,6 +11,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
+from aucs_rules.building import dong_key, home_match
 from aucs_rules.courts import COURTS, court_name
 from aucs_rules.find_filter import ANALYSIS_JOIN, COURT_VISIBLE
 
@@ -263,7 +264,7 @@ def lot_set(uid: str, item_id: str, on: bool) -> None:
 
 # ── 내 집 지키기(11/29) ─────────────────────────────────────────────────────────
 HOME_MAX = 3  # 한 사람이 걸 수 있는 집
-HOME_COLS = ("region_code", "lot_no", "unit", "label")
+HOME_COLS = ("region_code", "lot_no", "dong", "unit", "label")
 KIND_LIST = list(KINDS)
 _LOT_TAIL = re.compile(r"(산)?\s*(\d{1,5})(?:\s*-\s*(\d{1,5}))?\s*$")
 
@@ -288,41 +289,42 @@ HOME_NOW_SQL = f"""
 select 'item' as kind, i.item_id as id, c.case_no, i.sale_date::text as sale_date, i.address as place
   from core.items i join core.cases c using (case_id) {ANALYSIS_JOIN}
  where {COURT_VISIBLE} and i.region_code = %(rc)s and i.lot_no = %(lot)s
-   and (%(unit)s::text is null or i.address ~ ('(^|[^0-9])' || %(unit)s || '\\s*호'))
 union all
 select 'upcoming', u.court_code || ':' || u.case_no, u.case_no, null,
        concat_ws(' ', u.building_name, u.building_detail)
   from core.upcoming_cases u
  where u.region_code = %(rc)s and u.lot_no = %(lot)s and u.list_kind = any(%(kinds)s)
    and not exists (select 1 from core.cases c where c.court_code = u.court_code and c.case_no = u.case_no)
-   and (%(unit)s::text is null or coalesce(u.building_detail, '') ~ ('(^|[^0-9])' || %(unit)s || '\\s*호'))
  order by 4 nulls last
- limit 5"""
+ limit 100"""
 
 
 def homes(uid: str, today: date) -> list[dict[str, Any]]:
     """내 집 목록 + 지금 그 집에 걸린 경매(진행 물건 · 공고 전 사건). 알림은 건 뒤 새로 들어온 것만 따로 감."""
     with connect() as c:
         rows = c.execute(
-            "select region_code, lot_no, unit, label, created_at from app.lot_watches "
+            "select region_code, lot_no, dong, unit, label, created_at from app.lot_watches "
             "where user_id = %s and kind = 'home' order by created_at",
             (uid,),
         ).fetchall()
         out = []
         for r in rows:
-            p = {"rc": r["region_code"], "lot": r["lot_no"], "unit": r["unit"]}
-            p.update(kinds=KIND_LIST, today=today)
-            now = [dict(x) for x in c.execute(HOME_NOW_SQL, p).fetchall()]
+            p = {"rc": r["region_code"], "lot": r["lot_no"], "kinds": KIND_LIST, "today": today}
+            hits = c.execute(HOME_NOW_SQL, p).fetchall()
+            now = [dict(x) for x in hits if home_match(r["dong"], r["unit"], x["place"])][:5]
             out.append({**{k: r[k] for k in HOME_COLS}, "now": now})
     return out
 
 
-def home_add(uid: str, bcode: str, jibun: str, label: str, unit: str | None) -> dict[str, Any]:
+def home_add(
+    uid: str, bcode: str, jibun: str, label: str, unit: str | None, dong: str | None = None
+) -> dict[str, Any]:
     """주소 찾기(우편번호 서비스)의 법정동 코드(10자리) + 지번 주소로 내 집을 걺. 잘못된 값이면 ValueError."""
     lot = lot_from_jibun(jibun)
     if not re.fullmatch(r"\d{10}", bcode or "") or not lot:
         raise ValueError("address")
     u = unit_of(unit)
+    d = dong_key(dong) if dong and dong.strip() else None
     with connect() as c:
         n = c.execute(
             "select count(*) as n from app.lot_watches where user_id = %s and kind = 'home'", (uid,)
@@ -330,13 +332,13 @@ def home_add(uid: str, bcode: str, jibun: str, label: str, unit: str | None) -> 
         if n >= HOME_MAX:
             raise ValueError("max")
         c.execute(
-            "insert into app.lot_watches (user_id, region_code, lot_no, label, kind, unit) "
-            "values (%s, %s, %s, %s, 'home', %s) "
-            "on conflict (user_id, region_code, lot_no) do update set kind = 'home', unit = excluded.unit, "
-            "label = excluded.label",
-            (uid, bcode, lot, (label or jibun)[:60], u),
+            "insert into app.lot_watches (user_id, region_code, lot_no, label, kind, dong, unit) "
+            "values (%s, %s, %s, %s, 'home', %s, %s) "
+            "on conflict (user_id, region_code, lot_no) do update set kind = 'home', "
+            "dong = excluded.dong, unit = excluded.unit, label = excluded.label",
+            (uid, bcode, lot, (label or jibun)[:60], d, u),
         )
-    return {"region_code": bcode, "lot_no": lot, "unit": u}
+    return {"region_code": bcode, "lot_no": lot, "dong": d, "unit": u}
 
 
 def home_del(uid: str, region_code: str, lot_no: str) -> None:

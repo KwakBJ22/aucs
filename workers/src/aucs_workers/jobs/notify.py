@@ -17,6 +17,7 @@ from datetime import date
 from typing import Any
 
 import psycopg
+from aucs_rules.building import home_match
 from aucs_rules.find_filter import (
     ANALYSIS_JOIN,
     COURT_VISIBLE,
@@ -371,13 +372,6 @@ select i.item_id, c.case_no, i.sale_date, i.address
    and (select min(fetched_at) from raw.court_item_raw r where r.doc_key = i.doc_key) > %(since)s"""
 
 
-def unit_match(unit: str | None, text: str | None) -> bool:
-    """(순수 함수) 내 집에 호를 적었으면 그 호가 적힌 사건 · 물건만(「4층401호」 · 「101동 401호」). 호가 없으면 모두."""
-    if not unit:
-        return True
-    return bool(re.search(rf"(^|[^0-9]){re.escape(unit)}\s*호", text or ""))
-
-
 def area_text(sigungu: list[str], n: int) -> tuple[str, str]:
     """(순수 함수) 동네 알림 글 — 하루 한 번 묶음."""
     place = sigungu[0] + (f" 외 {len(sigungu) - 1}곳" if len(sigungu) > 1 else "")
@@ -424,14 +418,14 @@ def make_area_alerts(conn: psycopg.Connection) -> int:
 def make_lot_alerts(conn: psycopg.Connection) -> int:
     n = 0
     today = date.today()
-    for uid, rc, lot, label, since, kind, my_unit in conn.execute(
-        "select user_id, region_code, lot_no, label, created_at, kind, unit from app.lot_watches"
+    for uid, rc, lot, label, since, kind, my_dong, my_unit in conn.execute(
+        "select user_id, region_code, lot_no, label, created_at, kind, dong, unit from app.lot_watches"
     ).fetchall():
         p = {"rc": rc, "lot": lot, "since": since, "kinds": UP_KINDS, "today": today}
         name = label or lot
         home = kind == "home"
         for court, case_no, bname, unit, _ in conn.execute(LOT_UP_SQL, p).fetchall():
-            if not unit_match(my_unit, unit):
+            if not home_match(my_dong, my_unit, unit):
                 continue
             eid = _event(conn, uid, f"up:{court}:{case_no}", "lot_upcoming", None, case_no)
             if eid:
@@ -441,7 +435,7 @@ def make_lot_alerts(conn: psycopg.Connection) -> int:
                 _noti(conn, uid, eid, title, body, HOME_LINK if home else UP_LINK)
                 n += 1
         for item_id, case_no, sale_date, address in conn.execute(LOT_ITEM_SQL, p).fetchall():
-            if not unit_match(my_unit, address):
+            if not home_match(my_dong, my_unit, address):
                 continue
             eid = _event(conn, uid, item_id, "lot_listed", None, case_no)
             if eid:

@@ -15,6 +15,7 @@ export const WATCH_STEPS: WatchStep[] = [
 export type Home = {
   region_code: string;
   lot_no: string;
+  dong: string | null;
   unit: string | null;
   label: string;
   now: {

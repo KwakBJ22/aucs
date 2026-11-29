@@ -55,6 +55,7 @@ export default function HomeWatchPage() {
   const [homes, setHomes] = useState<Home[] | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [unit, setUnit] = useState("");
+  const [dong, setDong] = useState("");
   const [finding, setFinding] = useState(false);
   const [msg, setMsg] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -107,10 +108,11 @@ export default function HomeWatchPage() {
   const save = () => {
     if (!picked) return;
     meApi
-      .addHome(token, { ...picked, unit: unit.trim() || null })
+      .addHome(token, { ...picked, unit: unit.trim() || null, dong: dong.trim() || null })
       .then(() => {
         setPicked(null);
         setUnit("");
+        setDong("");
         setMsg(t.saved);
         load();
       })
@@ -141,6 +143,7 @@ export default function HomeWatchPage() {
             <div className="d-flex jc-between ai-center gap-10">
               <b>
                 {h.label}
+                {h.dong ? ` ${h.dong}동` : ""}
                 {h.unit ? ` ${h.unit}호` : ""}
               </b>
               <button className="link" onClick={() => void remove(h)}>
@@ -178,17 +181,30 @@ export default function HomeWatchPage() {
         {picked && (
           <div className="adm-card">
             <b>{picked.label}</b>
-            <label className="d-block fs-sm mt-6">
-              <span className="sub m-0">{t.unit}</span>
-              <input
-                className="f-input"
-                inputMode="numeric"
-                maxLength={10}
-                placeholder={t.unitPh}
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-              />
-            </label>
+            <p className="sub mt-6 mb-0">{t.unit}</p>
+            <div className="d-flex gap-10">
+              <label className="d-block fs-sm f-1">
+                <span className="sub m-0">{t.dong}</span>
+                <input
+                  className="f-input"
+                  maxLength={10}
+                  placeholder={t.dongPh}
+                  value={dong}
+                  onChange={(e) => setDong(e.target.value)}
+                />
+              </label>
+              <label className="d-block fs-sm f-1">
+                <span className="sub m-0">{t.ho}</span>
+                <input
+                  className="f-input"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder={t.unitPh}
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                />
+              </label>
+            </div>
             <button className="btn w-full mt-10" onClick={save}>
               {t.save}
             </button>

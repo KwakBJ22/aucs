@@ -344,6 +344,7 @@ class HomeIn(BaseModel):
     jibun: str = Field(min_length=2, max_length=120)  # 지번 주소
     label: str = Field(default="", max_length=120)  # 손님이 고른 주소(도로명이면 도로명)
     unit: str | None = Field(default=None, max_length=20)  # 호(「401호」 · 「401」)
+    dong: str | None = Field(default=None, max_length=20)  # 동(「101동」 · 「101」 · 「가」)
 
 
 @router.get("/homes")
@@ -359,7 +360,7 @@ def post_home(body: HomeIn, uid: Uid) -> dict[str, Any]:
     from aucs_api.services import upcoming
 
     try:
-        return upcoming.home_add(uid, body.bcode, body.jibun, body.label, body.unit)
+        return upcoming.home_add(uid, body.bcode, body.jibun, body.label, body.unit, body.dong)
     except ValueError as e:
         if str(e) == "max":
             raise HTTPException(409, f"집은 {upcoming.HOME_MAX}곳까지 걸 수 있어요") from e
