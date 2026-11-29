@@ -413,6 +413,7 @@ def main() -> None:
             browser = launch_chrome(p, headless=a.headless, offscreen=not a.show)
             ctx = browser.new_context(accept_downloads=True)
             page = ctx.new_page()
+            page.set_default_timeout(60000)  # 11/29: 화면 하나가 답이 없어도 1분이면 끊고 다음 사건으로(캡차 기다림은 따로)
             probe: list[str] | None = [] if a.probe else None
             try:
                 open_court(page)
@@ -438,6 +439,20 @@ def main() -> None:
                         save_budget(budget)
                         print(f"   {e} — 오늘은 멈춤, 내일 다시 · 한도 {budget['cap']}건으로 줄임")
                         break
+                    except Exception as e:  # noqa: BLE001
+                        # 11/29 대표님: 한 사건에서 멈추지 않게 — 화면이 답이 없으면(아래 60초 기본 시간) 이 사건은 사흘 뒤로 · 법원 화면 다시
+                        if "closed" in str(e).lower():  # 창을 닫음 — 끝
+                            raise
+                        why = " ".join(str(e).split())[:80]
+                        print(f"   {case_id} 시간 넘김 · 건너뜀({type(e).__name__}: {why})", flush=True)
+                        log_assist(a.assist, f"{case_id} 시간 넘김 · 건너뜀 — {type(e).__name__}")
+                        missed[case_id] = today.isoformat()
+                        MISSED.write_text(json.dumps(missed), encoding="utf-8")
+                        try:
+                            open_court(page)
+                        except Exception:  # noqa: BLE001
+                            raise e from None
+                        continue
                     budget["count"] = int(budget["count"]) + 1
                     save_budget(budget)
                     if res.get("url") == NO_APPRAISAL and got > 0:
