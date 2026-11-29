@@ -66,6 +66,11 @@ CAPTCHAS: list[float] = []  # --assist 에서 캡차를 기다린 때(풀고 이
 # 11/7: KAPA 가 「비정상적인 접근 감지 — 자동 조회 차단」 화면을 줌 → 우회하지 않고 멈춤.
 # 11/29 대표님: 막힌 그날만 멈추고 다음 날 다시(파일 날짜가 오늘이면 쉼, 지난날이면 지우고 이어 받음)
 BLOCKED = Path(__file__).resolve().parents[4] / "logs" / "kapa_blocked.txt"
+# 11/30 대표님: 막히면 그날 내내 멈추지 않음 — 2시간 쉬고 한 건 시험 → 받히면 사건 사이를 1.5배로 늘려 이어 받음,
+#   여전히 막혀 있으면 또 2시간 · 다시 받다가 같은 날 또 막히면 그날은 멈춤(한도 ×0.8 · 알림은 처음 막힐 때)
+BLOCK_REST_SEC = 2 * 3600
+SLOW_AFTER_BLOCK = 1.5
+_slow = 1.0  # 오늘 막힌 적이 있으면 SLOW_AFTER_BLOCK
 # 11/30: 1번 PC 가 밤새 받은 뒤 「429 Too Many Requests」(nginx) · 11/29 19:55 「보안정책에 의해 차단」도 막힘 —
 # 예전엔 「비정상적인 접근」만 알아봐 캡차로 적고 매시 다시 두드렸음
 BLOCK_MARKS = ("비정상적인 접근", "Too Many Requests", "보안정책에 의해")
@@ -113,7 +118,10 @@ def load_budget(today: date) -> dict[str, Any]:
         ok += 1
         if ok >= GROW_AFTER_DAYS:
             cap, ok = min(CAP_MAX, int(cap * 1.2)), 0
-    return {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False}
+    new: dict[str, Any] = {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False}
+    if float(b.get("rest_until") or 0) > time.time():  # 밤 사이에 걸친 2시간 쉼은 이어 감
+        new["rest_until"] = b["rest_until"]
+    return new
 
 
 def load_missed(today: date) -> dict[str, dict[str, Any]]:
@@ -412,7 +420,7 @@ def log_assist(on: bool, line: str) -> None:
 def pause(hourly: bool, polite: Polite) -> None:
     """사건 사이 — 매시 차례는 사람이 하나씩 열어 보는 속도(2~3분), 손으로 돌릴 때는 예전대로."""
     if hourly:
-        time.sleep(GAP_SEC + random.uniform(0, GAP_JITTER))
+        time.sleep((GAP_SEC + random.uniform(0, GAP_JITTER)) * _slow)
     else:
         polite.between_cases()
 
@@ -449,6 +457,13 @@ def main() -> None:
             return
         BLOCKED.unlink(missing_ok=True)  # 지난날 막힘 — 오늘은 다시(11/29 대표님)
     budget = load_budget(today)
+    rest = float(budget.get("rest_until") or 0) - time.time()
+    if rest > 0 and not (a.probe or a.case):
+        print(f"KAPA 막힘 뒤 쉬는 중 — {time.strftime('%H:%M', time.localtime(budget['rest_until']))}에 한 건 시험")
+        log_assist(a.assist, "막힘 뒤 쉬는 중 — 시작 안 함")
+        return
+    global _slow
+    _slow = SLOW_AFTER_BLOCK if budget.get("blocked") else 1.0
     left = max(0, int(budget["cap"]) - int(budget["count"]))
     if a.hourly and left == 0:
         print(f"KAPA 오늘 한도 {budget['cap']}건을 다 씀 — 내일 다시")
@@ -513,14 +528,37 @@ def main() -> None:
                         print("요청 한도(이번 시간 몫 또는 하루) — 다음 시간에 이어서")
                         break
                     except KapaBlocked as e:
-                        BLOCKED.parent.mkdir(exist_ok=True)
-                        BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째)\n", encoding="utf-8")
-                        budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
+                        first = not budget.get("blocked")
+                        if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
+                            budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
+                        if budget.get("resumed"):  # 쉬었다 다시 받다가 또 막힘 — 그날은 멈춤
+                            BLOCKED.parent.mkdir(exist_ok=True)
+                            BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · 두 번째 막힘)\n", encoding="utf-8")
+                            budget.pop("rest_until", None)
+                            save_budget(budget)
+                            print(f"   {e} — 다시 받다가 또 막힘 · 오늘은 멈춤, 내일 다시")
+                            log_assist(a.assist, f"끝 · 두 번째 막힘 · 모두 {got}건 · 오늘은 멈춤")
+                            notify_phone(f"{pc_name()} 감정평가서 또 막힘", f"{time.strftime('%H:%M')} · 쉬었다 받다가 또 막혀 오늘은 멈춤(받은 {got}건) — 내일 다시")
+                            break
+                        budget["rest_until"] = time.time() + BLOCK_REST_SEC
                         save_budget(budget)
-                        print(f"   {e} — 오늘은 멈춤, 내일 다시 · 한도 {budget['cap']}건으로 줄임")
-                        log_assist(a.assist, f"끝 · 막힘(캡차 아님) · 모두 {got}건 · 오늘은 멈춤 · 한도 {budget['cap']}건")
-                        notify_phone(f"{pc_name()} 감정평가서 막힘", f"{time.strftime('%H:%M')} · 협회가 막아 오늘은 멈춤(받은 {got}건) — 내일 다시")
-                        break
+                        back = time.strftime("%H:%M", time.localtime(budget["rest_until"]))
+                        print(f"   {e} — 2시간 쉬고 {back}에 한 건 시험 · 한도 {budget['cap']}건")
+                        log_assist(a.assist, f"막힘(캡차 아님) · 모두 {got}건 · {back}까지 쉼")
+                        if first:
+                            notify_phone(f"{pc_name()} 감정평가서 막힘", f"{time.strftime('%H:%M')} · 협회가 막아 2시간 쉼(받은 {got}건) — {back}에 한 건 시험해 이어 받아요")
+                        if not a.assist:
+                            break
+                        # 창 수집: 창을 닫지 않고 기다렸다가 같은 사건으로 시험(대표님 「새 창으로 띄우는 것 그만」)
+                        while time.time() < budget["rest_until"] and not night_rest():
+                            ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
+                            time.sleep(60)
+                        if night_rest():
+                            break
+                        _slow = SLOW_AFTER_BLOCK
+                        open_court(page)
+                        todo.append((case_id, info, sale))
+                        continue
                     except Exception as e:  # noqa: BLE001
                         # 11/29 대표님: 한 사건에서 멈추지 않게 — 화면이 답이 없으면(아래 60초 기본 시간) 이 사건은 1시간 뒤 다시 · 법원 화면 다시
                         if "closed" in str(e).lower():  # 창을 닫음 — 끝
@@ -609,6 +647,13 @@ def main() -> None:
                     upload(conn, case_id, data, pdf)  # 손님이 원본을 열게(11/29)
                     job.count += 1
                     got += 1
+                    if budget.get("rest_until"):  # 막힘 뒤 시험 한 건이 받힘 — 느리게 이어 받음
+                        budget.pop("rest_until", None)
+                        budget["resumed"] = True
+                        save_budget(budget)
+                        _slow = SLOW_AFTER_BLOCK
+                        print("   막힘이 풀림 — 사건 사이를 1.5배로 늘려 이어 받음")
+                        log_assist(a.assist, "막힘 풀림 · 느리게 이어 받음")
                     since_captcha += 1
                     print(f"   {case_id} {data['firm'] or '회사 이름 못 찾음'} · {data['pages']}쪽")
                     log_assist(a.assist, f"{case_id} 받음 · 누적 {got}건 · {(time.time() - t0) / 60:.0f}분")
