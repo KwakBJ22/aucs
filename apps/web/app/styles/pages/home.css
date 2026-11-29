@@ -443,13 +443,13 @@ a.col-chip span {
   gap: 6px;
   min-width: 0;
   padding: 6px 12px 6px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
 }
 .col-chips button.col-chip .col-ico {
   width: 26px;
   height: 26px;
   margin: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   flex: 0 0 auto;
 }
 .col-chips button.col-chip .col-ico svg {
@@ -471,7 +471,7 @@ a.col-chip span {
   }
   .col-chips button.col-chip {
     padding: 8px 14px 8px 8px;
-    border-radius: 14px;
+    border-radius: var(--r-btn);
   }
   .col-chips button.col-chip .col-ico {
     width: 28px;
