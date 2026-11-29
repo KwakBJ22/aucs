@@ -167,8 +167,15 @@ def notify_phone(title: str, msg: str, high: bool = True) -> None:
         print(f"   휴대폰 알림 못 보냄({type(e).__name__})", flush=True)
 
 
-def assist_wait(page: Any, seen: list[str], n: int) -> None:
-    """원본이 안 오면(캡차로 보임) 화면을 남기고 대표님이 풀 때까지 기다림 — 풀면 브라우저가 PDF 를 열어 seen 이 참."""
+def assist_wait(page: Any, seen: list[str], n: int) -> bool:
+    """원본이 안 오면(캡차로 보임) 화면을 남기고 대표님이 풀 때까지 기다림 — 풀면 브라우저가 PDF 를 열어 seen 이 참.
+    11/29: 법원 「없음」 알림이 늦게 뜨는 일이 있어 기다리는 동안에도 보고, 보이면 True(캡차 아님)."""
+    for _ in range(6):  # 알림이 늦게 뜨는지 3초 더 봄 — 그 뒤에 소리 · 휴대폰 알림
+        if seen:
+            return False
+        if no_appraisal(page):
+            return True
+        page.wait_for_timeout(500)
     CAPTCHAS.append(time.time())
     try:
         page.screenshot(path=str(ASSIST_LOG.with_name(f"kapa_captcha_{n}.png")))
@@ -176,24 +183,32 @@ def assist_wait(page: Any, seen: list[str], n: int) -> None:
         pass
     print(f"\a   ▶ 캡차로 보여요 — 크롬 창에서 풀어 주세요(최대 {ASSIST_WAIT_SEC // 60}분 기다림)", flush=True)
     notify_phone(f"{pc_name()} 감정평가서 캡차", f"{time.strftime('%H:%M')} · {n + 1}번째 사건 — 크롬 창에서 풀어 주세요({ASSIST_WAIT_SEC // 60}분 기다림)")
-    for _ in range(ASSIST_WAIT_SEC * 2):
+    for k in range(ASSIST_WAIT_SEC * 2):
         if seen:
-            return
+            return False
+        if k % 4 == 3 and no_appraisal(page):
+            CAPTCHAS.pop()
+            print("   법원 「감정평가서가 존재하지 않습니다」 — 캡차가 아니었어요, 다음으로", flush=True)
+            return True
         page.wait_for_timeout(500)
     notify_phone(f"{pc_name()} 감정평가서 창 끝남", f"{time.strftime('%H:%M')} · 캡차를 {ASSIST_WAIT_SEC // 60}분 안에 못 풀어 끝 — 창을 다시 띄워 주세요")
+    return False
 
 
 NO_APPRAISAL = "NONE"  # 법원이 「감정평가서가 존재하지 않습니다」라고 한 사건(11/29 — 캡차로 잘못 보고 소리 냈음)
 
 
 def no_appraisal(page: Any) -> bool:
-    """법원 팝업에 「감정평가서가 존재하지 않습니다」 알림이 떴는지 — 캡차가 아니라 원본이 아직 없는 사건."""
+    """법원 팝업에 「감정평가서가 존재하지 않습니다」 알림이 떴는지 — 캡차가 아니라 원본이 아직 없는 사건.
+    11/29 19:50: 화면 글의 띄어쓰기가 보통 빈칸이 아니라(nbsp 등) 못 알아봤음 → 빈칸을 모두 빼고 견줌 · 숨은 글(textContent)도."""
+    js = "(() => { const b = document.body; return b ? (b.innerText || '') + ' ' + (b.textContent || '') : ''; })()"
     for f in page.frames:
         try:
-            if "감정평가서가 존재하지 않습니다" in (f.evaluate("document.body ? document.body.innerText : ''") or ""):
-                return True
+            txt = "".join(str(f.evaluate(js) or "").split())
         except Exception:  # noqa: BLE001
             continue
+        if "감정평가서가존재하지않습니다" in txt:
+            return True
     return False
 
 
@@ -250,7 +265,7 @@ def open_and_catch(
         if not seen and not none:
             none = no_appraisal(page)
         if assist and not seen and not none:
-            assist_wait(page, seen, n)
+            none = assist_wait(page, seen, n)
     finally:
         page.context.remove_listener("request", on_request)
         page.context.remove_listener("response", on_response)
