@@ -29,8 +29,8 @@ PERIOD_NAME = {"month": "매달", "year": "1년", "one": "한 건"}
 # 화면에서 고르는 수단(copy.checkout.methods 의 열쇠) — 매달은 카드 자동결제(billing)만
 METHODS = {"card", "bank", "vbank", "toss", "naver", "kakao"}
 RENEW_TRIES = 3
-# 포인트 충전(11/26 대표님): 고를 수 있는 금액(1원 = 1P) · 충전한 포인트 유효기간(5년)
-CHARGE_KRW = (5_000, 10_000, 30_000, 50_000)
+# 포인트 충전(11/26 대표님): 고를 수 있는 금액(1원 = 1P) · 충전한 포인트 유효기간(5년) — 11/30 10만 · 30만 원 더함
+CHARGE_KRW = (5_000, 10_000, 30_000, 50_000, 100_000, 300_000)
 CHARGE_EXPIRE_DAYS = 365 * 5
 
 
