@@ -158,6 +158,20 @@ def assist_wait(page: Any, seen: list[str], n: int) -> None:
         page.wait_for_timeout(500)
 
 
+NO_APPRAISAL = "NONE"  # 법원이 「감정평가서가 존재하지 않습니다」라고 한 사건(11/29 — 캡차로 잘못 보고 소리 냈음)
+
+
+def no_appraisal(page: Any) -> bool:
+    """법원 팝업에 「감정평가서가 존재하지 않습니다」 알림이 떴는지 — 캡차가 아니라 원본이 아직 없는 사건."""
+    for f in page.frames:
+        try:
+            if "감정평가서가 존재하지 않습니다" in (f.evaluate("document.body ? document.body.innerText : ''") or ""):
+                return True
+        except Exception:  # noqa: BLE001
+            continue
+    return False
+
+
 def open_and_catch(
     page: Any, info: dict[str, Any], n: int, probe: list[str] | None, assist: bool = False
 ) -> str | None:
@@ -185,6 +199,7 @@ def open_and_catch(
         kapa.append(f"  console {msg.type}: {str(msg.text)[:160]}")
 
     pid = f"aucsAeeWevl{n}"
+    none = False
     page.context.on("request", on_request)
     page.context.on("response", on_response)
     if probe is not None:
@@ -200,11 +215,16 @@ def open_and_catch(
         name = page.evaluate(JS_OPEN, [pid, info["cortOfcCd"], info["csNo"], ""])
         if probe is not None:
             probe.append(f"팝업 열음 {info['cortOfcCd']} {info['csNo']} ({name})")
-        for _ in range(WAIT_SEC * 2):
+        for k in range(WAIT_SEC * 2):
             if seen:
                 break
+            if k % 4 == 3 and no_appraisal(page):
+                none = True
+                break
             page.wait_for_timeout(500)
-        if assist and not seen:
+        if not seen and not none:
+            none = no_appraisal(page)
+        if assist and not seen and not none:
             assist_wait(page, seen, n)
     finally:
         page.context.remove_listener("request", on_request)
@@ -232,6 +252,10 @@ def open_and_catch(
         probe.append("KAPA 쪽 요청:\n  " + "\n  ".join(kapa[:20]))
     if blocked and not seen:
         raise KapaBlocked("KAPA 가 자동 조회를 막음(「비정상적인 접근 감지」)")
+    if not seen and none:
+        if probe is not None:
+            probe.append("법원: 감정평가서가 존재하지 않습니다")
+        return NO_APPRAISAL
     return seen[0] if seen else None
 
 
@@ -348,18 +372,20 @@ def main() -> None:
                         break
                     budget["count"] = int(budget["count"]) + 1
                     save_budget(budget)
-                    pdf = download(page, res["url"], probe) if res.get("url") else None
+                    no_file = res.get("url") == NO_APPRAISAL  # 법원에 원본이 없음 — 캡차 아님
+                    pdf = download(page, res["url"], probe) if res.get("url") and not no_file else None
                     if len(CAPTCHAS) > caps:  # --assist: 캡차를 풀고 이어 받음
                         log_assist(True, f"캡차 · 그 전 {since_captcha}건(누적 {got}건)")
                         caps, since_captcha = len(CAPTCHAS), 0
-                    if not pdf and a.hourly and not a.case and (a.assist or tries > 1):
+                    if not pdf and not no_file and a.hourly and not a.case and (a.assist or tries > 1):
                         # 첫 건이 아니면 원본이 없는 게 아니라 캡차(11/29) — 사건은 건너뛰지 않고 이 차례만 끝냄
                         why = "캡차를 10분 안에 못 풀어" if a.assist else "캡차로 보여"
                         print(f"   {case_id} 원본 못 받음 — {why} 이번 차례 끝(받은 {got}건)")
                         log_assist(a.assist, f"끝 · {why} · 모두 {got}건 · 마지막 캡차 뒤 {since_captcha}건")
                         break
                     if not pdf:
-                        print(f"   {case_id} 원본 못 받음 — 사흘 뒤 다시")
+                        print(f"   {case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 사흘 뒤 다시")
+                        log_assist(a.assist, f"{case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 건너뜀")
                         misses += 1
                         missed[case_id] = today.isoformat()
                         MISSED.write_text(json.dumps(missed), encoding="utf-8")
