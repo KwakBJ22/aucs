@@ -131,6 +131,10 @@ def data_lights(row: dict[str, Any] | None) -> list[dict[str, str]]:
     out = []
     for k, limit in DATA_LIMITS.items():
         v = res.get(k) or {}
+        if v.get("err"):  # 11/30: 그 점검만 시간을 넘김 — 건수를 모르므로 따로 알림
+            out.append({"kind": "data", "key": f"data:{k}", "go": "jobs",
+                        "text": f"{DATA_TEXT[k]} 점검 · {v['err']}"})  # fmt: skip
+            continue
         if int(v.get("n") or 0) > limit:
             ex = " · ".join(v.get("ex") or [])[:80]
             out.append({"kind": "data", "key": f"data:{k}", "go": "jobs",

@@ -26,7 +26,9 @@
 """
 
 import json
+import time
 from collections import Counter
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -248,35 +250,48 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
     from aucs_workers.collectors.court_docs import soon_targets
 
     cur = conn.cursor()
-    found: dict[str, list[str]] = {
-        "list_diff": [r[0] for r in cur.execute(LIST_DIFF_SQL).fetchall()],
-        "note_signal": note_misses(cur.execute(NOTE_SQL).fetchall()),
-        "soon_docs": [f"{c}-{n}" for c, n in soon_targets(conn, today)],
-        "stale": [r[0] for r in cur.execute(STALE_SQL, (ENGINE_VERSION,)).fetchall()],
-        "empty_detail": [r[0] for r in cur.execute(EMPTY_DETAIL_SQL).fetchall()],
-        "unit_area": [r[0] for r in cur.execute(UNIT_AREA_SQL).fetchall()],
-        "over_market": [r[0] for r in cur.execute(OVER_MARKET_SQL).fetchall()],
-        "tenant_dup": [r[0] for r in cur.execute(TENANT_DUP_SQL).fetchall()],
-        "tenant_name": [r[0] for r in cur.execute(TENANT_NAME_SQL).fetchall()],
-        "tenant_date": [r[0] for r in cur.execute(TENANT_DATE_SQL).fetchall()],
-        "deposit_big": [r[0] for r in cur.execute(DEPOSIT_BIG_SQL).fetchall()],
-        "market_odd": [r[0] for r in cur.execute(MARKET_ODD_SQL).fetchall()],
-        "prior_release": [r[0] for r in cur.execute(PRIOR_RELEASE_SQL).fetchall()],
-        "doc_late": [r[0] for r in cur.execute(DOC_LATE_SQL).fetchall()],
-    }
+    found: dict[str, list[str]] = {}
+    ms: dict[str, int] = {}
+    errs: dict[str, str] = {}
+
+    def q(name: str, get: Callable[[], list[str]]) -> None:
+        """점검 하나 — 11/30: 한 쿼리가 시간을 넘겨도 다른 점검은 그대로 돌림(아침 07:11 점검이 통째로 실패했음)."""
+        t = time.monotonic()
+        try:
+            with conn.transaction():  # 저장점 — 이 점검만 되돌림
+                found[name] = get()
+        except psycopg.errors.QueryCanceled:
+            errs[name] = "시간 초과"
+        ms[name] = int((time.monotonic() - t) * 1000)
+
+    rows = lambda sql, *a: [r[0] for r in cur.execute(sql, a or None).fetchall()]  # noqa: E731
+    q("list_diff", lambda: rows(LIST_DIFF_SQL))
+    q("note_signal", lambda: note_misses(cur.execute(NOTE_SQL).fetchall()))
+    q("soon_docs", lambda: [f"{c}-{n}" for c, n in soon_targets(conn, today)])
+    q("stale", lambda: rows(STALE_SQL, ENGINE_VERSION))
+    for name, sql in (
+        ("empty_detail", EMPTY_DETAIL_SQL), ("unit_area", UNIT_AREA_SQL), ("over_market", OVER_MARKET_SQL),
+        ("tenant_dup", TENANT_DUP_SQL), ("tenant_name", TENANT_NAME_SQL), ("tenant_date", TENANT_DATE_SQL),
+        ("deposit_big", DEPOSIT_BIG_SQL), ("market_odd", MARKET_ODD_SQL), ("prior_release", PRIOR_RELEASE_SQL),
+        ("doc_late", DOC_LATE_SQL),
+    ):  # fmt: skip
+        q(name, lambda s=sql: rows(s))
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     g = _latest2(cur, [k for k in expected if not k.startswith("_")])
     found["golden"] = golden_misses(expected, {k: v[0] for k, v in g.items()})
     ch = _latest2(cur, [r[0] for r in cur.execute(CHANGED_IDS_SQL).fetchall()])
     changes = change_summary({k: (v[0], v[1]) for k, v in ch.items() if len(v) == 2})
-    return {k: {"n": len(v), "ex": v[:5]} for k, v in found.items()} | {
-        "changes": changes, "engine": ENGINE_VERSION}  # fmt: skip
+    out: dict[str, Any] = {k: {"n": len(v), "ex": v[:5]} for k, v in found.items()}
+    out |= {k: {"n": None, "err": e} for k, e in errs.items()}
+    return out | {"changes": changes, "engine": ENGINE_VERSION, "ms": ms}
 
 
 def main() -> None:
     with connect() as conn, run(conn, "data_check", "자료 점검") as job:
+        conn.execute("set statement_timeout = '4min'")  # 쿼리 하나의 끝 — 넘으면 그 점검만 「시간 초과」
+        conn.commit()
         res = check(conn, date.today())
-        job.count = sum(v["n"] for v in res.values() if isinstance(v, dict))
+        job.count = sum(v["n"] for v in res.values() if isinstance(v, dict) and isinstance(v.get("n"), int))
         conn.execute(
             "update ops.job_runs set message = %s where run_id = %s",
             (json.dumps(res, ensure_ascii=False), job.run_id),

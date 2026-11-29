@@ -66,7 +66,16 @@ CAPTCHAS: list[float] = []  # --assist 에서 캡차를 기다린 때(풀고 이
 # 11/7: KAPA 가 「비정상적인 접근 감지 — 자동 조회 차단」 화면을 줌 → 우회하지 않고 멈춤.
 # 11/29 대표님: 막힌 그날만 멈추고 다음 날 다시(파일 날짜가 오늘이면 쉼, 지난날이면 지우고 이어 받음)
 BLOCKED = Path(__file__).resolve().parents[4] / "logs" / "kapa_blocked.txt"
-BLOCK_MARK = "비정상적인 접근"
+# 11/30: 1번 PC 가 밤새 받은 뒤 「429 Too Many Requests」(nginx) · 11/29 19:55 「보안정책에 의해 차단」도 막힘 —
+# 예전엔 「비정상적인 접근」만 알아봐 캡차로 적고 매시 다시 두드렸음
+BLOCK_MARKS = ("비정상적인 접근", "Too Many Requests", "보안정책에 의해")
+# 11/30 대표님: 1번 PC(집 인터넷 — 주소 하나)는 밤 00~06시 감정평가서를 쉼(밤새 몰아 받다 막힘). 2번 PC 는 그대로
+NIGHT_REST = (0, 6)
+
+
+def night_rest(now: datetime | None = None) -> bool:
+    h = (now or datetime.now()).hour
+    return (os.environ.get("AUCS_ROLE") or "").strip().lower() != "docs" and NIGHT_REST[0] <= h < NIGHT_REST[1]
 
 
 class KapaBlocked(Exception):
@@ -343,12 +352,12 @@ def open_and_catch(
         # 열람 화면이 무엇을 그렸는지 — 막힘 화면이면 멈춤, 시험이면 앞부분 HTML 을 적음
         blocked = False
         for f in page.frames:
-            if "kapanet" in f.url:
+            if "kapanet" in f.url or not seen:
                 try:
                     html = f.content()
                 except Exception as e:  # noqa: BLE001
                     html = f"(못 읽음 {type(e).__name__})"
-                blocked = blocked or BLOCK_MARK in html
+                blocked = blocked or any(m in html for m in BLOCK_MARKS)
                 if probe is not None:
                     probe.append(f"KAPA 틀 {f.url[:160]}\n{html[:2500]}")
         try:
@@ -360,7 +369,7 @@ def open_and_catch(
         probe.append(f"잡은 PDF 주소: {seen[:3]}")
         probe.append("KAPA 쪽 요청:\n  " + "\n  ".join(kapa[:20]))
     if blocked and not seen:
-        raise KapaBlocked("KAPA 가 자동 조회를 막음(「비정상적인 접근 감지」)")
+        raise KapaBlocked("KAPA 가 자동 조회를 막음(「비정상적인 접근」 · 429 · 「보안정책」 화면)")
     if not seen and none:
         if probe is not None:
             probe.append("법원: 감정평가서가 존재하지 않습니다")
@@ -430,6 +439,10 @@ def main() -> None:
         return
     if a.assist:
         a.show, a.hourly = True, True  # 창을 보이게 · 사람 속도 · 하루 한도는 매시와 같이 셈
+    if night_rest() and not (a.case or a.probe):
+        print(f"1번 PC 는 {NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시 감정평가서를 쉼 — 아침에 다시")
+        log_assist(a.assist, f"밤 쉼({NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시) — 시작 안 함")
+        return
     if BLOCKED.exists():
         if date.fromtimestamp(BLOCKED.stat().st_mtime) == today:
             print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
@@ -479,6 +492,10 @@ def main() -> None:
             try:
                 open_court(page)
                 for n, (case_id, info, sale) in enumerate(todo):
+                    if night_rest() and not a.case:
+                        print(f"   1번 PC 밤 쉼({NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시) — 여기서 멈춤(받은 {got}건)")
+                        log_assist(a.assist, f"끝 · 밤 쉼 · 모두 {got}건")
+                        break
                     if not miss_due(missed.get(case_id), sale, datetime.now()):
                         continue  # 1시간 뒤 다시 묻으려고 뒤에 붙인 사건 — 아직 때가 안 됨
                     if a.assist:
@@ -501,6 +518,8 @@ def main() -> None:
                         budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
                         save_budget(budget)
                         print(f"   {e} — 오늘은 멈춤, 내일 다시 · 한도 {budget['cap']}건으로 줄임")
+                        log_assist(a.assist, f"끝 · 막힘(캡차 아님) · 모두 {got}건 · 오늘은 멈춤 · 한도 {budget['cap']}건")
+                        notify_phone(f"{pc_name()} 감정평가서 막힘", f"{time.strftime('%H:%M')} · 협회가 막아 오늘은 멈춤(받은 {got}건) — 내일 다시")
                         break
                     except Exception as e:  # noqa: BLE001
                         # 11/29 대표님: 한 사건에서 멈추지 않게 — 화면이 답이 없으면(아래 60초 기본 시간) 이 사건은 1시간 뒤 다시 · 법원 화면 다시
