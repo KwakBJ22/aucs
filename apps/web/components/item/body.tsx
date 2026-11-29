@@ -402,7 +402,7 @@ export function Body({ q, d }: { q: Question; d: ItemDetail }) {
         )}
         {b.complex && <ComplexBlock cx={b.complex} />}
         {b.complex && <LotAlert id={d.item_id} />}
-        <GoLinks keys={["kb", "kapt"]} d={d} />
+        <GoLinks keys={["kb", "kapt", "asil"]} d={d} />
       </>
     );
   if (q.key === "cost")

@@ -9,6 +9,7 @@ export type GoKey =
   | "naver"
   | "kb"
   | "kapt"
+  | "asil"
   | "valuemap"
   | "disco"
   | "sbiz"
@@ -30,6 +31,7 @@ const KINDS: Partial<Record<GoKey, string[]>> = {
   naver: ["apt", "officetel", "villa"],
   kb: ["apt"],
   kapt: ["apt"],
+  asil: ["apt"],
   valuemap: ["land", "shop"],
   disco: ["land", "shop"],
   sbiz: ["shop"],
@@ -55,6 +57,8 @@ const HOME: Record<GoKey, string> = {
   naver: "https://new.land.naver.com/",
   kb: "https://kbland.kr/map",
   kapt: "https://www.k-apt.go.kr/web/main/index.do",
+  // 아실(11/29 대표님 — 탱크보다 낫게): 단지로 바로 가는 주소를 확인 못 해 첫 화면 + 주소 복사
+  asil: "https://asil.kr/",
   valuemap: "https://www.valueupmap.com/",
   disco: "https://www.disco.re/",
   sbiz: "https://sg.sbiz.or.kr/",

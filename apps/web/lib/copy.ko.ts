@@ -1408,6 +1408,7 @@ export const copy = {
       naver: "네이버부동산 매물",
       kb: "KB시세",
       kapt: "K아파트 관리비",
+      asil: "아실(가격 흐름 · 공급)",
       valuemap: "밸류맵",
       disco: "디스코",
       sbiz: "상권정보",
