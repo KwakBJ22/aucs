@@ -13,7 +13,14 @@
 from dataclasses import dataclass
 from typing import Any
 
-from aucs_rules.pick import _won_short, assumes_debt, expected_price, market_trust, overvalued
+from aucs_rules.pick import (
+    _won_short,
+    assumes_debt,
+    expected_price,
+    market_trust,
+    overvalued,
+    prior_tenant_unknown,
+)
 from aucs_rules.result import RuleResult, Status
 from aucs_rules.sale_rate import judge_failed
 from aucs_rules.walk import station_name, walk_estimate
@@ -41,7 +48,8 @@ def collect(x: CollectInput) -> RuleResult:
     signals = [s for s in (a.get("signals") or []) if isinstance(s, dict)]
     live = [s for s in signals if s.get("status") not in ("없음", "모름")]
     fatal = any(s.get("level") == "fatal" for s in live)
-    debt = assumes_debt(signals)  # 떠안는 돈이 있으면 「싸다」·「시세 올랐다」가 맞지 않음(11/9)
+    # 11/29: 먼저 전입한 세대의 보증금을 모르면(prior_tenant_unknown) 「싸다」도 맞지 않음 — 메인 추천과 같게
+    debt = assumes_debt(signals) or prior_tenant_unknown(signals)  # 떠안는 돈이 있으면 「싸다」·「시세 올랐다」가 맞지 않음(11/9)
     out: dict[str, dict[str, Any]] = {}
     if not app or not mn:
         return RuleResult(out, Status.UNKNOWN, RULE_ID, [{"note": "금액 모름"}])

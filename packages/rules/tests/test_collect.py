@@ -42,3 +42,12 @@ def test_station_name_and_limit() -> None:
 
 def test_no_price_no_collection() -> None:
     assert collect(_x(min_price_krw=None)).value == {}
+
+
+
+def test_prior_tenant_unknown_not_cheap_11_29() -> None:
+    """11/29: 먼저 전입한 세대 보증금을 모르면 「싸게 살 여지」에도 넣지 않음(메인 추천과 같게)."""
+    tp = {"rule_id": "risk.tenant_power", "ftype": "T1", "level": "mid", "status": "확인 필요",
+          "title": "말소기준보다 먼저 전입한 세대 1곳 — 임차인인지 · 보증금이 있는지 확인"}  # fmt: skip
+    a = {"market": {"price_krw": 600_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80}, "signals": [tp]}
+    assert "cheap" not in collect(_x(analysis=a)).value
