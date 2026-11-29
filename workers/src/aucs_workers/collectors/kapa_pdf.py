@@ -152,19 +152,32 @@ def pc_name() -> str:
     return "2번 PC" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "1번 PC"
 
 
-def notify_phone(title: str, msg: str, high: bool = True) -> None:
-    """휴대폰 ntfy 알림 — 못 보내도 받기는 그대로."""
+NTFY_LOG = Path(__file__).resolve().parents[4] / "logs" / "ntfy.log"  # 보낸 알림 · 결과(못 보냈으면 까닭)
+NTFY_HOURLY = Path(__file__).resolve().parents[4] / "logs" / "ntfy_hourly.txt"  # 매시 캡차 알림은 한 시간에 한 번
+
+
+def notify_phone(title: str, msg: str, high: bool = True) -> bool:
+    """휴대폰 ntfy 알림 — 못 보내도 받기는 그대로. 결과는 logs/ntfy.log 에(11/29 알림이 안 온다고 하셔서)."""
     import urllib.request
 
+    result = ""
     try:
         body = {"topic": NTFY_TOPIC, "title": title, "message": msg, "priority": 4 if high else 3, "tags": ["warning"]}
         req = urllib.request.Request(  # 한글 제목은 JSON 으로(머리글은 한글이 깨짐)
             "https://ntfy.sh/", data=json.dumps(body).encode("utf-8"),
             headers={"Content-Type": "application/json"}, method="POST",
         )  # fmt: skip
-        urllib.request.urlopen(req, timeout=10).read()
+        with urllib.request.urlopen(req, timeout=10) as r:
+            result = f"보냄 {r.status}"
     except Exception as e:  # noqa: BLE001
-        print(f"   휴대폰 알림 못 보냄({type(e).__name__})", flush=True)
+        result = f"못 보냄 {type(e).__name__}: {' '.join(str(e).split())[:120]}"
+        print(f"   휴대폰 알림 {result}", flush=True)
+    try:
+        with NTFY_LOG.open("a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%m-%d %H:%M:%S')} {NTFY_TOPIC} {title} — {result}\n")
+    except OSError:
+        pass
+    return result.startswith("보냄")
 
 
 def assist_wait(page: Any, seen: list[str], n: int) -> bool:
@@ -360,7 +373,12 @@ def main() -> None:
     ap.add_argument("--case", nargs=2, metavar=("법원코드", "사건번호"), help="이 사건만(시험용)")
     ap.add_argument("--hourly", action="store_true", help="법원 매시 차례가 뒤에서 띄움(하루 한도 · 사람 속도)")
     ap.add_argument("--assist", action="store_true", help="창을 띄우고 캡차는 대표님이 풀면 이어 받음(시험)")
+    ap.add_argument("--ntfy-test", action="store_true", help="휴대폰 알림 시험 한 통(11/29)")
     a = ap.parse_args()
+    if a.ntfy_test:
+        ok = notify_phone(f"{pc_name()} 시험 알림", f"{time.strftime('%H:%M')} · 옥스 감정평가서 캡차 알림 시험이에요")
+        print("보냄" if ok else "못 보냄 — logs/ntfy.log 를 보세요")
+        raise SystemExit(0 if ok else 1)
     from playwright.sync_api import sync_playwright
 
     today = date.today()
@@ -475,6 +493,15 @@ def main() -> None:
                     if not pdf and not no_file and a.hourly and not a.case and (a.assist or tries > 1):
                         # 첫 건이 아니면 원본이 없는 게 아니라 캡차(11/29) — 사건은 건너뛰지 않고 이 차례만 끝냄
                         why = "캡차를 10분 안에 못 풀어" if a.assist else "캡차로 보여"
+                        # 11/29 대표님 「캡차에 걸렸는지 어떻게 알고 창을 띄우냐」 — 매시 차례가 캡차에 걸리면 한 시간에 한 번 알림
+                        hour = time.strftime("%Y-%m-%d %H")
+                        try:
+                            last = NTFY_HOURLY.read_text(encoding="utf-8").strip()
+                        except OSError:
+                            last = ""
+                        if not a.assist and last != hour:
+                            NTFY_HOURLY.write_text(hour, encoding="utf-8")
+                            notify_phone(f"{pc_name()} 감정평가서 캡차", f"{time.strftime('%H:%M')} · 매시 받기가 캡차에서 멈춤(이번 시간 {got}건) — 창을 띄워 풀면 이어서 받아요")
                         print(f"   {case_id} 원본 못 받음 — {why} 이번 차례 끝(받은 {got}건)")
                         log_assist(a.assist, f"끝 · {why} · 모두 {got}건 · 마지막 캡차 뒤 {since_captcha}건")
                         break
