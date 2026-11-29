@@ -55,6 +55,12 @@ PAUSE_HOURS = 1
 MISS_SKIP_DAYS = 3
 PAUSE = Path(__file__).resolve().parents[4] / "logs" / "kapa_paused.txt"
 MISSED = Path(__file__).resolve().parents[4] / "logs" / "kapa_missed.json"  # {사건: 못 받은 날}
+# 11/29 대표님: KAPA 는 한 세션 5건째쯤 캡차를 띄움(대표님 확인) — 매시 차례는 캡차로 보이면 그 차례만 끝냄(사건은 건너뛰지 않음).
+#   --assist: 창을 띄워 두고 캡차가 나오면 대표님이 직접 풀 때까지 기다렸다 이어 받음 — 한 번 풀면 몇 건까지 되는지 재기
+ASSIST_WAIT_SEC = 600
+ASSIST_LOCK = Path(__file__).resolve().parents[4] / "logs" / "kapa_assist.lock"  # 시험 중에는 매시 차례가 쉼
+ASSIST_LOG = Path(__file__).resolve().parents[4] / "logs" / "kapa_assist.log"
+CAPTCHAS: list[float] = []  # --assist 에서 캡차를 기다린 때(풀고 이어 받은 횟수 세기)
 # 11/7: KAPA 가 「비정상적인 접근 감지 — 자동 조회 차단」 화면을 줌 → 우회하지 않고 멈춤.
 # 11/29 대표님: 막힌 그날만 멈추고 다음 날 다시(파일 날짜가 오늘이면 쉼, 지난날이면 지우고 이어 받음)
 BLOCKED = Path(__file__).resolve().parents[4] / "logs" / "kapa_blocked.txt"
@@ -138,7 +144,23 @@ def targets(
     return [(r[0], dict(r[1])) for r in rows]
 
 
-def open_and_catch(page: Any, info: dict[str, Any], n: int, probe: list[str] | None) -> str | None:
+def assist_wait(page: Any, seen: list[str], n: int) -> None:
+    """원본이 안 오면(캡차로 보임) 화면을 남기고 대표님이 풀 때까지 기다림 — 풀면 브라우저가 PDF 를 열어 seen 이 참."""
+    CAPTCHAS.append(time.time())
+    try:
+        page.screenshot(path=str(ASSIST_LOG.with_name(f"kapa_captcha_{n}.png")))
+    except Exception:  # noqa: BLE001
+        pass
+    print(f"\a   ▶ 캡차로 보여요 — 크롬 창에서 풀어 주세요(최대 {ASSIST_WAIT_SEC // 60}분 기다림)", flush=True)
+    for _ in range(ASSIST_WAIT_SEC * 2):
+        if seen:
+            return
+        page.wait_for_timeout(500)
+
+
+def open_and_catch(
+    page: Any, info: dict[str, Any], n: int, probe: list[str] | None, assist: bool = False
+) -> str | None:
     """법원 화면에서 감정평가서 팝업을 띄우고, 브라우저가 여는 KAPA PDF 주소를 잡아 돌려줌(못 잡으면 None)."""
     seen: list[str] = []
     kapa: list[str] = []  # 시험 기록용 — KAPA 쪽으로 간 요청 전부
@@ -182,6 +204,8 @@ def open_and_catch(page: Any, info: dict[str, Any], n: int, probe: list[str] | N
             if seen:
                 break
             page.wait_for_timeout(500)
+        if assist and not seen:
+            assist_wait(page, seen, n)
     finally:
         page.context.remove_listener("request", on_request)
         page.context.remove_listener("response", on_response)
@@ -220,6 +244,14 @@ def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
     return bytes(b) if b[:4] == b"%PDF" else None
 
 
+def log_assist(on: bool, line: str) -> None:
+    """--assist 시험 기록 한 줄(logs/kapa_assist.log) — 캡차 한 번 풀 때마다 몇 건 되는지."""
+    if not on:
+        return
+    with ASSIST_LOG.open("a", encoding="utf-8") as f:
+        f.write(f"{time.strftime('%m-%d %H:%M:%S')} {line}\n")
+
+
 def pause(hourly: bool, polite: Polite) -> None:
     """사건 사이 — 매시 차례는 사람이 하나씩 열어 보는 속도(2~3분), 손으로 돌릴 때는 예전대로."""
     if hourly:
@@ -235,10 +267,16 @@ def main() -> None:
     ap.add_argument("--headless", action="store_true", help="예전처럼 창 없는 크롬(견줘 보기용)")
     ap.add_argument("--case", nargs=2, metavar=("법원코드", "사건번호"), help="이 사건만(시험용)")
     ap.add_argument("--hourly", action="store_true", help="법원 매시 차례가 뒤에서 띄움(하루 한도 · 사람 속도)")
+    ap.add_argument("--assist", action="store_true", help="창을 띄우고 캡차는 대표님이 풀면 이어 받음(시험)")
     a = ap.parse_args()
     from playwright.sync_api import sync_playwright
 
     today = date.today()
+    if a.hourly and ASSIST_LOCK.exists() and time.time() - ASSIST_LOCK.stat().st_mtime < 1800:
+        print("대표님 감정평가서 시험(--assist) 중 — 이번 차례는 쉼")
+        return
+    if a.assist:
+        a.show, a.hourly = True, True  # 창을 보이게 · 사람 속도 · 하루 한도는 매시와 같이 셈
     if BLOCKED.exists():
         if date.fromtimestamp(BLOCKED.stat().st_mtime) == today:
             print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
@@ -260,7 +298,13 @@ def main() -> None:
     # 팝업이 법원에 요청 한 번 — 법원 하루 한도에는 셈. 매시 차례는 시간 몫 대신 KAPA 하루 한도 · 사람 속도로(11/29)
     polite = Polite(daily_limit=left if a.hourly else DAY_MAX, hourly=not (a.probe or a.hourly))
     with connect() as conn, run(conn, "kapa_pdf", "감정평가서 원본") as job:
-        part = (1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0) if a.hourly else None
+        part = (
+            (1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0)
+            if a.hourly
+            else None
+        )
+        tries = got = since_captcha = caps = 0
+        t0 = time.time()
         missed = load_missed(today)
         want = 1 if a.probe else (left if a.hourly else DAY_MAX)
         todo = [t for t in targets(conn, today, want + len(missed), part) if t[0] not in missed][:want]
@@ -281,11 +325,14 @@ def main() -> None:
             try:
                 page.goto(COURT_PAGE, wait_until="networkidle", timeout=60000)
                 for n, (case_id, info) in enumerate(todo):
+                    if a.assist:
+                        ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
+                    tries += 1
                     try:
                         res = polite.call(
                             lambda i=info, k=n: {
                                 "ok": True,
-                                "url": open_and_catch(page, i, k, probe),
+                                "url": open_and_catch(page, i, k, probe, a.assist),
                             },
                             f"{case_id} 감정평가서",
                         )
@@ -302,6 +349,15 @@ def main() -> None:
                     budget["count"] = int(budget["count"]) + 1
                     save_budget(budget)
                     pdf = download(page, res["url"], probe) if res.get("url") else None
+                    if len(CAPTCHAS) > caps:  # --assist: 캡차를 풀고 이어 받음
+                        log_assist(True, f"캡차 · 그 전 {since_captcha}건(누적 {got}건)")
+                        caps, since_captcha = len(CAPTCHAS), 0
+                    if not pdf and a.hourly and not a.case and (a.assist or tries > 1):
+                        # 첫 건이 아니면 원본이 없는 게 아니라 캡차(11/29) — 사건은 건너뛰지 않고 이 차례만 끝냄
+                        why = "캡차를 10분 안에 못 풀어" if a.assist else "캡차로 보여"
+                        print(f"   {case_id} 원본 못 받음 — {why} 이번 차례 끝(받은 {got}건)")
+                        log_assist(a.assist, f"끝 · {why} · 모두 {got}건 · 마지막 캡차 뒤 {since_captcha}건")
+                        break
                     if not pdf:
                         print(f"   {case_id} 원본 못 받음 — 사흘 뒤 다시")
                         misses += 1
@@ -328,9 +384,14 @@ def main() -> None:
                     conn.commit()
                     upload(conn, case_id, data, pdf)  # 손님이 원본을 열게(11/29)
                     job.count += 1
+                    got += 1
+                    since_captcha += 1
                     print(f"   {case_id} {data['firm'] or '회사 이름 못 찾음'} · {data['pages']}쪽")
+                    log_assist(a.assist, f"{case_id} 받음 · 누적 {got}건 · {(time.time() - t0) / 60:.0f}분")
                     pause(a.hourly, polite)
             finally:
+                if a.assist:
+                    ASSIST_LOCK.unlink(missing_ok=True)
                 if probe is not None:
                     PROBE_LOG.parent.mkdir(exist_ok=True)
                     PROBE_LOG.write_text("\n".join(probe), encoding="utf-8")
