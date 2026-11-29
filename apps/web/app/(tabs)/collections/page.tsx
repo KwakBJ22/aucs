@@ -58,8 +58,8 @@ function CollectionsView() {
   useEffect(() => {
     if (!ready) return;
     setFailed(false);
-    // 곧 나올 물건을 볼 때는 물건 모음은 건수만(1건)
-    fetchCollections({ ...opts, key: up ? "cheap" : key, limit: up ? 1 : 60 })
+    // 곧 나올 물건(11/30): 공고 전 다음 회차 물건(preview)을 사건 목록 위에 같이
+    fetchCollections({ ...opts, key: up ? "preview" : key, limit: 60 })
       .then((d) => setData({ key, all: !mine, d }))
       .catch(() => setFailed(true));
     fetchUpcoming({ sigungu: mine ? (profile?.regions ?? []) : [] })
@@ -118,15 +118,17 @@ function CollectionsView() {
   };
   const sum = data && data.all === !mine ? data.d : null;
   const upNow = upData && upData.all === !mine ? upData : null;
-  const total = (k: string) => (k === "upcoming" ? (upNow?.total ?? 0) : (sum?.[k]?.total ?? 0));
+  const total = (k: string) =>
+    k === "upcoming"
+      ? (upNow?.total ?? 0) + (sum?.preview?.total ?? 0)
+      : (sum?.[k]?.total ?? 0);
 
   const go = (k: string, scope: boolean) =>
     router.replace(`/collections?key=${k}${scope ? "&scope=all" : ""}`, { scroll: false });
   const cur = t.list.find(([k]) => k === key);
-  const rows = up
-    ? null
-    : data && data.key === key && data.all === !mine
-      ? (data.d[key]?.items ?? [])
+  const rows =
+    data && data.key === key && data.all === !mine
+      ? (data.d[up ? "preview" : key]?.items ?? [])
       : null;
 
   return (
@@ -176,12 +178,14 @@ function CollectionsView() {
             {areaOn?.length ? copy.upcoming.areaOn(areaOn.length) : copy.upcoming.areaOff}
           </button>
         )}
-        {(up ? upNow === null : rows === null) && !failed && (
+        {(rows === null || (up && upNow === null)) && !failed && (
           <Delayed>
             <SkRows n={6} />
           </Delayed>
         )}
-        {(up ? upNow?.rows.length === 0 : rows?.length === 0) && <p className="sub">{t.empty}</p>}
+        {rows?.length === 0 && (!up || upNow?.rows.length === 0) && (
+          <p className="sub">{t.empty}</p>
+        )}
         <div className="col-list">
           {rows?.map((c) => (
             <ItemCard key={c.item_id} c={c} why={c.why} />

@@ -99,7 +99,7 @@ def get_items_map(
 def get_collections(
     sigungu: Annotated[list[str] | None, Query()] = None,
     max_cash: Annotated[int | None, Query(ge=0)] = None,
-    key: Annotated[str | None, Query(pattern="^(cheap|safe|rising|next|station|special)$")] = None,
+    key: Annotated[str | None, Query(pattern="^(cheap|safe|rising|next|station|special|preview)$")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 8,
     homes: Annotated[int, Query(ge=0, le=2)] = 0,  # 가진 집 수 — 「필요한 현금」 대출 셈(11/9)
 ) -> dict[str, Any]:

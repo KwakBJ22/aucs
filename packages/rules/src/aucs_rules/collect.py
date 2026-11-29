@@ -5,8 +5,10 @@
   safe    떠안는 돈 없는 물건 — 위험·확인 필요·모름 신호가 하나도 없고 지분·특수매각이 아님(초보용)
   rising  감정 뒤 시세가 오른 곳 — 실거래 시세가 감정가보다 10% 넘게 높음(감정이 지금 값보다 낮게 잡힘)
   station 역 가까운 곳 — 역까지 직선 500m 안(거리는 부르는 쪽이 셈)
-  special 특수 권리 물건 — 높음·치명 신호가 있는 물건, 무엇이 문제인지 한 줄(경험자용)
-「기다리면 더 싸질 물건(next)」은 실제 유찰 비율(WAIT-01)로 서비스에서 붙임.
+  special 특수 권리 물건 — 유치권 · 법정지상권 · 지분 · 선순위 인수 권리 · 맹지 · 대지권 · 특수매각만(경험자용).
+          임차인 보증금을 떠안는 물건 · 「비고 원문 확인」은 넣지 않음(11/30 대표님 — 이름과 속이 같게)
+「기다리면 더 싸질 물건(next)」은 이번 회차에 유찰될 것 같은 물건만(실제 유찰 비율, WAIT-01).
+「공고 전 다음 회차(preview)」는 화면의 「곧 나올 물건」에 함께 보임(11/30 대표님).
 치명 신호가 있는 물건은 cheap·rising·station 에 넣지 않음(싸 보여도 떠안는 돈이 클 수 있음).
 """
 
@@ -26,7 +28,16 @@ from aucs_rules.sale_rate import judge_failed
 from aucs_rules.walk import station_name, walk_estimate
 
 RULE_ID = "COLLECT-01"
-KEYS = ("cheap", "safe", "rising", "next", "station", "special")
+KEYS = ("cheap", "safe", "rising", "next", "station", "special", "preview")
+# 특수 권리(11/30): 이 신호가 살아 있을 때만 「특수 권리 물건」
+SPECIAL_RULES = (
+    "risk.lien",  # 유치권
+    "risk.superficies",  # 법정지상권
+    "risk.share",  # 지분
+    "risk.prior_rights",  # 선순위 지상권 · 가처분 · 가등기 · 전세권 인수
+    "risk.no_road",  # 맹지
+    "risk.land_right",  # 대지권
+)
 STATION_M = 500
 
 
@@ -95,9 +106,9 @@ def collect(x: CollectInput) -> RuleResult:
             "sort": -m,
         }
 
-    hard = [s for s in live if s.get("level") in ("fatal", "high")]
-    if hard or x.is_share or x.is_special:
-        title = str(hard[0].get("title")) if hard else "지분·특수매각"
+    sp = [s for s in live if s.get("rule_id") in SPECIAL_RULES]
+    if sp or x.is_share or x.is_special:
+        title = str(sp[0].get("title")) if sp else "지분·특수매각"
         out["special"] = {"reason": title, "sort": (app - mn) / app}
 
     return RuleResult(
@@ -121,12 +132,17 @@ def collect_row(r: dict[str, Any], nr: dict[str, Any], today: Any) -> dict[str, 
         )
     ).value  # fmt: skip
     d_day = (r["sale_date"] - today).days if r.get("sale_date") else 0
-    if "special" not in got and nr["preview"]:
-        got["next"] = {
+    # 떠안는 권리가 큰 물건(치명 · 높음)은 「기다리면」 · 「공고 전」에 넣지 않음(예전 special 과 같은 범위)
+    sig = [s for s in ((r["analysis"] or {}).get("signals") or []) if isinstance(s, dict)]
+    hard = "special" in got or any(
+        s.get("level") in ("fatal", "high") and s.get("status") not in ("없음", "모름") for s in sig
+    )
+    if not hard and nr["preview"]:
+        got["preview"] = {
             "reason": "이미 유찰돼 위 값으로 다음 회차가 잡혔어요 · 법원 공고 전",  # 카드 값과 같은 숫자를 또 적지 않음(11/8)
             "sort": 10**13 - d_day,  # 값이 정해진 다음 회차가 맨 앞
         }
-    elif "special" not in got and nr["likely_fail"] and nr.get("next_min_krw"):
+    elif not hard and nr["likely_fail"] and nr.get("next_min_krw"):
         o = nr["fail_odds"]
         got["next"] = {
             "reason": f"비슷한 물건 10건 중 {o['of10']}건 유찰 · 기다리면 {won(nr['next_min_krw'])}부터",
