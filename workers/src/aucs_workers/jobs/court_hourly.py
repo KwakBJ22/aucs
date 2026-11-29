@@ -37,6 +37,7 @@ STEPS = [
     ("물건상세 첫 바퀴", ["aucs_workers.collectors.court_docs", "--details"], 10),
     ("서류 보관", ["aucs_workers.collectors.court_docs", "--archive"], 15),
     # 11/7 대표님: 당분간 이 노트북에서 감정평가서 원본(KAPA)을 받지 않음 — KAPA 가 자동 조회로 막음. 몫 10% 는 첫 바퀴로
+    #   (11/29 다시 받음 — 이 차례표가 아니라 main 이 뒤에서 kapa_pdf --hourly 를 띄움)
     ("분석(새 서류)", ["aucs_workers.jobs.analyze", "--stale"], None),
 ]
 
@@ -298,6 +299,13 @@ def main() -> None:
             docs_main()
             return
         print("서류 보관 · 전국 보관은 2번 PC 몫 — 건너뜀", flush=True)
+        # 11/29 대표님: 감정평가서 원본(KAPA)을 다시 — 사람 속도라 다른 단계와 나란히 뒤에서, 다음 차례(매시 10분) 5분 전까지
+        end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+        print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
+        kapa = subprocess.Popen(
+            [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--hourly"],
+            env=dict(os.environ, AUCS_DEADLINE=str(end.timestamp())),
+        )
         share = hour_share(_cap())
         # 11/18: 새 사건이 없으면 그 몫(40)을 첫 바퀴로 → 첫 바퀴도 끝났으면 둘 다 서류 보관(현황조사서)으로(11/12)
         new_spare = 0 if _new_left() else 25
@@ -340,6 +348,11 @@ def main() -> None:
             cmd = [sys.executable, "-m", "aucs_workers.collectors.official_prices", "--cap", "1500"]
             if subprocess.call(cmd) != 0:
                 print("   공시가격 멈춤 — 내일 다시", flush=True)
+        try:  # 감정평가서가 끝날 때까지(늦어도 다음 차례 5분 전 + 3분) — 잠금이 먼저 풀려 겹치지 않게
+            kapa.wait(timeout=max(60.0, end.timestamp() - time.time() + 180))
+        except subprocess.TimeoutExpired:
+            kapa.kill()
+            print("   감정평가서 원본 시간이 넘어 멈춤", flush=True)
     finally:
         LOCK.unlink(missing_ok=True)
 

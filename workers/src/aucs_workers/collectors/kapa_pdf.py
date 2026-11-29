@@ -13,9 +13,17 @@
 
 11/7: 창 없는 크롬(headless)에서는 KAPA 화면이 비어 나옴(휴대폰·보통 크롬은 열림) → 기본을 「창을 화면 밖에 띄운 보통 크롬」으로.
     uv run python -m aucs_workers.collectors.kapa_pdf --probe --show --case B000210 2023타경106499   # 그 사건, 창을 띄워서
+
+11/29 대표님: KAPA 에 물으니 정식 길은 없고 각자 받아 간다고 함 → 다시 받음. 사람 속도로(사건 사이 2~3분),
+하루 한도는 처음 500건 · 사흘 막히지 않으면 20% 늘림(최대 2,000) · 「비정상적인 접근」이 나오면 그날만 멈추고 한도 20% 줄임.
+1번 PC 법원 매시(court_hourly)가 차례마다 뒤에서 띄우고, 다음 차례 전(AUCS_DEADLINE)에 끝냄. 받은 원본은 손님이 열게
+Storage(appraisal-pdfs) · core.appraisal_files 에도 올림(appraisal_folder.upload 와 같은 길).
 """
 
 import argparse
+import json
+import os
+import random
 import time
 from datetime import date
 from pathlib import Path
@@ -24,6 +32,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from aucs_workers.collectors.appraisal_folder import upload
 from aucs_workers.collectors.browser import launch_chrome
 from aucs_workers.collectors.court_docs import JS_POST
 from aucs_workers.collectors.parse import checksum
@@ -32,14 +41,19 @@ from aucs_workers.db import connect
 from aucs_workers.extract.appraisal_pdf import read_pdf
 from aucs_workers.jobs.runlog import run
 
-DAY_MAX = 150
+DAY_MAX = 150  # --probe · --case 가 아닌 손으로 돌릴 때의 옛 한도(매시 차례는 BUDGET 의 하루 한도)
+# 11/29 대표님: 하루 500건에서 서서히 늘림 — 사흘 막히지 않으면 20%, 막히면 20% 줄임
+START_CAP, CAP_MAX, GROW_AFTER_DAYS = 500, 2000, 3
+GAP_SEC, GAP_JITTER = 120, 60  # 사건 사이(사람이 하나씩 열어 보는 속도)
+BUDGET = Path(__file__).resolve().parents[4] / "logs" / "kapa_budget.json"
 COURT_PAGE = "https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml"
 WAIT_SEC = 20
 MISS_STOP = (
     3  # 연달아 이만큼 못 받으면 하루 쉼(KAPA 가 원본을 안 줄 때 법원·KAPA 를 헛되이 두드리지 않게)
 )
 PAUSE = Path(__file__).resolve().parents[4] / "logs" / "kapa_paused.txt"
-# 11/7: KAPA 가 「비정상적인 접근 감지 — 자동 조회 차단」 화면을 줌 → 우회하지 않고 멈춤. 이 파일은 저절로 풀리지 않음(대표님이 지울 때만)
+# 11/7: KAPA 가 「비정상적인 접근 감지 — 자동 조회 차단」 화면을 줌 → 우회하지 않고 멈춤.
+# 11/29 대표님: 막힌 그날만 멈추고 다음 날 다시(파일 날짜가 오늘이면 쉼, 지난날이면 지우고 이어 받음)
 BLOCKED = Path(__file__).resolve().parents[4] / "logs" / "kapa_blocked.txt"
 BLOCK_MARK = "비정상적인 접근"
 
@@ -64,6 +78,29 @@ JS_OPEN = r"""
 JS_CLOSE = r"""
 (id) => { try { com.win.closePopup(id); } catch (e) {} const el = document.getElementById(id); if (el) el.remove(); }
 """
+
+
+def load_budget(today: date) -> dict[str, Any]:
+    """오늘 KAPA 장부 — 날이 바뀌면 센 수 0, 어제 안 막혔으면 무사한 날 +1, 사흘 모이면 한도 20% 늘림."""
+    try:
+        b = json.loads(BUDGET.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        b = {}
+    if b.get("date") == today.isoformat():
+        return b
+    cap, ok = int(b.get("cap") or START_CAP), int(b.get("ok_days") or 0)
+    if b.get("date") and not b.get("blocked"):
+        ok += 1
+        if ok >= GROW_AFTER_DAYS:
+            cap, ok = min(CAP_MAX, int(cap * 1.2)), 0
+    return {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False}
+
+
+def save_budget(b: dict[str, Any]) -> None:
+    BUDGET.parent.mkdir(exist_ok=True)
+    tmp = BUDGET.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(b), encoding="utf-8")
+    os.replace(tmp, BUDGET)
 
 
 def targets(conn: psycopg.Connection, today: date, limit: int) -> list[tuple[str, dict[str, Any]]]:
@@ -166,17 +203,34 @@ def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
     return bytes(b) if b[:4] == b"%PDF" else None
 
 
+def pause(hourly: bool, polite: Polite) -> None:
+    """사건 사이 — 매시 차례는 사람이 하나씩 열어 보는 속도(2~3분), 손으로 돌릴 때는 예전대로."""
+    if hourly:
+        time.sleep(GAP_SEC + random.uniform(0, GAP_JITTER))
+    else:
+        polite.between_cases()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--show", action="store_true", help="창을 화면 안에 띄움")
     ap.add_argument("--headless", action="store_true", help="예전처럼 창 없는 크롬(견줘 보기용)")
     ap.add_argument("--case", nargs=2, metavar=("법원코드", "사건번호"), help="이 사건만(시험용)")
+    ap.add_argument("--hourly", action="store_true", help="법원 매시 차례가 뒤에서 띄움(하루 한도 · 사람 속도)")
     a = ap.parse_args()
     from playwright.sync_api import sync_playwright
 
-    if BLOCKED.exists():  # 막힘은 시험(--probe)도 하지 않음 — 정식 길이 열릴 때까지
-        print(f"KAPA 가 자동 조회를 막아 멈춤 — 협회와 정식 길을 연 뒤 {BLOCKED} 를 지우면 다시")
+    today = date.today()
+    if BLOCKED.exists():
+        if date.fromtimestamp(BLOCKED.stat().st_mtime) == today:
+            print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
+            return
+        BLOCKED.unlink(missing_ok=True)  # 지난날 막힘 — 오늘은 다시(11/29 대표님)
+    budget = load_budget(today)
+    left = max(0, int(budget["cap"]) - int(budget["count"]))
+    if a.hourly and left == 0:
+        print(f"KAPA 오늘 한도 {budget['cap']}건을 다 씀 — 내일 다시")
         return
     if (
         PAUSE.exists()
@@ -186,11 +240,10 @@ def main() -> None:
         print(f"KAPA 원본이 안 와서 쉬는 중 — {PAUSE} 를 지우면 다시")
         return
     misses = 0
-    polite = Polite(
-        daily_limit=DAY_MAX, hourly=not a.probe
-    )  # 팝업이 법원에 요청 한 번 — 법원 한도에 셈
+    # 팝업이 법원에 요청 한 번 — 법원 하루 한도에는 셈. 매시 차례는 시간 몫 대신 KAPA 하루 한도 · 사람 속도로(11/29)
+    polite = Polite(daily_limit=left if a.hourly else DAY_MAX, hourly=not (a.probe or a.hourly))
     with connect() as conn, run(conn, "kapa_pdf", "감정평가서 원본") as job:
-        todo = targets(conn, date.today(), 1 if a.probe else DAY_MAX)
+        todo = targets(conn, today, 1 if a.probe else (left if a.hourly else DAY_MAX))
         if a.case:
             todo = [
                 t for t in targets(conn, date.today(), 100000) if t[0] == f"{a.case[0]}-{a.case[1]}"
@@ -221,9 +274,13 @@ def main() -> None:
                         break
                     except KapaBlocked as e:
                         BLOCKED.parent.mkdir(exist_ok=True)
-                        BLOCKED.write_text(f"{date.today()} {case_id} {e}\n", encoding="utf-8")
-                        print(f"   {e} — 멈춤({BLOCKED}, 저절로 풀리지 않음)")
+                        BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째)\n", encoding="utf-8")
+                        budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
+                        save_budget(budget)
+                        print(f"   {e} — 오늘은 멈춤, 내일 다시 · 한도 {budget['cap']}건으로 줄임")
                         break
+                    budget["count"] = int(budget["count"]) + 1
+                    save_budget(budget)
                     pdf = download(page, res["url"], probe) if res.get("url") else None
                     if not pdf:
                         print(f"   {case_id} 원본 못 받음")
@@ -238,7 +295,7 @@ def main() -> None:
                                 f"   연달아 {misses}건 못 받음 — 24시간 쉼({PAUSE} 를 지우면 다시)"
                             )
                             break
-                        polite.between_cases()
+                        pause(a.hourly, polite)
                         continue
                     misses = 0
                     data = {"no": info["aeeWevlNo"], **read_pdf(pdf)}
@@ -247,9 +304,10 @@ def main() -> None:
                         (case_id, Jsonb(data), checksum(data)),
                     )
                     conn.commit()
+                    upload(conn, case_id, data, pdf)  # 손님이 원본을 열게(11/29)
                     job.count += 1
                     print(f"   {case_id} {data['firm'] or '회사 이름 못 찾음'} · {data['pages']}쪽")
-                    polite.between_cases()
+                    pause(a.hourly, polite)
             finally:
                 if probe is not None:
                     PROBE_LOG.parent.mkdir(exist_ok=True)
