@@ -173,7 +173,7 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
     for _ in range(6):  # 알림이 늦게 뜨는지 3초 더 봄 — 그 뒤에 소리 · 휴대폰 알림
         if seen:
             return False
-        if no_appraisal(page):
+        if no_appraisal(page, final=True):
             return True
         page.wait_for_timeout(500)
     CAPTCHAS.append(time.time())
@@ -186,7 +186,7 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
     for k in range(ASSIST_WAIT_SEC * 2):
         if seen:
             return False
-        if k % 4 == 3 and no_appraisal(page):
+        if k % 4 == 3 and no_appraisal(page, final=True):
             CAPTCHAS.pop()
             print("   법원 「감정평가서가 존재하지 않습니다」 — 캡차가 아니었어요, 다음으로", flush=True)
             return True
@@ -198,7 +198,7 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
 NO_APPRAISAL = "NONE"  # 법원이 「감정평가서가 존재하지 않습니다」라고 한 사건(11/29 — 캡차로 잘못 보고 소리 냈음)
 
 
-def no_appraisal(page: Any) -> bool:
+def no_appraisal(page: Any, final: bool = False) -> bool:
     """법원 팝업에 「감정평가서가 존재하지 않습니다」 알림이 떴는지 — 캡차가 아니라 원본이 아직 없는 사건.
     11/29 19:50: 화면 글의 띄어쓰기가 보통 빈칸이 아니라(nbsp 등) 못 알아봤음 → 빈칸을 모두 빼고 견줌 · 숨은 글(textContent)도."""
     js = "(() => { const b = document.body; return b ? (b.innerText || '') + ' ' + (b.textContent || '') : ''; })()"
@@ -209,7 +209,10 @@ def no_appraisal(page: Any) -> bool:
             continue
         if "감정평가서가존재하지않습니다" in txt:
             return True
-    return False
+    # 11/29 20:50 시험: 「없음」 때는 팝업의 사건번호 · 명령회차가 비고 KAPA 열람 틀이 아예 안 열림(캡차는 KAPA 틀 안에 뜸)
+    #   → KAPA 틀이 없으면 캡차가 아님. 같은 사건이 나중엔 열리기도 함(평택 2026타경189) — 사흘 뒤 다시 물음
+    #   (기다리는 중에는 KAPA 틀이 아직 안 열렸을 수 있어 다 기다린 뒤에만 — final)
+    return final and not any("kapanet" in f.url for f in page.frames)
 
 
 def open_and_catch(
@@ -263,7 +266,7 @@ def open_and_catch(
                 break
             page.wait_for_timeout(500)
         if not seen and not none:
-            none = no_appraisal(page)
+            none = no_appraisal(page, final=True)
         if assist and not seen and not none:
             none = assist_wait(page, seen, n)
     finally:
@@ -271,6 +274,16 @@ def open_and_catch(
         page.context.remove_listener("response", on_response)
         if probe is not None:
             page.remove_listener("console", on_console)
+        # 11/29: 법원 「없음」 알림이 어느 틀 · 어떤 글로 오는지(시험) — 틀마다 주소와 화면 글 앞부분
+        if probe is not None:
+            probe.append(f"없음 알아봄: {no_appraisal(page, final=True)} · 창 {len(page.context.pages)}개")
+            for pg in page.context.pages:
+                for f in pg.frames:
+                    try:
+                        txt = str(f.evaluate("document.body ? document.body.innerText : ''") or "")
+                    except Exception as e:  # noqa: BLE001
+                        txt = f"(못 읽음 {type(e).__name__})"
+                    probe.append(f"틀 {pg.url[:60]} | {f.url[:100]}\n  {txt[:400]!r}")
         # 열람 화면이 무엇을 그렸는지 — 막힘 화면이면 멈춤, 시험이면 앞부분 HTML 을 적음
         blocked = False
         for f in page.frames:

@@ -63,6 +63,8 @@ def command(key: str) -> list[str] | None:
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse"]
     if key.startswith("spec_case:"):  # 명세서 원본 한 물건(11/26) — 「spec_case:B000211:2025타경51836:1」
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--case", *key.split(":")[1:4]]
+    if key.startswith("probe_kapa:"):  # 감정평가서 한 사건 시험(11/29 「없음」 알림 꼴) — logs/kapa_probe.txt
+        return [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--probe", "--case", *key.split(":")[1:3]]
     if key == "probe_spec":  # 매각물건명세서 원본 한 건 보기(11/26 지시 1126a) — DB 에 안 넣음, logs/probe_spec.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_spec",
                 "B000211", "2025타경51836", "1", "B000210", "2026타경100740", "1", "B000212", "2026타경10", "1"]  # fmt: skip
