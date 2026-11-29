@@ -372,6 +372,18 @@ def main() -> None:
                         break
                     budget["count"] = int(budget["count"]) + 1
                     save_budget(budget)
+                    if res.get("url") == NO_APPRAISAL and got > 0:
+                        # 11/29 대표님: 40~50건째쯤 「없음」이 뜨는 것이 실은 막힘(캡차 비슷)일 수 있음 → 30초 뒤 한 번 더 물어
+                        #   받히면 「가짜 없음」으로 적음(kapa_assist.log) — 몇 건째에 생기는지 세려고
+                        page.wait_for_timeout(30000)
+                        again = polite.call(
+                            lambda i=info, k=n: {"ok": True, "url": open_and_catch(page, i, k + 10000, probe, False)},
+                            f"{case_id} 감정평가서 다시",
+                        )
+                        fake = bool(again.get("url")) and again.get("url") != NO_APPRAISAL
+                        log_assist(True, f"{case_id} 「없음」 → 30초 뒤 다시 물음: {'받힘(가짜 없음)' if fake else '그래도 없음'} · {got}건째 뒤")
+                        if fake:
+                            res = again
                     no_file = res.get("url") == NO_APPRAISAL  # 법원에 원본이 없음 — 캡차 아님
                     pdf = download(page, res["url"], probe) if res.get("url") and not no_file else None
                     if len(CAPTCHAS) > caps:  # --assist: 캡차를 풀고 이어 받음
