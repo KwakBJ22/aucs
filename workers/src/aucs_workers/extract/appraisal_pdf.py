@@ -204,8 +204,12 @@ def same_case(text: str, case_no: str) -> bool:
 
 def read_pdf(data: bytes) -> dict[str, Any]:
     """PDF 바이트 → {firm, pages, bytes, scanned, head, points}. 글이 거의 없으면 그림으로 만든 PDF(scanned)."""
+    import logging
+
     from pypdf import PdfReader
 
+    # 11/29 대표님: 받을 때마다 「fontTools is required …」 글꼴 알림이 창에 계속 뜸 — 받기 · 글 읽기에는 지장 없어 숨김
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
     r = PdfReader(io.BytesIO(data))
     texts = []
     for pg in r.pages[:HEAD_PAGES]:
