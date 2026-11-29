@@ -877,7 +877,10 @@ def analyze_item(
     h = _hash({"facts": facts, "rates": rates.value, "court": court.value, "peers": peers.value,
                "tenants": tenants, "market": market, "near_market": near_market, "building": bldg, "parts": parts, "land": land,
                "area": area, "stores": stores, "land_trades": land_trades, "engine": ENGINE_VERSION,
-               "rules": rules_used})  # fmt: skip
+               "rules": rules_used,
+               # 11/29: 감정평가서 원본(회사 · 요항)만 새로 들어오면 값이 같다고 보고 결과를 안 바꿨음(회사 이름 1/124)
+               #   → 원본이 있을 때만 넣음(원본 없는 물건은 지금 값 그대로 — 모두 다시 쓰지 않게)
+               **({"appr_pdf": [apr["firm"], apr["points"]]} if (apr["firm"] or apr["points"]) else {})})  # fmt: skip
     last = cur.execute(
         "select version, input_hash from analysis.item_analysis where item_id = %s order by version desc limit 1",
         (item_id,),
@@ -1053,11 +1056,14 @@ def _cash_need(
 # 규칙을 고쳐도 대부분 물건이 예전 셈으로 남았음)
 STALE_SQL = """
 select i.item_id from core.items i
-left join lateral (select computed_at, engine_version from analysis.item_analysis x
+left join lateral (select computed_at, engine_version, result -> 'appraisal' ->> 'firm' as firm from analysis.item_analysis x
                    where x.item_id = i.item_id order by version desc limit 1) a on true
 where i.sale_date >= %s
   and (a.computed_at is null or a.engine_version is distinct from %s or i.updated_at > a.computed_at
-       or exists (select 1 from raw.court_doc_raw d where d.case_id = i.case_id and d.fetched_at > a.computed_at))
+       or exists (select 1 from raw.court_doc_raw d where d.case_id = i.case_id and d.fetched_at > a.computed_at)
+       -- 11/29: 원본에서 감정평가 회사를 읽었는데 분석에 안 들어간 물건(값이 같다고 건너뛰던 것) — 한 번 다시
+       or (a.firm is null and exists (select 1 from raw.court_doc_raw d where d.case_id = i.case_id
+                                      and d.doc_kind = 'appraisal_pdf' and d.payload ->> 'firm' is not null)))
 order by i.sale_date
 """
 
