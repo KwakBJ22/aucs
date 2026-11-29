@@ -312,6 +312,21 @@ def open_and_catch(
     return seen[0] if seen else None
 
 
+def open_court(page: Any) -> None:
+    """법원 화면 열기 — 11/29 2번 PC(휴대폰 핫스팟)에서 「모든 요청이 멈출 때까지(networkidle)」 60초를 넘겨 창이 바로 끝났음.
+    → 화면 글이 다 오면(domcontentloaded) 넘어가고 5초 더 기다림 · 세 번까지 다시."""
+    for n in range(1, 4):
+        try:
+            page.goto(COURT_PAGE, wait_until="domcontentloaded", timeout=90000)
+            page.wait_for_timeout(5000)
+            return
+        except Exception as e:  # noqa: BLE001
+            if n == 3:
+                raise
+            print(f"   법원 화면이 늦게 열림({type(e).__name__}) — 20초 뒤 다시({n}/3)", flush=True)
+            page.wait_for_timeout(20000)
+
+
 def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
     """잡은 PDF 주소를 같은 브라우저 세션으로 받음(브라우저가 방금 연 것과 같은 주소)."""
     r = page.context.request.get(url, timeout=180000)
@@ -400,7 +415,7 @@ def main() -> None:
             page = ctx.new_page()
             probe: list[str] | None = [] if a.probe else None
             try:
-                page.goto(COURT_PAGE, wait_until="networkidle", timeout=60000)
+                open_court(page)
                 for n, (case_id, info) in enumerate(todo):
                     if a.assist:
                         ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
