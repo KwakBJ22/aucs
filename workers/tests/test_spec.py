@@ -157,3 +157,13 @@ def test_guarantor_fragment_after_full_name() -> None:
     base = {"part": "503호", "deposit_krw": 215_000_000, "fixed_date": None, "claim_date": None, "move_in_date": None}
     rows = fix_names([{**base, "name": "주택도시보증공사주택도"}, {**base, "name": "시보증공사(박성희)"}])
     assert [r["name"] for r in rows] == ["주택도시보증공사", "주택도시보증공사(박성희)"]
+
+
+def test_same_name_same_unit_no_dates_merged() -> None:
+    # 서울동부 2025타경51813: 상가 법인 — 등기 줄(1.45억) · 권리신고 줄(배당요구) 둘 다 전입 · 확정 없음, 같은 413호 → 한 줄
+    from aucs_workers.extract.spec import merge_same
+
+    base = {"move_in_date": None, "fixed_date": None, "claim_date": None, "monthly_rent_krw": None,
+            "period": None, "source": "x", "claim_text": None, "name": "재단법인우체국물류지원단", "part": "413호"}  # fmt: skip
+    out = merge_same([{**base, "deposit_krw": 145_000_000}, {**base, "deposit_krw": None, "claim_date": date(2025, 7, 22)}])
+    assert len(out) == 1 and out[0]["deposit_krw"] == 145_000_000 and out[0]["claim_date"] == date(2025, 7, 22)

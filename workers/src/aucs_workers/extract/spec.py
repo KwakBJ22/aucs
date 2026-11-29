@@ -274,7 +274,7 @@ def parse_tenants(ws: list[Word]) -> dict[str, Any]:
         ka, kb = a["_k"], b["_k"]
         na, nb = name_at[ka], name_at[kb]
         if (kb == ka + 1 and na and nb and na[-1][0] == nb[0][0] and 0 < na[-1][1] - nb[0][1] <= NAME_LINE_GAP
-                and a.get("name") != b.get("name") and _same_tenancy(a, b) >= 2):  # fmt: skip
+                and a.get("name") != b.get("name") and _same_tenancy(a, b) >= 1):  # fmt: skip
             a["name"] = b["name"] = _join(recs[ka].get("name", []) + recs[kb].get("name", []))
     for r in rows:
         r.pop("_k", None)
@@ -413,13 +413,17 @@ def merge_same(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         who = heir.group(1).strip() if heir else r["name"]
         twin = next(
             (o for o in out if o["name"] == who
-             and (o["deposit_krw"] == r["deposit_krw"]
+             and ((
+                 (o["deposit_krw"] == r["deposit_krw"]
                   # 11/27: 현황조사 줄(보증금 「미상」)과 권리신고 줄 — 같은 이름 · 같은 전입이면 한 사람
                   or (not heir and None in (o["deposit_krw"], r["deposit_krw"]) and o["move_in_date"] is not None))
-             and (heir or o["move_in_date"] == r["move_in_date"]
-                  # 11/30: 등기 줄(전세권 — 전입 없음)과 권리신고 줄, 같은 이름 · 같은 보증금(수원 2025타경52939)
-                  or (o["deposit_krw"] is not None and o["deposit_krw"] == r["deposit_krw"]
-                      and None in (o["move_in_date"], r["move_in_date"])))),
+                 and (heir or o["move_in_date"] == r["move_in_date"]
+                      # 11/30: 등기 줄(전세권 — 전입 없음)과 권리신고 줄, 같은 이름 · 같은 보증금(수원 2025타경52939)
+                      or (o["deposit_krw"] is not None and o["deposit_krw"] == r["deposit_krw"]
+                          and None in (o["move_in_date"], r["move_in_date"]))))
+                 # 11/30: 같은 이름 · 같은 호 · 서로 다른 값 없음(상가 법인 — 전입 · 확정 없음, 서울동부 2025타경51813)
+                 or (not heir and _same_tenancy(o, r) >= 1 and o.get("part") not in (None, "미상")
+                     and o.get("part") == r.get("part")))),
             None,
         )  # fmt: skip
         if not twin:
