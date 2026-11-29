@@ -2477,6 +2477,8 @@ export const copy = {
       string
     >,
     collect: "수집 현황",
+    reports: "수집 보고",
+    reportsNote: "매일 아침(어제 받은 것 · 오늘 받을 것) · 밤(오늘 받은 것) — 1번 PC 가 씀",
     collectNote: "수도권 부동산 기준 · 남은 양과 최근 24시간에 받은 양",
     backlogName: {
       spec_soon: "명세서 · 입찰 7일 안",

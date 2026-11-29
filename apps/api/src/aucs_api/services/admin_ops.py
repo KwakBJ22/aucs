@@ -390,6 +390,18 @@ select
 PC2_LATE_MIN = 90  # 이만큼 넘게 2번 PC 소식이 없으면 주황(court_hourly.DOCS_ALIVE_MIN 과 같게)
 
 
+def reports() -> list[dict[str, Any]]:
+    """수집 보고(11/29 대표님) — 1번 PC 가 매일 아침 · 밤에 쓰는 ops.collect_reports 최근 것(새것 먼저, 아침 · 밤 하나씩)."""
+    try:
+        with connect() as c:
+            return c.execute(
+                """select day, kind, body, created_at from ops.collect_reports
+                   order by day desc, case kind when 'night' then 0 else 1 end limit 2"""
+            ).fetchall()
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def collect() -> dict[str, Any] | None:
     """밀린 자료(남은 양 · 24시간 받은 양) · PC 상태 · 최근 법원 막힘 — 못 읽으면 None(화면의 다른 칸은 그대로)."""
     try:

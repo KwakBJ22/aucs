@@ -3,7 +3,13 @@
 import { parseTime } from "@/lib/format";
 import { Delayed, SkRows } from "@/components/skeleton";
 import { useCallback, useEffect, useState } from "react";
-import { adminApi, type Collect, type ErrorRow, type Jobs } from "@/lib/api/admin";
+import {
+  adminApi,
+  type Collect,
+  type CollectReport,
+  type ErrorRow,
+  type Jobs,
+} from "@/lib/api/admin";
 import { copy } from "@/lib/copy.ko";
 import { errText, useAdmin, when } from "./ctx";
 
@@ -15,6 +21,7 @@ export function JobsView() {
   const [d, setD] = useState<Jobs | null>(null);
   const [errs, setErrs] = useState<ErrorRow[]>([]);
   const [col, setCol] = useState<Collect | null>(null);
+  const [reps, setReps] = useState<CollectReport[]>([]);
   const [pick, setPick] = useState("daily");
   const load = useCallback(() => {
     adminApi
@@ -23,6 +30,7 @@ export function JobsView() {
         setD(x.jobs);
         setErrs(x.errors);
         setCol(x.collect);
+        setReps(x.reports ?? []);
       })
       .catch((e) => say(errText(e)));
   }, [token, say]);
@@ -36,6 +44,7 @@ export function JobsView() {
   const op = can("operator");
   return (
     <>
+      {reps.length > 0 && <ReportsView r={reps} />}
       {col && <CollectView c={col} />}
       {op && (
         <section className="section">
@@ -137,6 +146,32 @@ export function JobsView() {
         ))}
       </section>
     </>
+  );
+}
+
+// 11/29 대표님: 매일 아침 · 밤 수집 보고 — 보고 조정할 것이 있으면 대표님이 다시 지시
+function ReportsView({ r }: { r: CollectReport[] }) {
+  return (
+    <section className="section">
+      <h2>{t.reports}</h2>
+      <p className="sub">{t.reportsNote}</p>
+      {r.map((x) => (
+        <div key={`${x.day}-${x.kind}`} className="mt-10">
+          <h3>{x.body.title}</h3>
+          <p className="sub fs-xs">{x.body.at}</p>
+          {x.body.sections.map((s) => (
+            <div key={s.head} className="mt-8">
+              <div className="fw-6">{s.head}</div>
+              {s.lines.map((l) => (
+                <p key={l} className="sub my-0">
+                  {l}
+                </p>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
   );
 }
 

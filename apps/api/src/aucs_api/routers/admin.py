@@ -46,7 +46,8 @@ def get_screen(
     """관리자 메뉴 한 화면 자료 한 번에. menu: jobs · review · members · plans · predict · stats · settings."""
     if menu == "jobs":
         return _together(
-            jobs=(admin_ops.jobs,), errors=(admin_ops.errors,), collect=(admin_ops.collect,)
+            jobs=(admin_ops.jobs,), errors=(admin_ops.errors,), collect=(admin_ops.collect,),
+            reports=(admin_ops.reports,),
         )
     if menu == "review":
         return _together(review=(admin_ops.review,), hidden=(admin_ops.hidden_items,))

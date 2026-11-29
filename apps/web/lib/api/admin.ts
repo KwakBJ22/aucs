@@ -89,6 +89,13 @@ export type Collect = {
   pc2_late_min: number;
   block: { started_at: string; job_id: string; message: string } | null;
 };
+// 11/29: 수집 보고 — 1번 PC 가 매일 아침(어제 받은 것 · 오늘 받을 것) · 밤(오늘 받은 것)에 씀
+export type CollectReport = {
+  day: string;
+  kind: "morning" | "night";
+  created_at: string;
+  body: { title: string; at: string; sections: { head: string; lines: string[] }[] };
+};
 export type ErrorRow = {
   side: string;
   message: string;
@@ -359,7 +366,7 @@ export type PredictScreen = {
   factors: PredictFactor[];
 };
 export type Screens = {
-  jobs: { jobs: Jobs; errors: ErrorRow[]; collect: Collect | null };
+  jobs: { jobs: Jobs; errors: ErrorRow[]; collect: Collect | null; reports?: CollectReport[] };
   review: {
     review: Review;
     hidden: { item_id: string; address: string | null; sale_date: string | null }[];
