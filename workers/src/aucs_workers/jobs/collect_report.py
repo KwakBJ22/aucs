@@ -16,6 +16,7 @@ import math
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import psycopg
 from psycopg.rows import dict_row
@@ -24,6 +25,8 @@ from psycopg.types.json import Jsonb
 from aucs_workers.db import connect
 
 LOGS = Path(__file__).resolve().parents[4] / "logs"
+# 11/30: 관리자 요청으로 돌면 PC 시간대가 UTC 로 잡혀 「오늘」이 09시부터 · 시각이 9시간 어긋났음 → 늘 한국 시간
+KST = ZoneInfo("Asia/Seoul")
 
 GOT_SQL = """
 with sp as (
@@ -81,7 +84,7 @@ from ops.job_runs
 where started_at >= %(t0)s and started_at < %(t1)s
   and (status in ('failed', 'stopped') or message like '%%비정상%%' or message like '%%차단%%')
   and job_id not in ('deploy')
-order by started_at limit 8
+order by started_at desc limit 8
 """
 
 
@@ -120,7 +123,7 @@ def got_lines(g: dict[str, Any], day: date) -> list[str]:
     # 2번 PC 요청 수는 11/29 부터 적음(072cacb) — 그 전 날 · 옛 코드는 0 으로 남아 「기록 없음」
     pc2 = f"{g['pc2_req']:,}번" if g["pc2_req"] else "기록 없음"
     if g["pc2_req"] and g["pc2_at"] is not None:
-        pc2 += f"({g['pc2_at'].astimezone().strftime('%H:%M')} 기록)"
+        pc2 += f"({g['pc2_at'].astimezone(KST).strftime('%H:%M')} 기록)"
     req1 = f"{n1:,}번(한도 {cap:,})" if n1 is not None else "장부 없음"
     old = g["spec_old1"] + g["spec_old2"]
     return [
@@ -154,7 +157,7 @@ def plan_lines(left: dict[str, Any], g: dict[str, Any]) -> list[str]:
 
 
 def kst(d: date, h: int = 0) -> datetime:
-    return datetime(d.year, d.month, d.day, h).astimezone()
+    return datetime(d.year, d.month, d.day, h, tzinfo=KST)
 
 
 def build(conn: psycopg.Connection, kind: str, today: date) -> dict[str, Any]:
@@ -166,15 +169,15 @@ def build(conn: psycopg.Connection, kind: str, today: date) -> dict[str, Any]:
         head_got, head_plan = "어제 받은 것", "오늘 받을 것"
     else:
         day = today
-        t0, t1 = kst(today), datetime.now().astimezone()
+        t0, t1 = kst(today), min(datetime.now(KST), kst(today + timedelta(days=1), 6))
         title = f"{today:%m/%d} 밤 보고 — 오늘 받은 것"
         head_got, head_plan = "오늘 받은 것", "남은 것 · 받는 길"
     g = cur.execute(GOT_SQL, {"t0": t0, "t1": t1, "d": day}).fetchone() or {}
     left = cur.execute(LEFT_SQL, {"d": today}).fetchone() or {}
-    trouble = cur.execute(TROUBLE_SQL, {"t0": t0, "t1": t1}).fetchall()
+    trouble = cur.execute(TROUBLE_SQL, {"t0": t0, "t1": t1}).fetchall()[::-1]  # 마지막 8개를 시각 순으로
     return {
         "title": title,
-        "at": datetime.now().astimezone().strftime("%m/%d %H:%M"),
+        "at": datetime.now(KST).strftime("%m/%d %H:%M"),
         "sections": [
             {"head": head_got, "lines": got_lines(g, day)},
             {"head": "멈춤 · 막힘", "lines": trouble_lines(trouble)},
@@ -184,7 +187,7 @@ def build(conn: psycopg.Connection, kind: str, today: date) -> dict[str, Any]:
 
 
 def save(kind: str, today: date | None = None) -> dict[str, Any]:
-    today = today or date.today()
+    today = today or datetime.now(KST).date()
     with connect() as conn:
         body = build(conn, kind, today)
         conn.execute(
