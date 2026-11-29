@@ -64,7 +64,7 @@ def bid_check(item_id: str, bid_krw: int) -> dict[str, Any] | None:
 
 _CALC_SQL = """
 select i.item_id, i.sido, i.address, i.appraisal_krw, i.min_price_krw, i.building_area_m2, i.note_masked,
-       i.usage_name, i.building_desc, i.sale_date, split_part(i.item_id, '-', 1) as court_code,
+       i.usage_name, i.building_desc, i.sale_date, i.is_share, split_part(i.item_id, '-', 1) as court_code,
        a.result -> 'sale_rate' as sale_rate, a.result -> 'court_cell' as court_cell,
        a.result -> 'local_peers' as local_peers, a.result -> 'new_item' as new_item,
        a.result -> 'market' as market, a.result -> 'signals' as signals, a.result -> 'building' as building,
@@ -215,7 +215,8 @@ def build_calc(
     from aucs_rules.costs import move_out_cost, rent_returns, repair_cost
 
     app, mn = r["appraisal_krw"], r["min_price_krw"]
-    mkt = (r.get("market") or {}).get("price_krw")
+    # 11/30: 지분 물건은 단지 시세가 집 한 채 값 — 「여기까지」 · 대출 기준으로 쓰면 지분 값의 몇 배가 나옴(진행 28건)
+    mkt = None if r.get("is_share") else (r.get("market") or {}).get("price_krw")
     cls = area_class(r.get("sido"), r.get("address"), tables["regulated_areas"])
     area = float(r["building_area_m2"]) if r.get("building_area_m2") else None
     dep_rate, resale = deposit_of(r)

@@ -133,6 +133,7 @@ MARKET_ODD_SQL = f"""
 select i.item_id from core.items i
 cross join lateral (select result from analysis.item_analysis a where a.item_id = i.item_id order by version desc limit 1) r
 where {LIVE} and i.appraisal_krw > 0 and (r.result -> 'market' ->> 'price_krw') is not null
+  and not coalesce(i.is_share, false)  -- 11/30: 지분은 감정가가 지분 몫(상세가 까닭을 적음 · 계산은 시세를 안 씀)
   and ((r.result -> 'market' ->> 'price_krw')::numeric < 0.5 * i.appraisal_krw
        or (r.result -> 'market' ->> 'price_krw')::numeric > 2 * i.appraisal_krw)
 """
