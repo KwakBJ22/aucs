@@ -167,3 +167,10 @@ def test_same_name_same_unit_no_dates_merged() -> None:
             "period": None, "source": "x", "claim_text": None, "name": "재단법인우체국물류지원단", "part": "413호"}  # fmt: skip
     out = merge_same([{**base, "deposit_krw": 145_000_000}, {**base, "deposit_krw": None, "claim_date": date(2025, 7, 22)}])
     assert len(out) == 1 and out[0]["deposit_krw"] == 145_000_000 and out[0]["claim_date"] == date(2025, 7, 22)
+
+
+def test_guarantor_and_tenant_names_not_joined() -> None:
+    # 인천 2023타경12366: 「주택도시보증공사(임차인:최유지)」 칸 바로 아래 「최유지」 — 이름이 붙어 있어도 잇지 않고 한 사람으로
+    rows = _rows("spec_words_12366.json")
+    assert [(r["name"], r["deposit_krw"]) for r in rows] == [("최유지", 171_000_000)]
+    assert rows[0]["claim_date"] == date(2025, 2, 7)

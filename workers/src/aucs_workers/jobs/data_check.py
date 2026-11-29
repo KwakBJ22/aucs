@@ -101,7 +101,7 @@ with live as (select i.* from core.items i where {LIVE}),
 t as (select l.item_id, t.tenant_id, t.name_raw, t.move_in_date, t.fixed_date, t.claim_date, t.deposit_krw, t.source
       from live l join core.tenants t on t.case_id = l.case_id and (t.item_id is null or t.item_id = l.item_id))
 """
-_GUAR = r"보증공사|보증보험|주택금융|도시보증|주택도|토지주택공사|\(임차인"
+_GUAR = r"보증공사|보증보험|주택금융|도시보증|주택도|토지주택공사|은행|\(임차인"
 TENANT_DUP_SQL = _LIVE_T + f"""
 select distinct a.item_id from t a join t b on a.item_id = b.item_id and a.tenant_id < b.tenant_id
   and a.deposit_krw = b.deposit_krw and a.move_in_date = b.move_in_date  -- 11/30: 전입 모르는 두 줄은 다른 사람일 수 있음(상가 2026타경20)

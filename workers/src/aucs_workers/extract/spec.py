@@ -274,13 +274,17 @@ def parse_tenants(ws: list[Word]) -> dict[str, Any]:
         ka, kb = a["_k"], b["_k"]
         na, nb = name_at[ka], name_at[kb]
         if (kb == ka + 1 and na and nb and na[-1][0] == nb[0][0] and 0 < na[-1][1] - nb[0][1] <= NAME_LINE_GAP
-                and a.get("name") != b.get("name") and _same_tenancy(a, b) >= 1):  # fmt: skip
+                and a.get("name") != b.get("name") and _same_tenancy(a, b) >= 1
+                # 보증기관 줄과 원래 임차인 줄은 이름이 붙어 있어도 따로(뒤 fix_names · merge_same 이 한 사람으로)
+                # — 11/30 처음 판이 「주택도시보증공사(임차인:최유지)최유지」로 이어 두 줄 다 남겼음(인천 2023타경12366)
+                and not _GUAR_NAME.search((a.get("name") or "") + (b.get("name") or ""))):  # fmt: skip
             a["name"] = b["name"] = _join(recs[ka].get("name", []) + recs[kb].get("name", []))
     for r in rows:
         r.pop("_k", None)
     return {"none": none and not rows, "rows": merge_same(fix_names(merge_fragments(rows)))}
 
 
+_GUAR_NAME = re.compile(r"보증|주택금융|주택도|토지주택|은행|임차인")
 NAME_LINE_GAP = 15  # 한 칸 안 줄 간격(약 13) — 이보다 가까우면 같은 이름 칸
 
 
@@ -386,6 +390,12 @@ def fix_names(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             else:
                 continue
             break
+    for i in range(len(rows) - 1):
+        # 11/30: 「주택도시보증공사(임차인:」 + 「최유지)최유지」 — 괄호 안 조각은 앞 줄 몫(인천 2023타경12366)
+        a, b = rows[i].get("name") or "", rows[i + 1].get("name") or ""
+        if a.count("(") > a.count(")") and ")" in b:
+            k = b.index(")") + 1
+            rows[i]["name"], rows[i + 1]["name"] = a + b[:k], b[k:] or None
     for r in rows:
         # 「박종민주택도시보증공사(박종민)」 — 두 줄이 한 칸에 모인 것: 원래 임차인 이름만(보증기관은 셈에서 한 사람)
         nm = r.get("name") or ""
@@ -402,6 +412,11 @@ def fix_names(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if twin:
             r["name"] = twin["name"]
     return rows
+
+
+def _heir_of(name: str | None) -> str | None:
+    m = re.search(r"\(임차인\s*:?\s*([^)]+)\)", name or "")
+    return m.group(1).strip() if m else None
 
 
 def merge_same(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -426,6 +441,12 @@ def merge_same(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                      and o.get("part") == r.get("part")))),
             None,
         )  # fmt: skip
+        if twin is None and not heir and r["deposit_krw"] is not None:
+            # 11/30: 보증기관(임차인:X) 줄이 먼저, X 줄이 뒤에 온 경우(인천 2023타경12366) — 같은 보증금이면 한 사람
+            twin = next((o for o in out if _heir_of(o["name"]) == r["name"]
+                         and o["deposit_krw"] == r["deposit_krw"]), None)  # fmt: skip
+            if twin is not None:
+                twin["heir"], twin["name"] = twin["name"], r["name"]
         if not twin:
             out.append(dict(r))
             continue
