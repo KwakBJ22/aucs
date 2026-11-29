@@ -271,7 +271,7 @@ def start_kapa() -> tuple[subprocess.Popen[bytes], datetime]:
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
     print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
     proc = subprocess.Popen(
-        [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--hourly"],
+        [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--assist"],  # 11/29 22:20 대표님: 5건쯤 캡차 — 처음부터 창을 화면 안에 띄우고 풀 때까지 기다림(10분)
         env=dict(os.environ, AUCS_DEADLINE=str(end.timestamp())),
     )
     return proc, end
