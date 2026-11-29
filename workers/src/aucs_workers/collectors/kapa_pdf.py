@@ -342,7 +342,7 @@ def open_court(page: Any) -> None:
 
 def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
     """잡은 PDF 주소를 같은 브라우저 세션으로 받음(브라우저가 방금 연 것과 같은 주소)."""
-    r = page.context.request.get(url, timeout=180000)
+    r = page.context.request.get(url, timeout=90000)  # 11/30: 3분 → 90초(답 없는 PDF 에 오래 매이지 않게)
     b = r.body()
     if probe is not None:
         probe.append(f"받기 {r.status} {r.headers.get('content-type')} {len(b)}B")
@@ -486,7 +486,18 @@ def main() -> None:
                         if fake:
                             res = again
                     no_file = res.get("url") == NO_APPRAISAL  # 법원에 원본이 없음 — 캡차 아님
-                    pdf = download(page, res["url"], probe) if res.get("url") and not no_file else None
+                    try:
+                        pdf = download(page, res["url"], probe) if res.get("url") and not no_file else None
+                    except Exception as e:  # noqa: BLE001
+                        # 11/30 00:33 2번 PC: PDF 받기가 3분 넘게 답이 없어 창이 통째로 끝났음(85건째) → 이 사건만 사흘 뒤로
+                        if "closed" in str(e).lower():
+                            raise
+                        print(f"   {case_id} 원본 받기 시간 넘김 · 건너뜀({type(e).__name__})", flush=True)
+                        log_assist(a.assist, f"{case_id} 원본 받기 시간 넘김 · 건너뜀")
+                        missed[case_id] = today.isoformat()
+                        MISSED.write_text(json.dumps(missed), encoding="utf-8")
+                        pause(a.hourly, polite)
+                        continue
                     if len(CAPTCHAS) > caps:  # --assist: 캡차를 풀고 이어 받음
                         log_assist(True, f"캡차 · 그 전 {since_captcha}건(누적 {got}건)")
                         caps, since_captcha = len(CAPTCHAS), 0
