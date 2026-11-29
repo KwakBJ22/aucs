@@ -24,7 +24,7 @@ _JOIN_CI = (
 # 미리 나눠 둔 것에서: 먼저 가벼운 줄(모음 · 순서 값 · 추리는 데 쓰는 칸)만 모두 받아 건수를 세고 나갈 물건을 고른 뒤,
 # 고른 물건만 카드 칸을 받음(11/14 — 모음마다 카드 칸까지 받으면 분석 글을 물건마다 풀어 몇 초가 걸림)
 _LIGHT_SQL = f"""
-select ci.key, ci.sort, i.item_id, i.sale_date, c.court_code, c.case_no, i.sigungu, i.gu, i.building_desc
+select ci.key, ci.sort, i.item_id, i.sale_date, c.court_code, c.case_no, i.sigungu, i.gu, i.building_desc, i.usage_name
 from core.items i
 {_JOIN_CI}
 {ANALYSIS_JOIN}
