@@ -418,7 +418,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
                 f"select payload, fetched_at, (select s.payload from raw.court_doc_raw s where s.case_id = {_CASE}"
                 " and s.doc_kind = %s and s.payload->'dma_result'->'dspslGdsDxdyInfo'->>'gdsSpcfcWrtYmd' is not null"
                 " order by s.fetched_at desc limit 1) as spec_payload,"
-                " (select s.fetched_at from raw.court_doc_raw s where s.case_id = {_CASE}"
+                f" (select s.fetched_at from raw.court_doc_raw s where s.case_id = {_CASE}"
                 " and s.doc_kind = %s and s.payload->'dma_result'->'dspslGdsDxdyInfo'->>'gdsSpcfcWrtYmd' is not null"
                 " order by s.fetched_at desc limit 1) as spec_at"
                 f" from raw.court_doc_raw where case_id = {_CASE} "
