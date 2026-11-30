@@ -539,25 +539,34 @@ def load_land_value(
     ):
         return None
     region = trade_region(item["region_code"])
-    rows = cur.execute(
-        """select deal_date, price_krw, area_m2, land_area_m2, build_year from core.trades
-           where region_code = %s and prop_type = 'house' and deal_kind = 'sale'
-             and deal_date >= %s and price_krw > 0 and land_area_m2 > 0 and area_m2 > 0""",
-        (region, today - timedelta(days=round(int(table.get("months") or 24) * 30.4))),
-    ).fetchall()
-    trades = [HouseTrade(r["deal_date"], int(r["price_krw"]), float(r["area_m2"]),
-                         float(r["land_area_m2"]), r["build_year"]) for r in rows]  # fmt: skip
+    # 11/30 속도: 같은 동 물건이 많아 같은 쿼리를 물건마다 다시 물었음(한 번 돌 때 2만 번 넘게) → 한 번 돌 동안 동마다 한 번
+    since = today - timedelta(days=round(int(table.get("months") or 24) * 30.4))
+    tkey = (region, since)
+    if tkey not in _LAND_TRADES:
+        rows = cur.execute(
+            """select deal_date, price_krw, area_m2, land_area_m2, build_year from core.trades
+               where region_code = %s and prop_type = 'house' and deal_kind = 'sale'
+                 and deal_date >= %s and price_krw > 0 and land_area_m2 > 0 and area_m2 > 0""",
+            (region, since),
+        ).fetchall()
+        _LAND_TRADES[tkey] = [HouseTrade(r["deal_date"], int(r["price_krw"]), float(r["area_m2"]),
+                                         float(r["land_area_m2"]), r["build_year"]) for r in rows]  # fmt: skip
+    trades = _LAND_TRADES[tkey]
     # 맞춰 보기: 같은 동 다른 단독·다가구의 법원 토지 감정가 ÷ 대지(감정가 나눔 · 건축물대장이 있는 것만)
-    court = cur.execute(
-        """select (a.result->'parts'->>'land_krw')::numeric / nullif((a.result->'building'->>'land_m2')::numeric, 0) as u
-           from core.items i
-           join lateral (select result from analysis.item_analysis x where x.item_id = i.item_id
-                         order by version desc limit 1) a on true
-           where i.region_code like %s and i.item_id <> %s and not i.is_share
-             and a.result->'parts'->>'kind' = 'land_and_building'
-             and (a.result->'building'->>'land_m2') is not null""",
-        (region[:8] + "%", item["item_id"]),
-    ).fetchall()
+    # 11/30: 최신 분석 한 줄 표(이주 0097)에서 · 동마다 한 번 받고 자기 물건은 여기서 뺌
+    ckey = region[:8]
+    if ckey not in _LAND_COURT:
+        _LAND_COURT[ckey] = cur.execute(
+            """select i.item_id, (a.result->'parts'->>'land_krw')::numeric
+                      / nullif((a.result->'building'->>'land_m2')::numeric, 0) as u
+               from core.items i
+               join analysis.item_latest a on a.item_id = i.item_id
+               where i.region_code like %s and not i.is_share
+                 and a.result->'parts'->>'kind' = 'land_and_building'
+                 and (a.result->'building'->>'land_m2') is not null""",
+            (ckey + "%",),
+        ).fetchall()
+    court = [r for r in _LAND_COURT[ckey] if r["item_id"] != item["item_id"]]
     approved = bldg.get("approved")
     res = land_value(
         land_m2=bldg.get("land_m2"), floor_area_m2=bldg.get("total_area_m2"),
@@ -568,6 +577,9 @@ def load_land_value(
 
 
 _TABLES: dict[str, bool] = {}
+# 땅값 셈 재료 — 한 번 돌 동안만 기억(11/30). 분석 중 바뀌는 자료가 아님(실거래 · 다른 물건 감정가)
+_LAND_TRADES: dict[tuple[str, Any], list[Any]] = {}
+_LAND_COURT: dict[str, list[dict[str, Any]]] = {}
 UNIT_SQL = "select item_id, result, own_area, common_area, own_use, own_use_etc from core.building_units"
 COMPLEX_SQL = "select pnu, names, unit_cnt, dong_cnt, max_floors from ref.complexes"
 
