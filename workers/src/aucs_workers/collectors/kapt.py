@@ -40,11 +40,16 @@ ITEMS_WHERE = f"""i.sale_date >= current_date and i.status_code is distinct from
 SGG_SQL = f"""select distinct left(i.region_code, 5) from core.items i where {ITEMS_WHERE}
   and not exists (select 1 from ref.kapt k where left(k.bjd_code, 5) = left(i.region_code, 5)
                   and k.listed_at > now() - interval '30 days')"""
+# 11/30: 한 법정동에 단지가 많아(진행 동네 단지 1만여 곳) 하루 한도로는 며칠 걸림 → 물건 이름(building_desc 첫 낱말)과
+# 단지 이름 앞 세 글자가 같은 단지부터
+_NORM = "left(regexp_replace({0}, '아파트|\\s|\\(.*\\)|제?\\d+동.*', '', 'g'), 3)"
 BASIS_SQL = f"""select k.kapt_code from ref.kapt k
-  join (select i.region_code, min(i.sale_date) d from core.items i where {ITEMS_WHERE} group by 1) x
+  join (select i.region_code, min(i.sale_date) d,
+               array_agg(distinct {_NORM.format("split_part(i.building_desc, ' ', 1)")}) names
+        from core.items i where {ITEMS_WHERE} group by 1) x
     on x.region_code = k.bjd_code
   where k.basis_at is null or k.basis_at < now() - interval '180 days'
-  order by x.d, k.kapt_code limit %s"""
+  order by ({_NORM.format("k.name")} = any(x.names)) desc, x.d, k.kapt_code limit %s"""
 DETAIL_SQL = """select k.kapt_code from ref.kapt k
   join (select unnest(%s::text[]) as bjd, unnest(%s::text[]) as jk) x on x.bjd = k.bjd_code and x.jk = k.jibun_key
   where k.detail_at is null or k.detail_at < now() - interval '90 days'
