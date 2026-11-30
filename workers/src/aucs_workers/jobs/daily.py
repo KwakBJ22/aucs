@@ -26,7 +26,7 @@ STEPS = [
     ("분석(전체)", ["aucs_workers.jobs.analyze"]),
     # 11/24 대표님 「빠뜨리지 않게」 ③: 원문과 다름 · 비고에 있는데 신호 없음 · 입찰 임박 서류 빔 · 옛 규칙 — 넘으면 빨간 불
     ("자료 점검", ["aucs_workers.jobs.data_check"]),
-    # 11/30 대표님 「분석 옛판은 정리」: 최신 두 판 + 14일 안 판만 남김(6주 만에 94만 줄이 됐음)
+    # 11/30 대표님 「분석 옛판은 정리」: 최신 두 판 + 10일 안 날마다 마지막 판만 남김(6주 만에 94만 줄이 됐음)
     ("분석 옛 판 정리", ["aucs_workers.jobs.prune_analysis"]),
     ("첫 화면 숫자 새로", ["aucs_workers.jobs.warm"]),
     ("알림", ["aucs_workers.jobs.notify"]),
