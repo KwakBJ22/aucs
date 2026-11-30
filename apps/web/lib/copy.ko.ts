@@ -600,7 +600,7 @@ export const copy = {
     items: [
       ["내 집 지키기", "/more/home-watch"],
       ["이용권 보기", "/plans"],
-      ["낙찰가 성적표", "/pro/market"],
+      ["시장 분석", "/pro/market"],
       ["옥스아카데미", "/academy"],
       ["공지·고객센터", "/help"],
       ["이용약관", "/terms"],
@@ -1235,13 +1235,6 @@ export const copy = {
     title: "낙찰 사례와 시장 분석",
     mTitle: "시장 분석", // 휴대폰 머리(11/23 M-Market — 긴 제목이 두 줄로 꺾였음)
     months: (x: number) => `최근 ${x}개월`,
-    score: "낙찰가 성적표",
-    scoreWait: (n: number, min: number) =>
-      `아직 모으는 중이에요 · 옥스가 미리 예상한 물건의 매각 결과가 ${n}건 모였어요(${min}건부터 보여 드려요)`,
-    scoreLine: (pct: number, n: number) => `실제 낙찰가가 예상 범위 안에 든 비율 ${pct}% (${n}건)`,
-    scoreSplit: (below: number, above: number) => `· 범위보다 낮게 ${below}% · 높게 ${above}%`,
-    scoreNote:
-      "매각기일 전에 낸 예상 범위(비슷한 물건 낙찰가율의 가운데 절반)와 실제 낙찰가를 비교해요 · 처음 나온 물건 · 비교할 물건이 적은 것 · 입찰가를 잘못 쓴 것으로 보이는 낙찰은 빼요",
     byCourt: "법원별 낙찰가율(가운데 값)",
     byFailed: "유찰 횟수별",
     byMonth: "달마다",
@@ -1251,15 +1244,6 @@ export const copy = {
     tabRegion: "지역 시장",
     byUsage: "종류별(고른 지역)",
     etc: "그 밖",
-    misses: "크게 빗나간 사례",
-    missLine: (a: number, b: number, real: number) => `예상 ${a}~${b}% → 실제 ${real}%`,
-    missRange: (a: number, b: number) => `예상 ${a}~${b}% →`,
-    missReal: (real: number) => `실제 ${real}%`,
-    scoreHead: "실제 낙찰가가 예상 범위 안에 든 비율",
-    nCount: (n: number) => `${n.toLocaleString("ko-KR")}건`,
-    below: (p: number) => `범위보다 낮게 ${p}%`,
-    inside: (p: number) => `범위 안 ${p}%`,
-    above: (p: number) => `높게 ${p}%`,
     cols: ["매각일", "사건", "용도", "소재지", "면적", "감정가", "낙찰가", "낙찰가율", "유찰"],
     note: "지분·특수 사건은 통계에서 뺐어요 · 숫자 옆 작은 수는 건수",
     onbidAllSido: "전국",
@@ -1664,7 +1648,7 @@ export const copy = {
       copied: "복사했어요",
       toc: "이 물건 목차",
       actions: "이 물건으로 할 일",
-      market: "관할 법원 낙찰가 성적표",
+      market: "관할 법원 시장 분석",
       print: "이 화면 인쇄·PDF",
       basis: (x: string) => `분석 기준 ${x} · 법원경매정보·실거래가`,
     },
@@ -1934,7 +1918,7 @@ export const copy = {
         yearly: "",
         tag: "",
         what: "결론·한 줄 판정까지, 서울·경기·인천 전체",
-        items: ["관심 5개", "조건 알림 1개 · 하루 한 번", "끝난 물건 분석", "낙찰가 성적표"],
+        items: ["관심 5개", "조건 알림 1개 · 하루 한 번", "끝난 물건 분석", "시장 분석"],
         cta: "",
       },
       {
@@ -2034,7 +2018,7 @@ export const copy = {
     thanksBidders: (avg: number, n: number) => `이 법원 평균 응찰 ${avg}명 (회원 기록 ${n}건)`,
     thanksWait: (n: number, min: number) =>
       `이 법원 응찰자 수 기록이 ${n}건 모였어요 · ${min}건부터 평균을 보여 드려요`,
-    toScore: "관할 법원 낙찰가 성적표",
+    toScore: "관할 법원 시장 분석",
     ok: "확인",
     payDate: "잔금 낸 날(정했으면)",
     save: "저장",
@@ -2101,7 +2085,7 @@ export const copy = {
       ],
       [
         "무료로는 어디까지 쓸 수 있나요?",
-        "결론과 한 줄 판정, 관심 5개, 조건 알림 1개, 낙찰가 성적표를 무료로 써요. 자세한 것은 이용권 화면에 있어요.",
+        "결론과 한 줄 판정, 관심 5개, 조건 알림 1개, 시장 분석을 무료로 써요. 자세한 것은 이용권 화면에 있어요.",
       ],
       [
         "결제는 언제 열리나요?",

@@ -282,36 +282,6 @@ def _market_where(f: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 _MED = "round(percentile_cont(0.5) within group (order by s.sale_rate)::numeric, 1)"
 
 
-# 낙찰가 성적표: 매각기일 전에 낸 예상 범위(p25~p75)와 실제 낙찰가율을 견줌.
-# 뺌 — 처음 나온 물건(유찰 0) · 비교 물건이 적어 범위가 한 점인 것(small_sample) · 지분 · 특수 · 자동차 등
-# · 입찰가를 잘못 쓴 것으로 보이는 낙찰(MISBID).
-# 11/30 속도: 예전엔 매각결과마다 분석 표(94만 줄 · 1.8GB)에서 입찰일 전 판을 찾아 한 번에 20~26초 걸렸음 →
-# 아침 묶음이 입찰일 전 분석을 얼려 둔 낙찰 순간 기록(analysis.sale_snapshots)에서 읽음(0.2초, 대상 4,601 → 4,602건).
-_SCORE_SQL = f"""with pred as (
-  select s.sale_date, s.court_code, s.case_no, s.sale_rate, s.item_id,
-         (s.analysis -> 'sale_rate' ->> 'p25')::numeric as p25,
-         (s.analysis -> 'sale_rate' ->> 'p75')::numeric as p75
-  from analysis.sale_snapshots s
-  where s.result = 'sold' and s.sale_rate is not null and not {MISBID}
-    and coalesce(s.failed_count, 0) > 0
-    and not coalesce(s.is_special_case, false) and not coalesce(s.is_share, false)
-    and coalesce(s.usage_name, '') !~ '{VEHICLES}'
-    and s.analysis -> 'sale_rate' ->> 'p25' is not null and s.analysis -> 'sale_rate' ->> 'p75' is not null
-    and not coalesce((s.analysis -> 'sale_rate' ->> 'small_sample')::boolean, false)
-    and not coalesce((s.analysis ->> 'new_item')::boolean, false)),
-top as (
-  select p.*, greatest(p.p25 - p.sale_rate, p.sale_rate - p.p75) as gap, r.address
-  from (select * from pred order by greatest(p25 - sale_rate, sale_rate - p75) desc limit 5) p
-  left join lateral (select address from core.sale_results r
-                     where r.item_id = p.item_id and r.sale_date = p.sale_date limit 1) r on true)
-select count(*) as n,
-       count(*) filter (where sale_rate between p25 and p75) as inside,
-       count(*) filter (where sale_rate < p25) as below,
-       count(*) filter (where sale_rate > p75) as above,
-       (select coalesce(json_agg(top order by gap desc), '[]'::json) from top) as misses
-from pred"""
-
-
 def market(f: dict[str, Any], today: date, *, light: bool = False) -> dict[str, Any]:
     """시장 분석(누구에게나 같은 자료) — 10분 기억(11/30: 로그인 요청이라 앞단 보관을 못 써 매번 다시 셈했음).
     light: 홈(PC)은 법원별 낙찰가율만 씀 → 그 한 쿼리만."""
@@ -337,8 +307,7 @@ def _market(
             "by_court": [
                 {**r, "court": COURT_NAME.get(r["court_code"], r["court_code"])} for r in by_court
             ],
-            "by_failed": [], "by_month": [], "by_usage": [], "misses": [], "cases": [],
-            "scorecard": {},
+            "by_failed": [], "by_month": [], "by_usage": [], "cases": [],
         }  # fmt: skip
     case = " ".join(f"when s.usage_name ~ '{v}' then '{k}'" for k, v in USAGE_GROUPS.items())
     with connect() as c:
@@ -371,25 +340,11 @@ def _market(
                 from core.sale_results s {where} order by s.sale_date desc, s.result_id desc limit 100""",
                     p,
                 ),
-                (_SCORE_SQL, None),
             ],
         )
         by_court, by_failed, by_month, by_usage, rows = (q.fetchall() for q in qs[:5])
-        score = dict(qs[5].fetchone() or {})
-        misses = score.pop("misses", None) or []
     return {
         "by_usage": by_usage,
-        "misses": [
-            {
-                **r,
-                "court": COURT_NAME.get(r["court_code"], r["court_code"]),
-                "sale_date": str(r["sale_date"]),
-                "sale_rate": float(r["sale_rate"]),
-                "p25": float(r["p25"]),
-                "p75": float(r["p75"]),
-            }
-            for r in misses
-        ],
         "by_court": [
             {**r, "court": COURT_NAME.get(r["court_code"], r["court_code"])} for r in by_court
         ],
@@ -405,7 +360,6 @@ def _market(
             }
             for r in rows
         ],
-        "scorecard": score,
     }
 
 

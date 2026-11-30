@@ -99,53 +99,6 @@
     margin-bottom: 12px;
   }
 }
-/* 낙찰가 성적표(11/22 디자인) */
-.score-label.score-label {
-  margin: 0 0 6px;
-  color: var(--faint);
-  font-size: var(--fs-sm);
-  font-weight: 700;
-}
-.score-h {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 800;
-}
-.score-h b {
-  font-size: 1.15em;
-}
-.score-bar {
-  display: flex;
-  height: 12px;
-  margin-top: 14px;
-  border-radius: 6px;
-  overflow: hidden;
-}
-.score-bar i {
-  display: block;
-  height: 100%;
-}
-.score-bar .lo {
-  background: #90c2ff;
-}
-.score-bar .in {
-  background: var(--blue);
-}
-.score-bar .hi {
-  background: #ffb763;
-}
-.score-legend {
-  display: flex;
-  gap: 18px;
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-@media (min-width: 1024px) {
-  .score-h {
-    font-size: var(--fs-2xl);
-  }
-}
 /* 사건·문건(11/22 디자인): 목록 줄 · 고른 줄 연파랑 · 숫자 네 칸 · 진행 판단 판 · 문건 표 */
 .case-search {
   min-height: 36px;
@@ -288,15 +241,6 @@
     font-size: 19px;
     font-weight: 800;
   }
-}
-/* 시장 분석 「크게 빗나간 사례」: 좁으면 예상·실제 줄을 아래로(11/23 — 실제 %가 화면 밖으로 넘침) */
-.miss-row {
-  flex-wrap: wrap;
-  row-gap: 2px;
-}
-.miss-row > :first-child {
-  flex: 1 1 260px;
-  min-width: 0;
 }
 /* 사건 한 장 머리: 좁으면 단추를 아래 줄로(11/23 — 제목 「2021타경2 442」가 끊김) */
 .case-head {
@@ -640,18 +584,6 @@
   .case-head > .d-flex > .btn {
     flex: 1;
     min-height: 48px;
-  }
-}
-/* 시장 분석 「크게 빗나간 사례」(11/23 M-Market): 휴대폰은 사건 · 날짜·주소 · 예상→실제를 세 줄로(가로로 넘쳐 「실제 %」가 안 보였음) */
-@media (max-width: 1023px) {
-  .miss-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    padding: 10px 0;
-  }
-  .miss-row .sub {
-    display: block;
   }
 }
 /* 사건·문건 분류 칩: PC 는 접혀 여러 줄 · 휴대폰은 한 줄로 옆으로 넘김 + 찾기 칸은 아래 줄(11/23 M-Cases) */

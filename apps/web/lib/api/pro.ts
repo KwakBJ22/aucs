@@ -150,16 +150,6 @@ export type Market = {
   by_failed: (Stat & { failed: number })[];
   by_month: (Stat & { month: string })[];
   by_usage: (Stat & { usage: string })[];
-  misses: {
-    sale_date: string;
-    court: string;
-    case_no: string;
-    address: string | null;
-    sale_rate: number;
-    p25: number;
-    p75: number;
-    item_id: string | null;
-  }[];
   cases: {
     sale_date: string;
     court: string;
@@ -173,7 +163,6 @@ export type Market = {
     failed_count: number | null;
     item_id: string | null;
   }[];
-  scorecard: { n: number; inside: number; below: number; above: number };
 };
 export const fetchMarket = (f: {
   sido?: string;

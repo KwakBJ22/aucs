@@ -15,7 +15,6 @@ import { copy } from "@/lib/copy.ko";
 import { won } from "@/lib/format";
 
 const t = copy.proMarket;
-const MIN_SCORE = 20; // 이보다 적으면 성적을 말하지 않음
 
 function ProMarket() {
   const sp = useSearchParams();
@@ -63,7 +62,6 @@ function ProMarket() {
     background: "var(--panel)",
     color: "var(--text)",
   };
-  const sc = m?.scorecard;
   // 11/30 대표님 「시장 분석 로딩 개선」: 처음엔 칸마다 모양 판 · 조건을 바꾸면 지난 값을 흐리게 두고 새 값으로 바꿈
   // (같은 조건을 뒤에서 다시 받을 때는 흐리지 않음)
   const dim =
@@ -92,7 +90,6 @@ function ProMarket() {
         <nav className="seg mb-4 pc-none">
           <a href="#region">{t.tabRegion}</a>
           <a href="#cases">{t.cases}</a>
-          <a href="#score">{t.score}</a>
         </nav>
       )}
       <section className="section pro-filters">
@@ -145,69 +142,6 @@ function ProMarket() {
         <OnbidMarket sido={sido} sigungu={sigungu} usage={usage} months={months} />
       ) : (
         <>
-          <section className={`section q-sec${dim}`} id="score">
-            <h2 className="score-label">{t.score}</h2>
-            {!sc ? (
-              waiting && (
-                <Delayed>
-                  <SkLines n={3} />
-                </Delayed>
-              )
-            ) : sc.n < MIN_SCORE ? (
-              <div className="sub">{t.scoreWait(sc.n, MIN_SCORE)}</div>
-            ) : (
-              <>
-                {/* 11/22 디자인: 큰 한 줄(범위 안 % 파랑) + 낮게 · 범위 안 · 높게 막대 */}
-                <p className="score-h">
-                  {t.scoreHead}{" "}
-                  <b className="c-blue-text">{Math.round((sc.inside * 100) / sc.n)}%</b>{" "}
-                  <span className="sub">({t.nCount(sc.n)})</span>
-                </p>
-                <div className="score-bar" aria-hidden="true">
-                  <i className="lo" style={{ width: `${(sc.below * 100) / sc.n}%` }} />
-                  <i className="in" style={{ width: `${(sc.inside * 100) / sc.n}%` }} />
-                  <i className="hi" style={{ width: `${(sc.above * 100) / sc.n}%` }} />
-                </div>
-                <div className="score-legend">
-                  <span>{t.below(Math.round((sc.below * 100) / sc.n))}</span>
-                  <b className="c-blue-text">{t.inside(Math.round((sc.inside * 100) / sc.n))}</b>
-                  <span>{t.above(Math.round((sc.above * 100) / sc.n))}</span>
-                </div>
-              </>
-            )}
-            <div className="sub mt-4">{t.scoreNote}</div>
-            {m && m.misses.length > 0 && (
-              <>
-                <div className="fs-md fw-7 mt-12">{t.misses}</div>
-                {m.misses.map((r) => (
-                  <div
-                    key={`${r.court}${r.case_no}${r.sale_date}`}
-                    className="line-row fs-md miss-row"
-                  >
-                    <span>
-                      {r.item_id ? (
-                        <Link prefetch={false} href={`/item/${encodeURIComponent(r.item_id)}`}>
-                          {r.court} {r.case_no}
-                        </Link>
-                      ) : (
-                        `${r.court} ${r.case_no}`
-                      )}{" "}
-                      <span className="sub">
-                        {r.sale_date.slice(5)} · {r.address}
-                      </span>
-                    </span>
-                    <span className="nowrap">
-                      {t.missRange(Math.round(r.p25), Math.round(r.p75))}{" "}
-                      <b className={r.sale_rate > r.p75 ? "c-red" : "c-blue-text"}>
-                        {t.missReal(Math.round(r.sale_rate))}
-                      </b>
-                    </span>
-                  </div>
-                ))}
-              </>
-            )}
-          </section>
-
           {waiting && (
             <Delayed>
               <div className="pc-grid g-2x2 q-sec" style={{ rowGap: 12 }}>
