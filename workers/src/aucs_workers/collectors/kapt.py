@@ -32,6 +32,7 @@ BASIS = f"{GOV}/AptBasisInfoServiceV5/getAphusBassInfoV5"
 DETAIL = f"{GOV}/AptBasisInfoServiceV5/getAphusDtlInfoV5"
 GAP = 0.15
 LOG = ROOT / "logs" / "kapt.log"
+RAW = ROOT / "logs" / "kapt_raw.txt"
 HOMES = "아파트|연립"
 
 ITEMS_WHERE = f"""i.sale_date >= current_date and i.status_code is distinct from 'gone'
@@ -55,14 +56,21 @@ class Stop(Exception):
 
 
 def rows_of(d: Any) -> tuple[list[dict[str, Any]], int]:
-    """응답 껍데기(response → body → items → item, 또는 body 바로)에서 줄과 전체 건수(순수 함수)."""
-    body = (d.get("response") or d).get("body") or {}
-    items = body.get("items", body.get("item"))
-    if isinstance(items, dict):
-        items = items.get("item", items)
-    if isinstance(items, dict):
-        items = [items]
-    return [x for x in (items or []) if isinstance(x, dict)], int(body.get("totalCount") or 0)
+    """응답에서 줄(kaptCode 가 든 dict)과 전체 건수를 깊이 훑어 찾음(순수 함수) — 기능마다 껍데기가 달라서
+    (11/30 기본 정보 1,200건 중 41건만 읽혔음)."""
+    total, rows, stack = 0, [], [d]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            if "kaptCode" in x:
+                rows.append(x)
+                continue
+            if x.get("totalCount") not in (None, ""):
+                total = int(x["totalCount"])
+            stack.extend(x.values())
+        elif isinstance(x, list):
+            stack.extend(reversed(x))
+    return rows, total
 
 
 def get(c: httpx.Client, url: str, params: dict[str, Any]) -> tuple[list[dict[str, Any]], int]:
@@ -82,7 +90,10 @@ def get(c: httpx.Client, url: str, params: dict[str, Any]) -> tuple[list[dict[st
     head = (d.get("response") or d).get("header") or {}
     if str(head.get("resultCode") or "00") not in ("00", "0", "000"):
         raise Stop(f"오류 {head.get('resultCode')} {head.get('resultMsg')}")
-    return rows_of(d)
+    rows, total = rows_of(d)
+    if not rows:
+        RAW.write_text(text[:3000], encoding="utf-8")  # 빈 답은 원문을 남김
+    return rows, total
 
 
 _JIBUN = re.compile(r"\s(산?\d{1,4}(?:-\d{1,4})?)(?:\s|$|,)")
@@ -146,9 +157,13 @@ def main() -> None:
             out.append(f"목록: 시군구 {len(sggs)} · 단지 {n_list:,}")
             # 2) 진행 물건 동네 단지 기본 정보
             codes = [r[0] for r in conn.execute(BASIS_SQL, (a.cap,)).fetchall()]
+            empty = 0
             for i, code in enumerate(codes, 1):
                 rows, _ = get(c, BASIS, {"serviceKey": key, "kaptCode": code})
                 b = rows[0] if rows else {}
+                if not b:
+                    empty += 1
+                    continue
                 conn.execute(
                     """update ref.kapt set address = %s, jibun_key = %s, units = %s, dongs = %s, use_date = %s,
                          heat = %s, hall = %s, mgr = %s, basis = %s, basis_at = now() where kapt_code = %s""",
@@ -159,7 +174,7 @@ def main() -> None:
                 if i % 100 == 0:
                     conn.commit()
             conn.commit()
-            out.append(f"기본 정보: {len(codes):,}")
+            out.append(f"기본 정보: {len(codes):,} · 빈 답 {empty:,}(logs/kapt_raw.txt)")
             # 3) 물건 지번과 맞는 단지 상세 정보
             pairs = {(rc, lot_key(*p)) for rc, lot in conn.execute(
                 f"select distinct i.region_code, i.lot_no from core.items i where {ITEMS_WHERE}").fetchall()

@@ -59,6 +59,8 @@ def command(key: str) -> list[str] | None:
         return [sys.executable, "-m", "aucs_workers.collectors.trades", "--types", "land_sale", "--months", "24", "--skip-done"]
     if key == "tenants_resave":  # 여러 물건 사건 임차인 줄을 받아 둔 현황조사서로 다시 씀(11/27 목록 → 물건 번호)
         return [sys.executable, "-m", "aucs_workers.extract.case_docs", "resave"]
+    if key == "kapt_probe":  # K-apt 기본 · 상세 20건만(빈 답 원문 logs/kapt_raw.txt)
+        return [sys.executable, "-m", "aucs_workers.collectors.kapt", "--cap", "20"]
     if key == "kapt":  # K-apt 단지 정보(11/30) — 그 뒤는 매시 묶음이 하루 한 번
         return [sys.executable, "-m", "aucs_workers.collectors.kapt"]
     if key == "schools":  # 학교 위치 받기(11/30) — 그 뒤는 매시 묶음이 90일마다
