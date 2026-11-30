@@ -173,7 +173,7 @@ def get_home_feed(
         soon = ex.submit(items.list_items, sigungu=sg, max_cash=max_cash, sort="deadline", limit=5, today=today,
                          extra={"days_max": 3}, source="onbid")  # fmt: skip
         mk = ex.submit(pro.market, {"sido": None, "sigungu": None, "court": None, "usage": None,
-                                    "since": today - timedelta(days=93)}, today) if market else None  # fmt: skip
+                                    "since": today - timedelta(days=93)}, today, light=True) if market else None  # fmt: skip
         notes = ex.submit(admin_ops.notices, True)
         pk = ex.submit(
             home_picks, sigungu=sg, max_cash=max_cash, purpose=purpose, today=today, homes=homes

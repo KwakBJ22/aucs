@@ -11,6 +11,7 @@ from aucs_workers.ops_watch import DB_LIMIT, red_lights
 from psycopg import errors as pg_errors
 from psycopg.types.json import Jsonb
 
+from aucs_api.cache import memo
 from aucs_api.db import batch, connect
 
 REQUESTABLE = {
@@ -736,6 +737,7 @@ def my_inquiries(uid: str) -> list[dict[str, Any]]:
 # ── 6 공지 ────────────────────────────────────────────
 
 
+@memo(ttl=300, size=4)  # 11/30: 홈 · 공지가 열 때마다 묻던 것 — 관리자가 고치면 cache.clear() 로 비워짐
 def notices(active_only: bool) -> list[dict[str, Any]]:
     with connect() as c:
         return c.execute(
