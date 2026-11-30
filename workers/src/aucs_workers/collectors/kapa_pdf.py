@@ -283,6 +283,35 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
 NO_APPRAISAL = "NONE"  # 법원이 「감정평가서가 존재하지 않습니다」라고 한 사건(11/29 — 캡차로 잘못 보고 소리 냈음)
 
 
+def pc_tag() -> str:
+    return "pc2" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "pc1"
+
+
+def mark_hard_block(conn: psycopg.Connection) -> None:
+    """3단계(Too Many Requests)로 오늘 멈춤을 DB 에 남김 — 다른 PC 가 보고 오늘 이 PC 몫까지 받음(12/1 대표님 「밀린 것부터」)."""
+    job = f"kapa_block_{pc_tag()}"
+    try:
+        conn.execute("insert into ops.jobs (job_id, name_ko) values (%s, %s) on conflict do nothing",
+                     (job, f"감정평가서 {pc_tag()[-1]}번 PC 3단계 막힘(그날 멈춤)"))  # fmt: skip
+        conn.execute(
+            "insert into ops.job_runs (job_id, status, finished_at, item_count, message) values (%s, 'ok', now(), 0, %s)",
+            (job, "Too Many Requests — 오늘은 다른 PC 가 이 몫까지"),
+        )
+        conn.commit()
+    except Exception:  # noqa: BLE001
+        conn.rollback()
+
+
+def other_blocked_today(conn: psycopg.Connection) -> bool:
+    other = "pc1" if pc_tag() == "pc2" else "pc2"
+    row = conn.execute(
+        """select 1 from ops.job_runs where job_id = %s
+           and (started_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date limit 1""",
+        (f"kapa_block_{other}",),
+    ).fetchone()
+    return row is not None
+
+
 def blocked_now(page: Any) -> bool:
     """11/30: 「Too Many Requests」 · 「비정상적인 접근」 · 「보안정책」 화면이 떴는지 — 캡차로 보고 10분 기다리던 것을 바로 알아봄."""
     for f in page.frames:
@@ -534,6 +563,9 @@ def main() -> None:
             if a.hourly or a.assist  # 11/29: 2번 PC 도 창을 띄워(--assist) 받음 — 두 PC 가 같은 사건을 받지 않게
             else None
         )
+        if part is not None and other_blocked_today(conn):
+            part = None  # 12/1: 다른 PC 가 오늘 3단계로 멈춤 — 밀린 것부터 그 몫까지 받음
+            print("다른 PC 가 오늘 막혀 그 몫까지 받아요(밀린 것부터)")
         tries = got = since_captcha = caps = 0
         probe_res = ""
         t0 = time.time()
@@ -600,12 +632,16 @@ def main() -> None:
                     except KapaBlocked as e:
                         if a.probe or a.case:  # 시험 한 건 — 장부는 건드리지 않고 결과만 적음
                             probe_res = "3단계(Too Many Requests)" if e.hard else "2단계(비정상적인 접근 · 보안정책)"
+                            if e.hard:
+                                mark_hard_block(conn)
                             print(f"   시험: {probe_res}")
                             break
                         first = not budget.get("blocked")
                         if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
                             budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
                         if e.hard or budget.get("resumed"):  # 3단계 · 또는 쉬었다 다시 받다가 또 막힘 — 그날은 멈춤
+                            if e.hard:
+                                mark_hard_block(conn)
                             BLOCKED.parent.mkdir(exist_ok=True)
                             BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '두 번째 막힘'})\n", encoding="utf-8")
                             budget.pop("rest_until", None)
