@@ -80,6 +80,7 @@ export const copy = {
     card: (name: string, min: number) => `${name} 도보 약 ${min}분`,
     route: "네이버 지도로 길찾기",
     note: "직선거리로 어림한 값이에요 · 실제 길은 네이버 지도로 확인하세요",
+    schools: "가까운 학교",
     // 입지(11/13): 주요 업무지구 · 가까운 정비사업
     hubs: "주요 업무지구",
     straight: (m: number) =>

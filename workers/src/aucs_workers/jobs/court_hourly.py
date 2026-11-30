@@ -428,6 +428,10 @@ def main() -> None:
             cmd = [sys.executable, "-m", "aucs_workers.collectors.official_prices", "--years", "--minutes", "20"]
             if subprocess.call(cmd) != 0:
                 print("   공시가격 해마다 멈춤 — 내일 다시", flush=True)
+            # 11/30: 학교 위치(전국 표준데이터) — 90일 넘었을 때만 다시 받음
+            cmd = [sys.executable, "-m", "aucs_workers.collectors.schools", "--if-old", "90"]
+            if subprocess.call(cmd) != 0:
+                print("   학교 위치 멈춤 — 내일 다시", flush=True)
         finish_kapa(kapa, kapa_end)
     finally:
         LOCK.unlink(missing_ok=True)

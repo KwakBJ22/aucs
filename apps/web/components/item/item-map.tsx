@@ -94,6 +94,7 @@ export function Stations({
     lat: number | null;
     lon: number | null;
     stations?: ItemStation[];
+    schools?: ItemDetail["schools"];
     location?: ItemDetail["location"];
   };
 }) {
@@ -141,6 +142,17 @@ export function Stations({
             </a>
           </div>
         ))}
+      {list && !!d.schools?.length && (
+        <>
+          <div className="sub mt-14 mb-0">{w.schools}</div>
+          {(d.schools ?? []).map((x) => (
+            <div key={x.level} className="d-flex jc-between ai-center gap-8 mt-6">
+              <b className="minw-0">{x.name}</b>
+              <span className="fs-sm nowrap">{w.line(x.walk_min, x.walk_m)}</span>
+            </div>
+          ))}
+        </>
+      )}
       {list && <p className="sub fs-xs mt-6 mb-0">{w.note}</p>}
       {list && !!loc?.hubs.length && (
         <>

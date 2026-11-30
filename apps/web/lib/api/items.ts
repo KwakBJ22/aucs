@@ -391,6 +391,8 @@ export type ItemDetail = ItemCard & {
     walk_m: number;
     walk_min: number;
   }[];
+  // 가까운 초 · 중 · 고(11/30) — 학교급마다 직선 2km 안 한 곳 · 주거 물건만(어림 — 역과 같은 셈)
+  schools?: { level: string; name: string; walk_m: number; walk_min: number }[];
   // 입지(LOC-01, 11/13): 역 등급 · 주요 업무지구 · 1km 안 정비사업 · 한 줄
   location?: {
     grade: string | null;

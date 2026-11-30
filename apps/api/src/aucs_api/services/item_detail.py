@@ -503,6 +503,17 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
                     order by straight_m, z.zone_id limit 30""",
                 (item_id,),
             )
+            # 가까운 초 · 중 · 고(11/30 대표님 — 탱크옥션보다 낫게): 학교급마다 직선 2km 안 가장 가까운 곳
+            q_sch = c.execute(
+                f"""select distinct on (s.level) s.level, s.name,
+                          round(st_distance(s.geom, i.geom::geography))::int as straight_m
+                   from core.items i join ref.schools s
+                     on i.geom is not null and st_dwithin(s.geom, i.geom::geography, {SCHOOL_NEAR_M})
+                    and s.level = any(%s) and coalesce(s.status, '운영') = '운영'
+                   where i.item_id = %s
+                   order by s.level, s.geom <-> i.geom::geography""",
+                (list(SCHOOL_LEVELS), item_id),
+            )
             # 해마다 공시가격(11/30 대표님 — 탱크옥션보다 낫게): 지난 5년 + 올해
             q_off = c.execute(
                 "select kind, std_year, payload from raw.official_price_years where item_id = %s",
@@ -536,6 +547,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         hubs = q_hubs.fetchall()
         zones = q_zones.fetchall()
         off = q_off.fetchall()
+        sch = q_sch.fetchall()
     spec, spec_at = (
         (spec_sheet(sp["spec_payload"], hide=ended), sp["spec_at"]) if sp and sp.get("spec_payload") else (None, None)
     )
@@ -578,6 +590,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
     out["court_bidders"] = court_bidders(item_id)
     out["photos"] = photos(item_id)
     out["stations"] = walk_stations(stations)
+    out["schools"] = walk_schools(sch) if _HOME.search(r.get("usage_name") or "") else []
     by_hub: dict[str, dict[str, Any]] = {}
     for h in hubs:  # 환승역은 노선마다 한 줄 → 이름으로 하나
         x = by_hub.setdefault(
@@ -596,6 +609,23 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         # 11/25 대표님: 끝난 사건(매각 + 30일)은 감정평가서 원본을 보이지 않음 — 업계 공동 선언 · 약관 제6조의2
         None if ended else pdf_url(pdf["path"] if pdf else None),
     )
+    return out
+
+
+SCHOOL_LEVELS = ("초등학교", "중학교", "고등학교")
+SCHOOL_NEAR_M = 2000  # 직선 2km 넘는 학교는 「가까운 학교」로 안 냄
+_HOME = re.compile(r"아파트|연립|다세대|빌라|주택|오피스텔")
+
+
+def walk_schools(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """학교급마다 가장 가까운 한 곳 — 초 · 중 · 고 차례(WALK-01 어림, 순수 함수)."""
+    from aucs_rules.walk import walk_estimate
+
+    order = {lv: n for n, lv in enumerate(SCHOOL_LEVELS)}
+    out = []
+    for r in sorted(rows, key=lambda x: order.get(x["level"], 9)):
+        w = walk_estimate(r["straight_m"]).value or {}
+        out.append({"level": r["level"], "name": r["name"], **w})
     return out
 
 
