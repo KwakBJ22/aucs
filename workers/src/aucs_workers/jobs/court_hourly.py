@@ -432,6 +432,10 @@ def main() -> None:
             cmd = [sys.executable, "-m", "aucs_workers.collectors.schools", "--if-old", "90"]
             if subprocess.call(cmd) != 0:
                 print("   학교 위치 멈춤 — 내일 다시", flush=True)
+            # 11/30: K-apt 단지 정보(주차 · 난방 · 복도/계단) — 진행 아파트 · 연립 동네만, 하루 기능마다 5천 번 안
+            cmd = [sys.executable, "-m", "aucs_workers.collectors.kapt"]
+            if subprocess.call(cmd) != 0:
+                print("   K-apt 단지 정보 멈춤 — 내일 다시", flush=True)
         finish_kapa(kapa, kapa_end)
     finally:
         LOCK.unlink(missing_ok=True)
