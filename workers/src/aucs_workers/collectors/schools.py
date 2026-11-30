@@ -88,6 +88,10 @@ def page(client: httpx.Client, key: str, n: int) -> tuple[list[dict[str, Any]], 
             if not text.startswith("{"):
                 raise SystemExit(f"응답 이상(HTTP {r.status_code}): {text[:300]}\n  → 포털에서 이 자료 활용신청을 확인하세요")
             d = json.loads(text)
+            if r.status_code != 200 or "OpenAPI_ServiceResponse" in d:  # 11/30: 활용신청 전이면 403 + 「등록되지 않은 서비스키」
+                msg = f"응답 오류(HTTP {r.status_code}): {text[:300]}\n  → 포털에서 이 자료 활용신청을 확인하세요"
+                LOG.write_text(msg, encoding="utf-8")
+                raise SystemExit(msg)
             break
         except (httpx.HTTPError, ValueError):
             time.sleep(3 * (attempt + 1))
