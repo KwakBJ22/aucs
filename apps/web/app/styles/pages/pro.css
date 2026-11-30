@@ -363,6 +363,12 @@
   min-width: 140px;
   max-width: 200px;
 }
+/* 시장 분석: 조건을 바꿔 새 값을 기다리는 동안 지난 값을 흐리게(11/30) */
+.mk-busy {
+  opacity: 0.5;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
 /* 시장 분석 낙찰 사례 표: 주소 칸은 줄을 바꿔 표가 카드 폭 안에 들어오게(11/7) */
 .market-cases .pro-table {
   width: 100%;

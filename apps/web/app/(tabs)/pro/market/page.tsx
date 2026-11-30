@@ -1,7 +1,7 @@
 "use client";
 
 import { useFresh } from "@/lib/api/fresh";
-import { Delayed, SkLines } from "@/components/skeleton";
+import { Delayed, SkLines, SkRows, SkTable } from "@/components/skeleton";
 import { LoadError } from "@/components/load-error";
 import { PageHeader } from "@/components/layout/page-header";
 import { useIsPc } from "@/lib/use-pc";
@@ -29,6 +29,7 @@ function ProMarket() {
   const [regions, setRegions] = useState<RegionRow[]>([]);
   const [m, setM] = useState<Market | null>(null);
   const [failed, setFailed] = useState(false);
+  const [mKey, setMKey] = useState(""); // 지금 그린 값의 조건 — 조건을 바꾸면 새 값이 올 때까지 지난 값을 흐리게(11/30)
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
@@ -41,8 +42,13 @@ function ProMarket() {
     let stale = false;
     if (onbid) return;
     setFailed(false);
+    const k = JSON.stringify([sido, sigungu, usage, months]);
     fetchMarket({ sido: sido || undefined, sigungu: sigungu || undefined, usage, months })
-      .then((r) => !stale && setM(r))
+      .then((r) => {
+        if (stale) return;
+        setM(r);
+        setMKey(k);
+      })
       .catch(() => !stale && setFailed(true)); // 예전엔 오류를 삼켜서 「불러오는 중」에 멈춰 있었음(11/1)
     return () => {
       stale = true;
@@ -58,6 +64,11 @@ function ProMarket() {
     color: "var(--text)",
   };
   const sc = m?.scorecard;
+  // 11/30 대표님 「시장 분석 로딩 개선」: 처음엔 칸마다 모양 판 · 조건을 바꾸면 지난 값을 흐리게 두고 새 값으로 바꿈
+  // (같은 조건을 뒤에서 다시 받을 때는 흐리지 않음)
+  const dim =
+    m && !failed && mKey !== JSON.stringify([sido, sigungu, usage, months]) ? " mk-busy" : "";
+  const waiting = !m && !failed;
   const srcSeg = (cls: string) => (
     <span className={cls} role="group">
       {(["court", "onbid"] as const).map((k) => (
@@ -134,12 +145,14 @@ function ProMarket() {
         <OnbidMarket sido={sido} sigungu={sigungu} usage={usage} months={months} />
       ) : (
         <>
-          <section className="section q-sec" id="score">
+          <section className={`section q-sec${dim}`} id="score">
             <h2 className="score-label">{t.score}</h2>
             {!sc ? (
-              <Delayed>
-                <SkLines n={3} />
-              </Delayed>
+              waiting && (
+                <Delayed>
+                  <SkLines n={3} />
+                </Delayed>
+              )
             ) : sc.n < MIN_SCORE ? (
               <div className="sub">{t.scoreWait(sc.n, MIN_SCORE)}</div>
             ) : (
@@ -195,9 +208,20 @@ function ProMarket() {
             )}
           </section>
 
+          {waiting && (
+            <Delayed>
+              <div className="pc-grid g-2x2 q-sec" style={{ rowGap: 12 }}>
+                {[0, 1].map((i) => (
+                  <section key={i} className="section m-0">
+                    <SkLines n={6} />
+                  </section>
+                ))}
+              </div>
+            </Delayed>
+          )}
           {m && (
             // 두 줄기로 따로 쌓음(11/22 디자인 — 법원별이 길어 왼쪽 아래가 비던 것)
-            <div className="pc-grid g-2x2 q-sec" id="region" style={{ rowGap: 12 }}>
+            <div className={`pc-grid g-2x2 q-sec${dim}`} id="region" style={{ rowGap: 12 }}>
               <div>
                 <StatTable
                   title={t.byUsage}
@@ -224,10 +248,20 @@ function ProMarket() {
             </div>
           )}
 
-          <section className="section q-sec p-0 ox-auto mt-12 market-cases" id="cases">
+          <section className={`section q-sec p-0 ox-auto mt-12 market-cases${dim}`} id="cases">
             <div className="pt-14 pb-0 px-14">
               <h2 className="fs-base">{t.cases}</h2>
             </div>
+            {waiting && (
+              <Delayed>
+                <div className="m-block px-14">
+                  <SkRows n={6} />
+                </div>
+                <div className="pc-only px-14 pb-14">
+                  <SkTable rows={8} cols={9} />
+                </div>
+              </Delayed>
+            )}
             {/* 11/20: 휴대폰은 표(911px) 대신 카드 */}
             <div className="m-block">
               {m?.cases.map((r) => (
