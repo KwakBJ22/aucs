@@ -492,7 +492,7 @@ def main() -> None:
         print(f"1번 PC 는 {NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시 감정평가서를 쉼 — 아침에 다시")
         log_assist(a.assist, f"밤 쉼({NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시) — 시작 안 함")
         return
-    if BLOCKED.exists():
+    if BLOCKED.exists() and not (a.probe or a.case):  # 시험 한 건(--probe --case)은 막힌 날에도 — 언제 풀리는지 재려고(11/30)
         if date.fromtimestamp(BLOCKED.stat().st_mtime) == today:
             print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
             return
@@ -535,6 +535,7 @@ def main() -> None:
             else None
         )
         tries = got = since_captcha = caps = 0
+        probe_res = ""
         t0 = time.time()
         missed = load_missed(today)
         want = 1 if a.probe else (left if a.hourly else DAY_MAX)
@@ -597,6 +598,10 @@ def main() -> None:
                         print("요청 한도(이번 시간 몫 또는 하루) — 다음 시간에 이어서")
                         break
                     except KapaBlocked as e:
+                        if a.probe or a.case:  # 시험 한 건 — 장부는 건드리지 않고 결과만 적음
+                            probe_res = "3단계(Too Many Requests)" if e.hard else "2단계(비정상적인 접근 · 보안정책)"
+                            print(f"   시험: {probe_res}")
+                            break
                         first = not budget.get("blocked")
                         if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
                             budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
@@ -688,6 +693,7 @@ def main() -> None:
                         log_assist(a.assist, f"끝 · {why} · 모두 {got}건 · 마지막 캡차 뒤 {since_captcha}건")
                         break
                     if not pdf:
+                        probe_res = "법원 없음(막힘 아님)" if no_file else "원본 못 받음(캡차일 수 있음)"
                         print(f"   {case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 나중에 다시")
                         log_assist(a.assist, f"{case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 건너뜀")
                         # 11/29: 법원이 「없다」고 한 사건은 KAPA 쪽 문제가 아니므로 연달아 못 받음에 세지 않음
@@ -716,6 +722,7 @@ def main() -> None:
                     upload(conn, case_id, data, pdf)  # 손님이 원본을 열게(11/29)
                     job.count += 1
                     got += 1
+                    probe_res = "받음(풀림)"
                     if budget.get("rest_until"):  # 막힘 뒤 시험 한 건이 받힘 — 느리게 이어 받음
                         budget.pop("rest_until", None)
                         budget["resumed"] = True
@@ -728,6 +735,17 @@ def main() -> None:
                     log_assist(a.assist, f"{case_id} 받음 · 누적 {got}건 · {(time.time() - t0) / 60:.0f}분")
                     pause(a.hourly, polite)
             finally:
+                if (a.probe or a.case) and probe_res:
+                    rec = {"res": probe_res, "pc": "pc2" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "pc1",
+                           "at": datetime.now().isoformat(timespec="seconds")}  # fmt: skip
+                    try:
+                        conn.execute(
+                            "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,'kapa_probe',%s,%s) on conflict do nothing",
+                            (todo[0][0] if todo else "-", Jsonb(rec), checksum(rec)),
+                        )
+                        conn.commit()
+                    except Exception:  # noqa: BLE001
+                        conn.rollback()
                 if a.assist:
                     ASSIST_LOCK.unlink(missing_ok=True)
                 if probe is not None:
