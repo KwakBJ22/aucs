@@ -3,7 +3,6 @@
 import re
 from typing import Any
 
-
 PARKING_TIGHT = 1.0  # 세대당 주차가 이보다 적으면 「빠듯」(11/30)
 
 
