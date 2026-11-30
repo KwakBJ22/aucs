@@ -371,6 +371,53 @@ textarea.adm-input {
   border-radius: 3px 3px 0 0;
   background: var(--blue);
 }
+/* 낙찰가 예측 성적표 막대(11/30): 낮게 · 범위 안 · 높게 */
+.adm-score {
+  padding-bottom: 8px;
+}
+.adm-score .adm-row {
+  border-bottom: 0;
+  min-height: 36px;
+}
+.adm-score-bar {
+  display: flex;
+  height: 10px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--panel);
+}
+.adm-score-bar i,
+.adm-score-legend i {
+  display: block;
+  height: 100%;
+}
+.adm-score-legend {
+  display: flex;
+  gap: 16px;
+  margin: 8px 0 4px;
+}
+.adm-score-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.adm-score-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-sm);
+}
+.adm-score-bar .lo,
+.adm-score-legend .lo {
+  background: var(--blue-soft);
+}
+.adm-score-bar .in,
+.adm-score-legend .in {
+  background: var(--blue);
+}
+.adm-score-bar .hi,
+.adm-score-legend .hi {
+  background: var(--orange);
+}
 /* 관리자 본문이 긴 오류 문장 때문에 화면 밖으로 늘어나던 것(11/7) */
 .adm-body {
   min-width: 0;

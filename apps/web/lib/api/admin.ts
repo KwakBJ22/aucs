@@ -335,6 +335,17 @@ export type PredictScreen = {
   shadow_market: { rows: ShadowRow[]; pool_min: number; pool_days: number };
   kept: { month: string; sold: number; failed: number; sold_market: number }[];
   score: { month: string; n: number; inside: number; below: number; above: number }[];
+  misses: {
+    sale_date: string;
+    court: string;
+    case_no: string;
+    item_id: string | null;
+    usage_name: string | null;
+    address: string | null;
+    sale_rate: number;
+    p25: number;
+    p75: number;
+  }[];
   months: string[];
   sample: Partial<Record<"apt" | "villa", number>>;
   rule: { min_side: number; min_month: number; months: number };

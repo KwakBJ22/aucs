@@ -2293,6 +2293,10 @@ export const copy = {
         `범위 안 ${Math.round((inside / n) * 100)}% · 낮게 ${Math.round((below / n) * 100)}% · 높게 ${Math.round((above / n) * 100)}% (${n}건)`,
       scoreNote:
         "유찰 1회 이상 · 처음 나온 물건 · 표본 적음 · 지분 · 특수 · 자동차 · 입찰가 오기는 빼요",
+      legend: ["범위보다 낮게", "범위 안", "범위보다 높게"],
+      misses: "크게 빗나간 사례 — 범위에서 먼 순",
+      missRange: (a: number, b: number) => `예상 ${a}~${b}% →`,
+      missReal: (real: number) => `실제 ${real}%`,
       split: "나눠 보기",
       splitFail: (g: number) => (g >= 3 ? "유찰 3회+" : `유찰 ${g}회`),
       splitRow: (c: {

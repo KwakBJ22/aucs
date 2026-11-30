@@ -7,6 +7,7 @@
   기준(claude/요인표.md): 있는 쪽 · 없는 쪽 각 50건 이상 + 최근 석 달 같은 쪽(달마다 5건 이상) → 「통과 후보」.
   셋째 기준(넣었을 때 성적표가 오르는지)은 넣어 봐야 알아 화면에 「확인 필요」.
 - 상식과 반대(떠안는 권리 · 지분 · 지하 등이 + 로 나옴)면 「원인부터」 + 그 물건 5건.
+- 크게 빗나간 사례(misses, 11/30 손님 화면에서 옮겨 옴): 성적표와 같은 거르기에서 예상 범위와 가장 멀리 벗어난 낙찰 10건.
 - 나눠 보기(score_split): 성적표와 같은 거르기, 종류 × 유찰 묶음(1 · 2 · 3회 이상)으로 쪼갠 성적.
 - 그림자 — 시세 기준(shadow_market, 11/28): 같은 낙찰을 「낙찰가 ÷ 시세」 분포로 다시 맞혀 현행과 나란히 견줌
   (화면만 — 손님 예측 · 분석 엔진은 그대로).
@@ -22,6 +23,7 @@ from aucs_rules.find_filter import VEHICLES
 
 from aucs_api.cache import memo
 from aucs_api.db import connect
+from aucs_api.services.items import COURT_NAME
 from aucs_api.services.pro import MISBID
 
 HOUSING = ("아파트", "다세대", "연립주택,다세대,빌라")
@@ -48,6 +50,25 @@ where s.result = 'sold' and s.sale_rate is not null and not {MISBID}
   and not coalesce((s.analysis -> 'sale_rate' ->> 'small_sample')::boolean, false)
   and not coalesce((s.analysis ->> 'new_item')::boolean, false)
 group by 1 order by 1
+"""
+
+# 크게 빗나간 사례(11/30 대표님 — 손님 시장 분석에서 옮겨 옴): 성적표와 같은 거르기 · 범위에서 먼 순 10건
+_MISSES_SQL = f"""
+select s.sale_date, s.court_code, s.case_no, s.item_id, s.usage_name, s.sale_rate::float as sale_rate,
+       s.p25::float as p25, s.p75::float as p75, r.address
+from (select s.*, (s.analysis -> 'sale_rate' ->> 'p25')::numeric as p25,
+             (s.analysis -> 'sale_rate' ->> 'p75')::numeric as p75
+      from analysis.sale_snapshots s) s
+left join lateral (select address from core.sale_results r
+                   where r.item_id = s.item_id and r.sale_date = s.sale_date limit 1) r on true
+where s.result = 'sold' and s.sale_rate is not null and not {MISBID}
+  and coalesce(s.failed_count, 0) > 0
+  and not coalesce(s.is_special_case, false) and not coalesce(s.is_share, false)
+  and coalesce(s.usage_name, '') !~ '{VEHICLES}'
+  and p25 is not null and p75 is not null
+  and not coalesce((s.analysis -> 'sale_rate' ->> 'small_sample')::boolean, false)
+  and not coalesce((s.analysis ->> 'new_item')::boolean, false)
+order by greatest(p25 - s.sale_rate, s.sale_rate - p75) desc limit 10
 """
 
 _KEPT_SQL = """
@@ -348,6 +369,7 @@ def screen() -> dict[str, Any]:
     with connect() as c:
         kept = c.execute(_KEPT_SQL).fetchall()
         score = c.execute(_SCORE_SQL).fetchall()
+        misses = c.execute(_MISSES_SQL).fetchall()
         rows = c.execute(_ROWS_SQL, (list(HOUSING),)).fetchall()
         split_rows = c.execute(_SPLIT_SQL).fetchall()
     months = sorted({r["month"] for r in rows})
@@ -357,6 +379,10 @@ def screen() -> dict[str, Any]:
     return {
         "kept": kept,
         "score": score,
+        "misses": [
+            {**r, "court": COURT_NAME.get(r["court_code"], r["court_code"]), "sale_date": str(r["sale_date"])}
+            for r in misses
+        ],
         "months": months[-MONTHS:],
         "sample": dict(counts),
         "rule": {"min_side": MIN_SIDE, "min_month": MIN_MONTH, "months": MONTHS},
