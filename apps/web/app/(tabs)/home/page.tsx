@@ -276,9 +276,10 @@ export default function Home() {
       <div className="sub">{t.picksSub}</div>
       {picksWait}
       {picks && picks.picks.length === 0 && <p className="sub">{t.picksEmpty}</p>}
-      {picks && picks.picks.length > 0 && <PickRow list={picks.picks.slice(0, pc ? 8 : 5)} />}
+      {picks && picks.picks.length > 0 && <PickRow list={picks.picks.slice(0, pc ? 4 : 5)} />}
     </section>
   );
+  // PC 는 오늘의 추천 · 마감 임박 · 기다리면 더 싸질 물건 모두 4건 한 줄(11/30 대표님 — 두 줄째가 비어 보였음)
   // 모아 보기 바로가기(11/7) — 건수는 모아 보기 화면에서(홈에서 또 부르지 않음)
   const collectBlock = (
     <section className="section">
@@ -303,14 +304,14 @@ export default function Home() {
     <section className="section">
       <h2>{t.soon}</h2>
       <div className="sub">{t.soonSub}</div>
-      <PickRow list={picks.soon} />
+      <PickRow list={pc ? picks.soon.slice(0, 4) : picks.soon} />
     </section>
   );
   const nextBlock = picks && picks.next.length > 0 && (
     <section className="section">
       <h2>{t.next}</h2>
       <div className="sub">{t.nextSub}</div>
-      <PickRow list={picks.next} mode="next" />
+      <PickRow list={pc ? picks.next.slice(0, 4) : picks.next} mode="next" />
     </section>
   );
   const onbidBlock = onbidClosing.length > 0 && (

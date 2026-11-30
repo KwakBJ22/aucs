@@ -211,22 +211,33 @@ a.col-chip b::after {
   .col-chip {
     min-width: 0;
   }
-  /* 11/22 디자인: 흰 카드 안 더 연한 판 · 그림 칸 흰 바탕 · 이름 15 · 설명 13 */
+  /* 홈 모아 보기(11/30 대표님 — 작게): 세 칸 두 줄 낮은 판 · 그림 32 + 이름만(설명 · › 없음) — 여섯 칸이면 이름이 세 줄로 접힘 */
+  .home-col {
+    gap: 8px;
+  }
   a.col-chip {
-    gap: 6px;
-    padding: 18px;
-    border-radius: 18px;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border-radius: var(--r-btn);
     background: var(--soft);
   }
   a.col-chip .col-ico {
-    border-radius: 11px;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+    flex: none;
+    border-radius: var(--r-sm);
     background: var(--surface);
   }
   a.col-chip b {
-    font-size: 15px;
+    font-size: var(--fs-sm);
+    line-height: 1.35;
   }
-  a.col-chip span {
-    color: var(--faint);
+  a.col-chip b::after,
+  a.col-chip > span:not(.col-ico) {
+    display: none;
   }
   .col-list {
     display: grid;
