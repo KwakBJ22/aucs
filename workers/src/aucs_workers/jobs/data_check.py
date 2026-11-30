@@ -63,15 +63,13 @@ NOTE_SQL = f"""
 select i.item_id, i.note_masked,
        (select coalesce(array_agg(s->>'rule_id'), '{{}}') from jsonb_array_elements(a.result->'signals') s) as rules
 from core.items i
-join lateral (select result from analysis.item_analysis a where a.item_id = i.item_id
-              order by version desc limit 1) a on true
+join analysis.item_latest a on a.item_id = i.item_id  -- 최신 분석 한 줄(이주 0097, 11/30)
 where {LIVE} and i.note_masked is not null and i.note_masked <> ''
 """
 
 STALE_SQL = f"""
 select i.item_id from core.items i
-left join lateral (select engine_version from analysis.item_analysis a where a.item_id = i.item_id
-                   order by version desc limit 1) a on true
+left join analysis.item_latest a on a.item_id = i.item_id  -- 이주 0097(11/30)
 where {LIVE} and {REAL_ESTATE} and a.engine_version is distinct from %s
 """
 
@@ -170,10 +168,13 @@ select item_id, version, result from (
          row_number() over (partition by a.item_id order by a.version desc) n
   from analysis.item_analysis a where a.item_id = any(%s)) x where n <= 2 order by item_id, version desc
 """
+# 11/30 속도: 물건마다 판을 모두 세던 꼴(count(*))이 한 번에 100초 — 최신 한 줄 표(이주 0097)로 「하루 안에 분석함」을 보고,
+# 앞 판이 하나라도 있는지만 봄(같은 뜻: 판 두 개 이상)
 CHANGED_IDS_SQL = f"""
-select i.item_id from core.items i where {LIVE}
-  and exists (select 1 from analysis.item_analysis a where a.item_id = i.item_id and a.computed_at > now() - interval '1 day')
-  and (select count(*) from analysis.item_analysis a where a.item_id = i.item_id) >= 2
+select i.item_id from core.items i
+join analysis.item_latest l on l.item_id = i.item_id and l.computed_at > now() - interval '1 day'
+where {LIVE}
+  and exists (select 1 from analysis.item_analysis a where a.item_id = i.item_id and a.version < l.version)
 """
 
 

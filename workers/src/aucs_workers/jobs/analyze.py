@@ -1097,8 +1097,8 @@ def _cash_need(
 # 규칙을 고쳐도 대부분 물건이 예전 셈으로 남았음)
 STALE_SQL = """
 select i.item_id from core.items i
-left join lateral (select computed_at, engine_version, result -> 'appraisal' ->> 'firm' as firm from analysis.item_analysis x
-                   where x.item_id = i.item_id order by version desc limit 1) a on true
+left join (select item_id, computed_at, engine_version, result -> 'appraisal' ->> 'firm' as firm
+           from analysis.item_latest) a on a.item_id = i.item_id  -- 최신 분석 한 줄(이주 0097, 11/30 — 매시 4초 걸리던 것)
 where i.sale_date >= %s
   and (a.computed_at is null or a.engine_version is distinct from %s or i.updated_at > a.computed_at
        or exists (select 1 from raw.court_doc_raw d where d.case_id = i.case_id and d.fetched_at > a.computed_at)
@@ -1114,8 +1114,7 @@ def rules_stale(conn: psycopg.Connection, rows: RuleRows, today: date, skip: set
     out = []
     for item_id, sale_date, used in conn.execute(
         """select i.item_id, i.sale_date, a.result ->> 'rules_used' from core.items i
-           join lateral (select result from analysis.item_analysis x where x.item_id = i.item_id
-                         order by version desc limit 1) a on true
+           join analysis.item_latest a on a.item_id = i.item_id
            where i.sale_date >= %s""",
         (today,),
     ).fetchall():
