@@ -16,6 +16,7 @@ import { copy } from "@/lib/copy.ko";
 import { dday, won } from "@/lib/format";
 import { DDay } from "@/components/dday";
 import { useIsPc } from "@/lib/use-pc";
+import { BidCalendar } from "@/components/bid-calendar";
 
 const t = copy.watch;
 
@@ -125,7 +126,7 @@ export default function Watch() {
   const [only, setOnly] = useState<WatchStep | null>(null);
   const [msg, setMsg] = useState("");
   const [pick, setPick] = useState<string | null>(null);
-  const [asTable, setAsTable] = useState(false);
+  const [view, setView] = useState<"board" | "table" | "cal">("board"); // PC 보드 · 표 · 달력, 휴대폰은 목록 · 달력
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -239,15 +240,20 @@ export default function Watch() {
                 <h2>{t.boardTitle}</h2>
                 {/* 보드 · 표(11/22 디자인 — 회색 판 안 흰 칸) */}
                 <span className="scope-seg" role="group">
-                  <button className={!asTable ? "on" : ""} onClick={() => setAsTable(false)}>
+                  <button className={view === "board" ? "on" : ""} onClick={() => setView("board")}>
                     {t.boardShort}
                   </button>
-                  <button className={asTable ? "on" : ""} onClick={() => setAsTable(true)}>
+                  <button className={view === "table" ? "on" : ""} onClick={() => setView("table")}>
                     {t.tableShort}
+                  </button>
+                  <button className={view === "cal" ? "on" : ""} onClick={() => setView("cal")}>
+                    {t.cal.short}
                   </button>
                 </span>
               </div>
-              {asTable ? (
+              {view === "cal" ? (
+                <BidCalendar list={list} />
+              ) : view === "table" ? (
                 <div className="ox-auto mt-8">
                   <table className="pro-table">
                     <thead>
@@ -363,6 +369,12 @@ export default function Watch() {
               {t.changed} {nChanged}
             </button>
           )}
+          <button
+            className={`pill${view === "cal" ? " on" : ""}`}
+            onClick={() => setView(view === "cal" ? "board" : "cal")}
+          >
+            {t.cal.short}
+          </button>
           {WATCH_STEPS.filter((s) => count(s) > 0).map((s) => (
             <button
               key={s}
@@ -375,7 +387,9 @@ export default function Watch() {
         </div>
       )}
       {empty}
-      {shownList &&
+      {view === "cal" && list && list.length > 0 && <BidCalendar list={list} />}
+      {view !== "cal" &&
+        shownList &&
         groups.map((s) => (
           <section key={s} className="section pt-12 pb-0">
             <h2>

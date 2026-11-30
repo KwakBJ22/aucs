@@ -676,6 +676,16 @@ export const copy = {
     asTable: "표로 보기",
     boardShort: "보드",
     tableShort: "표",
+    // 나의 입찰 달력(11/30)
+    cal: {
+      short: "달력",
+      title: (y: number, m: number) => `${y}년 ${m}월`,
+      prev: "지난달",
+      next: "다음 달",
+      week: ["일", "월", "화", "수", "목", "금", "토"],
+      empty: "이 달에 입찰하는 관심 물건이 없어요",
+      all: "이 달 모두 보기",
+    },
     asBoard: "보드로 보기",
     cols: { step: "단계", date: "매각기일", place: "물건", min: "최저가", compare: "비교" },
     resultHint: "매각기일이 지났어요 · 내 경매에서 결과를 남겨 보세요",

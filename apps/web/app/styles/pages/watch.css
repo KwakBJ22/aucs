@@ -194,3 +194,45 @@
   font-size: var(--fs-body);
   font-weight: 700;
 }
+/* 나의 입찰 달력(11/30): 일주일 7칸 · 입찰 있는 날은 파란 판 + 건수 · 오늘은 굵게 */
+.bid-cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+.bid-cal-w {
+  padding: 4px 0;
+  font-size: var(--fs-xs);
+  color: var(--faint);
+}
+.bid-cal-d {
+  position: relative;
+  min-height: 44px;
+  padding: 6px 0 14px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+.bid-cal-d.today {
+  color: var(--text);
+  font-weight: 700;
+}
+.bid-cal-d.has {
+  background: var(--blue-soft);
+  color: var(--blue-text);
+  font-weight: 700;
+}
+.bid-cal-d.on {
+  background: var(--blue);
+  color: var(--on-strong);
+}
+.bid-cal-n {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  font-size: var(--fs-2xs);
+}
