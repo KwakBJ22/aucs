@@ -36,8 +36,10 @@ type Official = {
 // 해마다 공시가격(11/30): 올해 값 + 아래 한 줄에 해마다 · 몇 년 새 몇 %
 function OfficialYears({ o }: { o: Official }) {
   const land = o.kind === "land";
+  const first = o.years[0];
   const last = o.years[o.years.length - 1];
-  const span = last.year - o.years[0].year;
+  if (!first || !last) return null;
+  const span = last.year - first.year;
   return (
     <>
       <Row
