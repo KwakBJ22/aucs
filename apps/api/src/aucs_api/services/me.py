@@ -21,7 +21,7 @@ select i.item_id, c.court_code, c.case_no, i.sale_date, i.usage_name, i.sido, i.
 from app.watch_items w
 join core.items i on i.item_id = w.item_id
 join core.cases c using (case_id)
-left join lateral (select result from analysis.item_analysis x where x.item_id = i.item_id order by version desc limit 1) a on true
+left join analysis.item_latest a on a.item_id = i.item_id  -- 최신 분석 한 줄(이주 0097, 11/30)
 where w.user_id = %s
 order by i.sale_date nulls last
 """

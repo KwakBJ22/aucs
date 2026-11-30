@@ -12,10 +12,9 @@ from typing import Any
 VEHICLES = "자동차|중기|선박|항공기"  # 부동산만 다룸(10/28)
 
 # 손님에게 보이는 경매 물건: 공개 · 부동산 · 법원 목록에 있음 · 분석이 끝남(10/18) · 입찰일이 지나지 않음
-ANALYSIS_JOIN = (
-    "left join lateral (select result from analysis.item_analysis x where x.item_id = i.item_id"
-    " order by version desc limit 1) a on true"
-)
+# 11/30 속도: 물건마다 최신 분석 한 줄만 담은 표(이주 0097, item_analysis 방아쇠가 맞춰 둠)에서 읽음 —
+# 예전엔 판을 모두 남긴 큰 표(94만 줄)에서 물건마다 최신 판을 찾아 전국 목록 건수 한 번에 3.1초 → 0.05초.
+ANALYSIS_JOIN = "left join analysis.item_latest a on a.item_id = i.item_id"
 COURT_VISIBLE = (
     "i.display_policy = 'public' and i.sale_date >= %(today)s"
     f" and coalesce(i.usage_name, '') !~ '{VEHICLES}'"
