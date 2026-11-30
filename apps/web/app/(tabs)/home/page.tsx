@@ -27,9 +27,7 @@ import { useSession } from "@/lib/auth";
 import { subscribePush } from "@/lib/push";
 import { track } from "@/lib/track";
 import { CollectionIcon } from "@/components/collection-icon";
-import { STAGES } from "@/lib/academy.ko";
 import { regionsShort } from "@/lib/regions";
-import { count, doneLessons } from "@/lib/academy";
 
 const t = copy.home;
 
@@ -37,16 +35,17 @@ export default function Home() {
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [academy, setAcademy] = useState({ n: 0, total: 0 }); // 아카데미 진도(기기에 적어 둔 것)
-  useEffect(
-    () =>
+  // 11/30 속도: 교안 글 전체(약 160KB)가 홈 첫 화면 자바스크립트에 실려 있었음 — 진도 숫자만 쓰므로 그린 뒤에 따로 받음
+  useEffect(() => {
+    void Promise.all([import("@/lib/academy.ko"), import("@/lib/academy")]).then(([k, a]) =>
       setAcademy(
-        count(
-          STAGES.flatMap((s) => s.lessons),
-          doneLessons(),
+        a.count(
+          k.STAGES.flatMap((s) => s.lessons),
+          a.doneLessons(),
         ),
       ),
-    [],
-  );
+    );
+  }, []);
   const [mine, setMine] = useState<ItemList | null>(null);
   const newData = useFresh(); // 지난번 자료를 먼저 그리고, 새 자료가 오면 다시 그림
   const [onbidSoon, setOnbidSoon] = useState<ItemList | null>(null); // 이번 주 마감 공매(10/28)
