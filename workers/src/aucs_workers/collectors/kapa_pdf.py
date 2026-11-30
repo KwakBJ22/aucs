@@ -244,7 +244,7 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
     """원본이 안 오면(캡차로 보임) 화면을 남기고 대표님이 풀 때까지 기다림 — 풀면 브라우저가 PDF 를 열어 seen 이 참.
     11/29: 법원 「없음」 알림이 늦게 뜨는 일이 있어 기다리는 동안에도 보고, 보이면 True(캡차 아님)."""
     for _ in range(6):  # 알림이 늦게 뜨는지 3초 더 봄 — 그 뒤에 소리 · 휴대폰 알림
-        if seen:
+        if seen or blocked_now(page):  # 막힘 화면은 캡차가 아님 — 기다리지 않음(뒤에서 막힘으로 처리)
             return False
         if no_appraisal(page, final=True):
             return True
@@ -259,6 +259,10 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
     for k in range(ASSIST_WAIT_SEC * 2):
         if seen:
             return False
+        if k % 4 == 1 and blocked_now(page):
+            CAPTCHAS.pop()
+            print("   캡차가 아니라 막힘 화면이에요 — 쉬러 감", flush=True)
+            return False
         if k % 4 == 3 and no_appraisal(page, final=True):
             CAPTCHAS.pop()
             print("   법원 「감정평가서가 존재하지 않습니다」 — 캡차가 아니었어요, 다음으로", flush=True)
@@ -269,6 +273,18 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
 
 
 NO_APPRAISAL = "NONE"  # 법원이 「감정평가서가 존재하지 않습니다」라고 한 사건(11/29 — 캡차로 잘못 보고 소리 냈음)
+
+
+def blocked_now(page: Any) -> bool:
+    """11/30: 「Too Many Requests」 · 「비정상적인 접근」 · 「보안정책」 화면이 떴는지 — 캡차로 보고 10분 기다리던 것을 바로 알아봄."""
+    for f in page.frames:
+        try:
+            txt = str(f.evaluate("document.body ? document.body.innerText : ''") or "")
+        except Exception:  # noqa: BLE001
+            continue
+        if any(m in txt for m in BLOCK_MARKS):
+            return True
+    return False
 
 
 def no_appraisal(page: Any, final: bool = False) -> bool:
@@ -336,6 +352,8 @@ def open_and_catch(
                 break
             if k % 4 == 3 and no_appraisal(page):
                 none = True
+                break
+            if k % 4 == 1 and blocked_now(page):
                 break
             page.wait_for_timeout(500)
         if not seen and not none:
