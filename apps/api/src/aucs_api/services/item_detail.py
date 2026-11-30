@@ -503,6 +503,13 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
                     order by straight_m, z.zone_id limit 30""",
                 (item_id,),
             )
+            # K-apt 단지(11/30): 같은 법정동 단지 — 지번은 아래에서 맞춤(물건 지번 꼴이 여럿이라 파이썬에서)
+            q_kapt = c.execute(
+                """select k.jibun_key, k.units, k.heat, k.hall, k.parking_ground, k.parking_under
+                   from core.items i join ref.kapt k on k.bjd_code = i.region_code and k.jibun_key is not null
+                   where i.item_id = %s""",
+                (item_id,),
+            )
             # 가까운 초 · 중 · 고(11/30 대표님 — 탱크옥션보다 낫게): 학교급마다 직선 2km 안 가장 가까운 곳
             q_sch = c.execute(
                 f"""select distinct on (s.level) s.level, s.name,
@@ -548,6 +555,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         zones = q_zones.fetchall()
         off = q_off.fetchall()
         sch = q_sch.fetchall()
+        kapts = q_kapt.fetchall()
     spec, spec_at = (
         (spec_sheet(sp["spec_payload"], hide=ended), sp["spec_at"]) if sp and sp.get("spec_payload") else (None, None)
     )
@@ -590,6 +598,14 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
     out["court_bidders"] = court_bidders(item_id)
     out["photos"] = photos(item_id)
     out["stations"] = walk_stations(stations)
+    p = parse_jibun(r.get("lot_no"))
+    lot = lot_key(*p) if p else None
+    kapt = max((k for k in kapts if k["jibun_key"] == lot), key=lambda k: k["units"] or 0, default=None)
+    if kapt:  # 한 필지에 단지가 여럿이면 세대가 많은 것
+        for q in out["questions"]:
+            if q["key"] == "buy":
+                q["body"]["building"] = {**(q["body"].get("building") or {}),  # 건폐율 줄(add_ratio)은 지킴
+                                         **(building_lines(r.get("building"), kapt) or {})}
     out["schools"] = walk_schools(sch) if _HOME.search(r.get("usage_name") or "") else []
     by_hub: dict[str, dict[str, Any]] = {}
     for h in hubs:  # 환승역은 노선마다 한 줄 → 이름으로 하나

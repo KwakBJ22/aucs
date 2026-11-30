@@ -15,6 +15,8 @@ export type Bldg = {
   unit_label?: string | null; // 「이 호」(그 호의 대장 용도) — 없으면 「이 층」
   villa: "confirmed" | "mixed" | "clear" | null;
   ratio?: string | null; // 건폐율 · 용적률(땅 · 단독 · 근린 등만, 11/21)
+  complex?: string | null; // K-apt 단지 한 줄(11/30) — 주차 세대당 · 난방 · 복도/계단
+  complex_tight?: boolean; // 세대당 주차 1대 밑
 };
 
 export function BuildingRows({ g }: { g: Bldg }) {
@@ -32,6 +34,12 @@ export function BuildingRows({ g }: { g: Bldg }) {
       {g.shape && <Row label={c.shape} value={g.shape} />}
       {g.extra && <Row label="" value={g.extra} />}
       {g.ratio && <Row label="" value={g.ratio} />}
+      {g.complex && (
+        <Row
+          label={c.complex}
+          value={<span className={g.complex_tight ? "c-amber" : undefined}>{g.complex}</span>}
+        />
+      )}
       {g.unit && (
         <Row
           label={g.unit_label ?? c.unit}

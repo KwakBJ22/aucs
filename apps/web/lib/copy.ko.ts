@@ -1458,6 +1458,7 @@ export const copy = {
       unit: "이 층",
       villa: "근생빌라(주택 대출·세금 주의)",
       mixed: "근린생활시설이 섞여 있어요",
+      complex: "단지",
     },
     report: {
       open: "이 값이 틀렸어요",

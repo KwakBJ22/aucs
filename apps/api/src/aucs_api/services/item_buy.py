@@ -4,10 +4,26 @@ import re
 from typing import Any
 
 
-def building_lines(b: dict[str, Any] | None) -> dict[str, Any] | None:
-    """건축물대장 요약 → 화면 줄(값만, 같은 설명 되풀이 없이). 못 받았으면 None."""
-    if not b:
+PARKING_TIGHT = 1.0  # 세대당 주차가 이보다 적으면 「빠듯」(11/30)
+
+
+def kapt_line(k: dict[str, Any] | None) -> dict[str, Any] | None:
+    """K-apt 단지(11/30) → 「주차 세대당 1.4대 · 지역난방 · 계단식」 한 줄 · 빠듯한지(순수 함수). 값이 없으면 None."""
+    if not k:
         return None
+    cars = (k.get("parking_ground") or 0) + (k.get("parking_under") or 0)
+    per = round(cars / k["units"], 1) if cars and k.get("units") else None
+    text = " · ".join(x for x in [f"주차 세대당 {per}대" if per is not None else None,
+                                   k.get("heat"), k.get("hall")] if x and str(x).strip())  # fmt: skip
+    return {"text": text, "tight": per is not None and per < PARKING_TIGHT} if text else None
+
+
+def building_lines(b: dict[str, Any] | None, kapt: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """건축물대장 요약 → 화면 줄(값만, 같은 설명 되풀이 없이). 못 받았으면 None.
+    kapt(11/30): K-apt 단지 주차 · 난방 · 복도/계단 한 줄 — 있으면 표제부 「주차 N대」는 뺌(같은 것 두 번)."""
+    k = kapt_line(kapt)
+    if not b:
+        return {"complex": k["text"], "complex_tight": k["tight"]} if k else None
     floors = " / ".join(
         x for x in [f"지상 {b['floors_above']}층" if b.get("floors_above") else None,
                     f"지하 {b['floors_below']}층" if b.get("floors_below") else None] if x
@@ -21,7 +37,7 @@ def building_lines(b: dict[str, Any] | None) -> dict[str, Any] | None:
     extra = " · ".join(
         x for x in [homes,
                     f"승강기 {b['elevators']}대" if b.get("elevators") else None,
-                    f"주차 {b['parking']}대" if b.get("parking") else None] if x
+                    f"주차 {b['parking']}대" if b.get("parking") and not (k and "주차" in k["text"]) else None] if x
     )  # fmt: skip
     unit, unit_label = None, None
     if b.get("unit_use"):  # 그 호의 전유 용도(11/16) — 층 용도보다 정확. 줄 이름도 「이 호」(11/17)
@@ -44,6 +60,8 @@ def building_lines(b: dict[str, Any] | None) -> dict[str, Any] | None:
         "unit_label": unit_label,
         "villa": b.get("villa"),
         "dong": b.get("dong"),
+        "complex": k["text"] if k else None,
+        "complex_tight": bool(k and k["tight"]),
     }
 
 
