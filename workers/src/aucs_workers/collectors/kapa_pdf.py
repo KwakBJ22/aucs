@@ -74,6 +74,10 @@ _slow = 1.0  # 오늘 막힌 적이 있으면 SLOW_AFTER_BLOCK
 # 11/30: 1번 PC 가 밤새 받은 뒤 「429 Too Many Requests」(nginx) · 11/29 19:55 「보안정책에 의해 차단」도 막힘 —
 # 예전엔 「비정상적인 접근」만 알아봐 캡차로 적고 매시 다시 두드렸음
 BLOCK_MARKS = ("비정상적인 접근", "Too Many Requests", "보안정책에 의해")
+# 11/30 대표님: 막힘은 단계가 있음 — 캡차(1) → 「비정상적인 접근」 · 「보안정책」(2, 1~2시간이면 풀림) → 「Too Many Requests」(3, 몇 시간 넘게)
+#   2단계면 2시간 쉬었다 다시 · 3단계면 그날 멈춤. 3단계가 오지 않게 3시간 받으면 1시간 쉼
+HARD_MARK = "Too Many Requests"
+WORK_SEC, BREAK_SEC = 3 * 3600, 3600
 # 11/30 대표님: 1번 PC(집 인터넷 — 주소 하나)는 밤 00~06시 감정평가서를 쉼(밤새 몰아 받다 막힘). 2번 PC 는 그대로
 NIGHT_REST = (0, 6)
 
@@ -84,7 +88,11 @@ def night_rest(now: datetime | None = None) -> bool:
 
 
 class KapaBlocked(Exception):
-    """KAPA 가 자동 조회를 막는다는 화면을 보냄 — 다시 두드리지 않음."""
+    """KAPA 가 자동 조회를 막는다는 화면을 보냄 — 다시 두드리지 않음. hard = 3단계(「Too Many Requests」)."""
+
+    def __init__(self, msg: str, hard: bool = False) -> None:
+        super().__init__(msg)
+        self.hard = hard
 
 
 PROBE_LOG = Path(__file__).resolve().parents[4] / "logs" / "kapa_probe.txt"
@@ -376,7 +384,7 @@ def open_and_catch(
                         txt = f"(못 읽음 {type(e).__name__})"
                     probe.append(f"틀 {pg.url[:60]} | {f.url[:100]}\n  {txt[:400]!r}")
         # 열람 화면이 무엇을 그렸는지 — 막힘 화면이면 멈춤, 시험이면 앞부분 HTML 을 적음
-        blocked = False
+        blocked = hard = False
         for f in page.frames:
             if "kapanet" in f.url or not seen:
                 try:
@@ -384,6 +392,7 @@ def open_and_catch(
                 except Exception as e:  # noqa: BLE001
                     html = f"(못 읽음 {type(e).__name__})"
                 blocked = blocked or any(m in html for m in BLOCK_MARKS)
+                hard = hard or HARD_MARK in html
                 if probe is not None:
                     probe.append(f"KAPA 틀 {f.url[:160]}\n{html[:2500]}")
         try:
@@ -395,7 +404,9 @@ def open_and_catch(
         probe.append(f"잡은 PDF 주소: {seen[:3]}")
         probe.append("KAPA 쪽 요청:\n  " + "\n  ".join(kapa[:20]))
     if blocked and not seen:
-        raise KapaBlocked("KAPA 가 자동 조회를 막음(「비정상적인 접근」 · 429 · 「보안정책」 화면)")
+        raise KapaBlocked(
+            "KAPA 가 막음 — 「Too Many Requests」(3단계)" if hard else "KAPA 가 막음 — 「비정상적인 접근」 · 「보안정책」(2단계)", hard
+        )
     if not seen and none:
         if probe is not None:
             probe.append("법원: 감정평가서가 존재하지 않습니다")
@@ -487,11 +498,20 @@ def main() -> None:
             return
         BLOCKED.unlink(missing_ok=True)  # 지난날 막힘 — 오늘은 다시(11/29 대표님)
     budget = load_budget(today)
-    rest = float(budget.get("rest_until") or 0) - time.time()
-    if rest > 0 and not (a.probe or a.case):
-        print(f"KAPA 막힘 뒤 쉬는 중 — {time.strftime('%H:%M', time.localtime(budget['rest_until']))}에 한 건 시험")
-        log_assist(a.assist, "막힘 뒤 쉬는 중 — 시작 안 함")
-        return
+    until = max(float(budget.get("rest_until") or 0), float(budget.get("break_until") or 0))
+    if until > time.time() and not (a.probe or a.case):
+        why = "막힘 뒤 쉬는 중" if float(budget.get("rest_until") or 0) > time.time() else "3시간 받아 1시간 쉬는 중"
+        at = time.strftime("%H:%M", time.localtime(until))
+        if not (a.assist and not by_hourly):
+            print(f"KAPA {why} — {at}에 다시")
+            log_assist(a.assist, f"{why} — 시작 안 함")
+            return
+        # 대표님이 띄운 창은 닫지 않고 기다렸다가 이어 받음
+        print(f"KAPA {why} — {at}에 이 창이 이어 받아요(창을 그대로 두세요)", flush=True)
+        while time.time() < until:
+            ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
+            time.sleep(60)
+        budget = load_budget(date.today())
     global _slow
     _slow = SLOW_AFTER_BLOCK if budget.get("blocked") else 1.0
     left = max(0, int(budget["cap"]) - int(budget["count"]))
@@ -543,6 +563,25 @@ def main() -> None:
                         break
                     if not miss_due(missed.get(case_id), sale, datetime.now()):
                         continue  # 1시간 뒤 다시 묻으려고 뒤에 붙인 사건 — 아직 때가 안 됨
+                    now = time.time()
+                    if now - float(budget.get("work_last") or 0) > BREAK_SEC:  # 1시간 넘게 쉬었으면 새로 셈
+                        budget["work_since"] = now
+                    budget["work_last"] = now
+                    if now - float(budget["work_since"]) >= WORK_SEC:
+                        budget["break_until"] = now + BREAK_SEC
+                        budget["work_since"] = budget["break_until"]
+                        save_budget(budget)
+                        back = time.strftime("%H:%M", time.localtime(budget["break_until"]))
+                        print(f"   3시간 받음 — 1시간 쉬고 {back}에 이어 받음(받은 {got}건)", flush=True)
+                        log_assist(a.assist, f"3시간 받아 쉼 · 모두 {got}건 · {back}까지")
+                        if not a.assist or by_hourly:
+                            break
+                        while time.time() < budget["break_until"] and not night_rest():
+                            ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
+                            time.sleep(60)
+                        if night_rest():
+                            break
+                        budget["work_since"] = budget["work_last"] = time.time()
                     if a.assist:
                         ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
                     tries += 1
@@ -561,14 +600,14 @@ def main() -> None:
                         first = not budget.get("blocked")
                         if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
                             budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
-                        if budget.get("resumed"):  # 쉬었다 다시 받다가 또 막힘 — 그날은 멈춤
+                        if e.hard or budget.get("resumed"):  # 3단계 · 또는 쉬었다 다시 받다가 또 막힘 — 그날은 멈춤
                             BLOCKED.parent.mkdir(exist_ok=True)
-                            BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · 두 번째 막힘)\n", encoding="utf-8")
+                            BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '두 번째 막힘'})\n", encoding="utf-8")
                             budget.pop("rest_until", None)
                             save_budget(budget)
-                            print(f"   {e} — 다시 받다가 또 막힘 · 오늘은 멈춤, 내일 다시")
-                            log_assist(a.assist, f"끝 · 두 번째 막힘 · 모두 {got}건 · 오늘은 멈춤")
-                            notify_phone(f"{pc_name()} 감정평가서 또 막힘", f"{time.strftime('%H:%M')} · 쉬었다 받다가 또 막혀 오늘은 멈춤(받은 {got}건) — 내일 다시")
+                            print(f"   {e} — {'3단계라' if e.hard else '다시 받다가 또 막혀'} 오늘은 멈춤, 내일 다시")
+                            log_assist(a.assist, f"끝 · {'3단계 막힘' if e.hard else '두 번째 막힘'} · 모두 {got}건 · 오늘은 멈춤")
+                            notify_phone(f"{pc_name()} 감정평가서 오늘 멈춤", f"{time.strftime('%H:%M')} · {'Too Many Requests' if e.hard else '쉬었다 받다가 또 막힘'} — 오늘은 멈춤(받은 {got}건), 내일 다시")
                             break
                         budget["rest_until"] = time.time() + BLOCK_REST_SEC
                         save_budget(budget)
