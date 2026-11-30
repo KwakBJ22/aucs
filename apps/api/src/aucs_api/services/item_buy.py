@@ -14,7 +14,7 @@ def kapt_line(k: dict[str, Any] | None) -> dict[str, Any] | None:
     cars = (k.get("parking_ground") or 0) + (k.get("parking_under") or 0)
     per = round(cars / k["units"], 1) if cars and k.get("units") else None
     text = " · ".join(x for x in [f"주차 세대당 {per}대" if per is not None else None,
-                                   k.get("heat"), k.get("hall")] if x and str(x).strip())  # fmt: skip
+                                   k.get("heat"), k.get("hall")] if x and str(x).strip() not in ("", "기타"))  # fmt: skip
     return {"text": text, "tight": per is not None and per < PARKING_TIGHT} if text else None
 
 
