@@ -442,9 +442,21 @@ def main() -> None:
     from playwright.sync_api import sync_playwright
 
     today = date.today()
-    if a.hourly and ASSIST_LOCK.exists() and time.time() - ASSIST_LOCK.stat().st_mtime < 1800:
-        print("대표님 감정평가서 시험(--assist) 중 — 이번 차례는 쉼")
+    def other_window() -> bool:
+        try:
+            return time.time() - ASSIST_LOCK.stat().st_mtime < 1800 and ASSIST_LOCK.read_text(encoding="utf-8").strip() != str(os.getpid())
+        except OSError:
+            return False
+
+    by_hourly = bool(os.environ.get("AUCS_DEADLINE"))  # 매시 차례가 띄운 것(대표님이 파워쉘에서 띄운 창에는 없음)
+    if (a.hourly or by_hourly) and other_window():
+        # 11/30 대표님: 파워쉘 · 법원 화면을 보며 캡차를 바로 풀도록 손으로 띄운 창이 돌면 매시 차례는 띄우지 않음(두 창 겹침 막기)
+        print("대표님이 띄운 감정평가서 창이 받는 중 — 이번 차례는 쉼")
         return
+    if a.assist and not by_hourly and other_window():
+        print("매시 차례 창이 받는 중 — 그 창이 끝나면 이 창이 이어 받아요(그동안 법원 화면은 그 창에서)", flush=True)
+        while other_window():
+            time.sleep(30)
     if a.assist:
         a.show, a.hourly = True, True  # 창을 보이게 · 사람 속도 · 하루 한도는 매시와 같이 셈
     if night_rest() and not (a.case or a.probe):
