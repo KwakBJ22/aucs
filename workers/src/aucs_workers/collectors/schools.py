@@ -34,7 +34,7 @@ KEYS = {
     "name": ("schoolNm", "학교명"),
     "level": ("schoolSe", "학교급구분"),
     "found": ("fondType", "설립형태"),
-    "branch": ("bnhhYn", "본교분교구분"),
+    "branch": ("bnhhSe", "bnhhYn", "본교분교구분"),
     "status": ("operSttus", "운영상태"),
     "road": ("rdnmadr", "소재지도로명주소"),
     "jibun": ("lnmadr", "소재지지번주소"),
@@ -97,7 +97,7 @@ def page(client: httpx.Client, key: str, n: int) -> tuple[list[dict[str, Any]], 
             time.sleep(3 * (attempt + 1))
     else:
         raise SystemExit(f"{n}쪽을 못 받음 — 표는 그대로 둠")
-    res = d.get("response") or {}
+    res = d.get("response") or d  # 11/30 실제 답은 감싸는 「response」 없이 header · body 가 바로 옴
     head = res.get("header") or {}
     if str(head.get("resultCode") or "00") not in ("00", "0"):
         raise SystemExit(f"오류 {head.get('resultCode')} {head.get('resultMsg')} — 표는 그대로 둠")
@@ -106,6 +106,8 @@ def page(client: httpx.Client, key: str, n: int) -> tuple[list[dict[str, Any]], 
     if isinstance(items, dict):
         items = items.get("item") or []
     items = [items] if isinstance(items, dict) else items
+    if n == 1 and not items:  # 빈 답이면 원문을 남김(11/30 — 승인 뒤 「0곳」)
+        (ROOT / "logs" / "schools_raw.txt").write_text(json.dumps(d, ensure_ascii=False)[:3000], encoding="utf-8")
     return items, int(body.get("totalCount") or 0)
 
 
