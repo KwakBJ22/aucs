@@ -249,6 +249,23 @@ def notify_phone(title: str, msg: str, high: bool = True) -> bool:
     return result.startswith("보냄")
 
 
+def show_window(page: Any) -> None:
+    """12/1 대표님 「캡차 풀어 달라는데 크롬이 화면에 없다」: 크롬 창이 내려가 있거나(최소화) 다른 창 뒤 · 화면 밖에 있으면
+    캡차 때 화면 가운데로 꺼내 맨 앞에 띄움(창 위치만 바꿈 — 캡차는 대표님이 풂)."""
+    try:
+        cdp = page.context.new_cdp_session(page)
+        wid = cdp.send("Browser.getWindowForTarget")["windowId"]
+        cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "normal"}})
+        cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"left": 80, "top": 60, "width": 1100, "height": 900}})
+        cdp.detach()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        page.bring_to_front()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def assist_wait(page: Any, seen: list[str], n: int) -> bool:
     """원본이 안 오면(캡차로 보임) 화면을 남기고 대표님이 풀 때까지 기다림 — 풀면 브라우저가 PDF 를 열어 seen 이 참.
     11/29: 법원 「없음」 알림이 늦게 뜨는 일이 있어 기다리는 동안에도 보고, 보이면 True(캡차 아님)."""
@@ -263,6 +280,7 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
         page.screenshot(path=str(ASSIST_LOG.with_name(f"kapa_captcha_{n}.png")))
     except Exception:  # noqa: BLE001
         pass
+    show_window(page)
     print(f"\a   ▶ 캡차로 보여요 — 크롬 창에서 풀어 주세요(최대 {ASSIST_WAIT_SEC // 60}분 기다림)", flush=True)
     notify_phone(f"{pc_name()} 감정평가서 캡차", f"{time.strftime('%H:%M')} · {n + 1}번째 사건 — 크롬 창에서 풀어 주세요({ASSIST_WAIT_SEC // 60}분 기다림)")
     for k in range(ASSIST_WAIT_SEC * 2):
