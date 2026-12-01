@@ -272,9 +272,12 @@ def run_nationwide() -> None:
 def start_kapa() -> tuple[subprocess.Popen[bytes], datetime]:
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
     print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
+    # 12/1 대표님 「파워쉘도 띄워줘 — 받는 것 좀 보게」: 윈도에서는 감정평가서를 따로 보이는 명령 창에서 돌림(끝나면 창도 닫힘)
+    flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0
     proc = subprocess.Popen(
         [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--assist"],  # 11/29 22:20 대표님: 5건쯤 캡차 — 처음부터 창을 화면 안에 띄우고 풀 때까지 기다림(10분)
-        env=dict(os.environ, AUCS_DEADLINE=str(end.timestamp())),
+        env=dict(os.environ, AUCS_DEADLINE=str(end.timestamp()), PYTHONIOENCODING="utf-8"),
+        creationflags=flags,
     )
     return proc, end
 
