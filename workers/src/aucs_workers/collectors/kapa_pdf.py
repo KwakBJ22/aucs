@@ -381,10 +381,16 @@ def open_and_catch(
             return
         ctype = str(res.headers.get("content-type") or "")
         kapa.append(f"  ← {res.status} {ctype[:40]} {res.url[:120]}")
-        if "pdf" in ctype.lower():
+        disp = str(res.headers.get("content-disposition") or "").lower()
+        # 12/2: 캡차를 푼 뒤 PDF 가 「내려받기」(octet-stream · attachment)로 오면 못 알아보고 계속 기다렸음 → 그것도 PDF 후보(받을 때 %PDF 로 확인)
+        if "pdf" in ctype.lower() or "octet-stream" in ctype.lower() or "attachment" in disp:
             OPENED[res.url] = res  # 12/1: 브라우저가 이미 받은 PDF — 다시 받지 않고 이것을 씀
             if res.url not in seen:
                 seen.append(res.url)
+
+    def on_download(d: Any) -> None:  # 12/2: 브라우저가 파일로 내려받으려 한 것도 잡음
+        if d.url not in seen:
+            seen.append(d.url)
 
     def on_console(msg: Any) -> None:
         kapa.append(f"  console {msg.type}: {str(msg.text)[:160]}")
@@ -393,6 +399,8 @@ def open_and_catch(
     none = False
     page.context.on("request", on_request)
     page.context.on("response", on_response)
+    for pg in page.context.pages:
+        pg.on("download", on_download)
     if probe is not None:
         page.on("console", on_console)
     try:
@@ -422,6 +430,11 @@ def open_and_catch(
     finally:
         page.context.remove_listener("request", on_request)
         page.context.remove_listener("response", on_response)
+        for pg in page.context.pages:
+            try:
+                pg.remove_listener("download", on_download)
+            except Exception:  # noqa: BLE001
+                pass
         if probe is not None:
             page.remove_listener("console", on_console)
         # 11/29: 법원 「없음」 알림이 어느 틀 · 어떤 글로 오는지(시험) — 틀마다 주소와 화면 글 앞부분
