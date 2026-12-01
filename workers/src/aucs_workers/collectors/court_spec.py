@@ -84,6 +84,8 @@ def targets(conn: psycopg.Connection, today: date, mode: str = "soon") -> list[d
     if mode == "old":
         frm, to = today - timedelta(days=SPEC_BACK_DAYS), today - timedelta(days=1)
         part: int | None = 1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0
+        if os.environ.get("AUCS_SPEC_ALL"):  # 12/1: 2번 PC 가 감정평가서만 받는 동안 1번 PC 가 두 몫 다
+            part = None
     else:
         frm, to = today, today + timedelta(days=SPEC_DAYS)
         part = None

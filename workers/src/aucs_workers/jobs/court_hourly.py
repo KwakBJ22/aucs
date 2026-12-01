@@ -294,6 +294,9 @@ def finish_kapa(proc: subprocess.Popen[bytes], end: datetime) -> None:
 SPEC_OLD_ON = True
 # 11/29 저녁: 1번 PC 가 시간 몫을 다 못 쓰던 것(하루 1,800 / 6,400) → 남는 몫으로 지난 60일 명세서(오래된 것부터)
 PC1_SPEC_OLD_ON = True
+# 12/1 대표님 「2번 PC 휴대폰 데이터 며칠 못 써」: 2번 PC(휴대폰 핫스팟)는 감정평가서만 — 명세서 원본 · 전국 보관 조금씩 ·
+#   서류 보관은 하지 않고, 명세서 원본(급한 것 → 지난 것, 두 몫 다)은 1번 PC(집 인터넷)가 남는 몫으로. 되돌리려면 False
+DOCS_PC_KAPA_ONLY = True
 
 
 def _call(cmd: list[str], env: dict[str, str], until: datetime) -> int:
@@ -313,6 +316,10 @@ def docs_main() -> None:
         run_nationwide()
         return
     kapa, kapa_end = start_kapa()
+    if DOCS_PC_KAPA_ONLY:
+        print("── 2번 PC 는 감정평가서만(휴대폰 데이터) — 명세서 · 서류 보관은 1번 PC", flush=True)
+        finish_kapa(kapa, kapa_end)
+        return
     # 11/26 대표님: 2번 PC 는 한도 · 시간 몫 없이 계속(polite.uncapped) — 다음 차례(매시 10분) 2분 전까지만
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=8)
     # 11/26 밤 지시 1126a: 매각물건명세서 원본 먼저 — 한 차례 최대 SPEC_MINUTES분, 남는 시간은 서류 보관
@@ -403,10 +410,23 @@ def main() -> None:
             except Exception:  # noqa: BLE001
                 used = share
             left = share - used
-            if left >= 20:
-                print(f"── 지난 명세서 · 남는 몫 {left}번(1번 PC)", flush=True)
-                until = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+            until = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+            if DOCS_PC_KAPA_ONLY and left >= 20:
+                # 12/1: 2번 PC 대신 급한 명세서(입찰 7일 안)부터
+                print(f"── 급한 명세서 · 남는 몫 {left}번(1번 PC — 2번 PC 는 감정평가서만)", flush=True)
                 env = dict(os.environ, AUCS_STEP_REQ=str(left), AUCS_DEADLINE=str(until.timestamp()))
+                if _call([sys.executable, "-m", "aucs_workers.collectors.court_spec"], env, until) != 0:
+                    print("   급한 명세서 멈춤 — 다음 차례에 이어서", flush=True)
+                try:
+                    used = int(Polite(site="court", jitter=False)._load()[1].get("hours", {}).get(f"{datetime.now():%H}", 0))
+                except Exception:  # noqa: BLE001
+                    used = share
+                left = share - used
+            if left >= 20 and datetime.now() < until - timedelta(minutes=2):
+                print(f"── 지난 명세서 · 남는 몫 {left}번(1번 PC)", flush=True)
+                env = dict(os.environ, AUCS_STEP_REQ=str(left), AUCS_DEADLINE=str(until.timestamp()))
+                if DOCS_PC_KAPA_ONLY:
+                    env["AUCS_SPEC_ALL"] = "1"
                 cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"]
                 if _call(cmd, env, until) != 0:
                     print("   지난 명세서 멈춤 — 다음 차례에 이어서", flush=True)

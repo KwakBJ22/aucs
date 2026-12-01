@@ -361,8 +361,10 @@ def open_and_catch(
             return
         ctype = str(res.headers.get("content-type") or "")
         kapa.append(f"  ← {res.status} {ctype[:40]} {res.url[:120]}")
-        if "pdf" in ctype.lower() and res.url not in seen:
-            seen.append(res.url)
+        if "pdf" in ctype.lower():
+            OPENED[res.url] = res  # 12/1: 브라우저가 이미 받은 PDF — 다시 받지 않고 이것을 씀
+            if res.url not in seen:
+                seen.append(res.url)
 
     def on_console(msg: Any) -> None:
         kapa.append(f"  console {msg.type}: {str(msg.text)[:160]}")
@@ -458,8 +460,23 @@ def open_court(page: Any) -> None:
             page.wait_for_timeout(20000)
 
 
+OPENED: dict[str, Any] = {}  # 브라우저가 연 PDF 응답(주소 → 응답)
+
+
 def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
-    """잡은 PDF 주소를 같은 브라우저 세션으로 받음(브라우저가 방금 연 것과 같은 주소)."""
+    """잡은 PDF 를 가져옴 — 12/1: 브라우저가 이미 받은 것이 있으면 그대로 씀(같은 PDF 를 두 번 받아 휴대폰 데이터가 두 배였음),
+    없거나 비었으면 같은 브라우저 세션으로 한 번 받음."""
+    res = OPENED.pop(url, None)
+    OPENED.clear()
+    if res is not None:
+        try:
+            b0 = res.body()
+            if b0[:4] == b"%PDF":
+                if probe is not None:
+                    probe.append(f"브라우저가 받은 것 씀 {len(b0)}B")
+                return bytes(b0)
+        except Exception:  # noqa: BLE001 — 못 읽으면 아래에서 한 번 받음
+            pass
     r = page.context.request.get(url, timeout=90000)  # 11/30: 3분 → 90초(답 없는 PDF 에 오래 매이지 않게)
     b = r.body()
     if probe is not None:
@@ -584,6 +601,15 @@ def main() -> None:
         with sync_playwright() as p:
             browser = launch_chrome(p, headless=a.headless, offscreen=not a.show)
             ctx = browser.new_context(accept_downloads=True)
+            # 12/1 대표님 「데이터 줄였다며」: 11/29 사진 · 글꼴 막기(lean_context)가 이 창에는 빠져 있었음 →
+            #   법원 화면의 사진 · 글꼴 · 동영상은 막음. 캡차(KAPA · 구글)의 그림은 사람이 풀어야 하므로 막지 않음
+            ctx.route(
+                "**/*",
+                lambda route: route.abort()
+                if route.request.resource_type in ("image", "font", "media")
+                and not any(k in route.request.url for k in ("kapanet", "google", "gstatic", "recaptcha"))
+                else route.continue_(),
+            )
             page = ctx.new_page()
             page.set_default_timeout(60000)  # 11/29: 화면 하나가 답이 없어도 1분이면 끊고 다음 사건으로(캡차 기다림은 따로)
             probe: list[str] | None = [] if a.probe else None
