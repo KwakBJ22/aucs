@@ -533,7 +533,25 @@ def pause(hourly: bool, polite: Polite) -> None:
         polite.between_cases()
 
 
+def no_quick_edit() -> None:
+    """12/2: 윈도 파워쉘 창을 마우스로 누르면(빠른 편집 · 글 고르기) 프로그램이 글을 쓰다 멈춰 섬 — 캡차를 풀어도 안 넘어갔고
+    Ctrl+C(고르기 풀림)를 누르니 넘어감. 이 창에서는 빠른 편집을 끔."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        h = k32.GetStdHandle(-10)  # 입력
+        mode = ctypes.c_uint32()
+        if k32.GetConsoleMode(h, ctypes.byref(mode)):
+            k32.SetConsoleMode(h, (mode.value & ~0x0040) | 0x0080)  # 빠른 편집 끔 · 확장 플래그
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main() -> None:
+    no_quick_edit()
     ap = argparse.ArgumentParser()
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--show", action="store_true", help="창을 화면 안에 띄움")
