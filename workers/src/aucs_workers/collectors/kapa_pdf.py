@@ -154,8 +154,9 @@ def miss_due(rec: dict[str, Any] | None, sale: date | None, now: datetime) -> bo
     at = datetime.fromisoformat(rec["at"])
     days = (now.date() - at.date()).days
     if rec.get("kind") == "none":
-        soon = sale is not None and (sale - now.date()).days <= 3
-        return days >= (1 if soon else 2)
+        # 12/2 대표님: 「없음」 사건은 법원 화면에 감정평가서 단추부터 없음(직접 확인) — 다시 묻지 않고 뺌
+        #   (처음 「없음」일 때 30초 뒤 한 번 더 묻는 「가짜 없음」 확인은 그대로)
+        return False
     n = int(rec.get("n", 1))
     if n <= 1:
         return now - at >= timedelta(hours=1)
