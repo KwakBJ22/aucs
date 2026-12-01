@@ -607,7 +607,9 @@ def main() -> None:
         t0 = time.time()
         missed = load_missed(today)
         want = 1 if a.probe else (left if a.hourly else DAY_MAX)
-        todo = [t for t in targets(conn, today, want + len(missed), part) if miss_due(missed.get(t[0]), t[2], datetime.now())][:want]
+        cand = [t for t in targets(conn, today, want + len(missed), part) if miss_due(missed.get(t[0]), t[2], datetime.now())]
+        # 12/2 대표님: 아침에 「없음」 다시 묻기가 맨 앞에 몰려 새 감정평가서를 못 받음 → 처음 묻는 사건 먼저, 다시 묻는 사건은 뒤에
+        todo = ([t for t in cand if t[0] not in missed] + [t for t in cand if t[0] in missed])[:want]
         if a.case:
             todo = [
                 t for t in targets(conn, date.today(), 100000) if t[0] == f"{a.case[0]}-{a.case[1]}"
