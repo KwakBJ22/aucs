@@ -77,7 +77,8 @@ BLOCK_MARKS = ("비정상적인 접근", "Too Many Requests", "보안정책에 �
 # 11/30 대표님: 막힘은 단계가 있음 — 캡차(1) → 「비정상적인 접근」 · 「보안정책」(2, 1~2시간이면 풀림) → 「Too Many Requests」(3, 몇 시간 넘게)
 #   2단계면 2시간 쉬었다 다시 · 3단계면 그날 멈춤. 3단계가 오지 않게 3시간 받으면 1시간 쉼
 HARD_MARK = "Too Many Requests"
-WORK_SEC, BREAK_SEC = 3 * 3600, 3600
+# 12/1: 쉼을 꼭 1시간으로 잡으면 다음 매시 차례(:10)보다 몇 초 늦게 끝나 그 차례를 건너뛰어 실제로는 2시간 쉬었음 → 55분
+WORK_SEC, BREAK_SEC = 3 * 3600, 55 * 60
 # 11/30 대표님: 1번 PC(집 인터넷 — 주소 하나)는 밤 00~06시 감정평가서를 쉼(밤새 몰아 받다 막힘). 2번 PC 는 그대로
 NIGHT_REST = (0, 6)
 
@@ -617,7 +618,7 @@ def main() -> None:
                     if not miss_due(missed.get(case_id), sale, datetime.now()):
                         continue  # 1시간 뒤 다시 묻으려고 뒤에 붙인 사건 — 아직 때가 안 됨
                     now = time.time()
-                    if now - float(budget.get("work_last") or 0) > BREAK_SEC:  # 1시간 넘게 쉬었으면 새로 셈
+                    if now - float(budget.get("work_last") or 0) > BREAK_SEC - 60:  # 쉼만큼 받지 않았으면 새로 셈
                         budget["work_since"] = now
                     budget["work_last"] = now
                     if now - float(budget["work_since"]) >= WORK_SEC:
