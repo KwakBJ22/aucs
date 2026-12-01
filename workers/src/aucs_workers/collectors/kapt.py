@@ -30,7 +30,7 @@ GOV = "https://apis.data.go.kr/1613000"
 LIST = f"{GOV}/AptListService4/getSigunguAptList4"
 BASIS = f"{GOV}/AptBasisInfoServiceV5/getAphusBassInfoV5"
 DETAIL = f"{GOV}/AptBasisInfoServiceV5/getAphusDtlInfoV5"
-GAP = 0.15
+GAP = 0.5  # 12/1: 0.15초 간격 큰 판에서 「HTTP_ERROR」가 쏟아짐
 LOG = ROOT / "logs" / "kapt.log"
 RAW = ROOT / "logs" / "kapt_raw.txt"
 HOMES = "아파트|연립"
@@ -79,26 +79,34 @@ def rows_of(d: Any) -> tuple[list[dict[str, Any]], int]:
 
 
 def get(c: httpx.Client, url: str, params: dict[str, Any]) -> tuple[list[dict[str, Any]], int]:
-    time.sleep(GAP)
-    for attempt in range(3):
+    """한 번 묻기. 12/1: 큰 판에서 2,500번 중 2,454번이 HTTP 200 + 「HTTP_ERROR」(코드 04) 껍데기로 옴(20건 시험은 모두 됨)
+    → 그 답은 빈 답이 아니라 실패로 보고 쉬었다 세 번까지 다시 묻고, 그래도면 Stop(하루 한도만 쓰지 않게)."""
+    for attempt in range(4):
+        time.sleep(GAP if attempt == 0 else 5 * attempt)
         try:
             r = c.get(url, params=params)
-            break
         except httpx.HTTPError:
-            time.sleep(3 * (attempt + 1))
-    else:
-        raise Stop(f"연결 실패 {url}")
-    text = (r.text or "").strip()
-    if r.status_code != 200 or not text.startswith("{"):
-        raise Stop(f"HTTP {r.status_code} {text[:200]}")
-    d = json.loads(text)
-    head = (d.get("response") or d).get("header") or {}
-    if str(head.get("resultCode") or "00") not in ("00", "0", "000"):
-        raise Stop(f"오류 {head.get('resultCode')} {head.get('resultMsg')}")
-    rows, total = rows_of(d)
-    if not rows:
-        RAW.write_text(text[:3000], encoding="utf-8")  # 빈 답은 원문을 남김
-    return rows, total
+            continue
+        text = (r.text or "").strip()
+        if not text.startswith("{"):
+            raise Stop(f"HTTP {r.status_code} {text[:200]}")
+        d = json.loads(text)
+        err = (d.get("OpenAPI_ServiceResponse") or {}).get("cmmMsgHeader") or {}
+        if err:
+            if str(err.get("returnReasonCode")) == "22" or r.status_code == 429:
+                raise Stop(f"하루 한도 {err.get('errMsg')}")
+            RAW.write_text(text[:3000], encoding="utf-8")
+            continue  # 04 HTTP_ERROR 등 — 쉬었다 다시
+        if r.status_code != 200:
+            raise Stop(f"HTTP {r.status_code} {text[:200]}")
+        head = (d.get("response") or d).get("header") or {}
+        if str(head.get("resultCode") or "00") not in ("00", "0", "000"):
+            raise Stop(f"오류 {head.get('resultCode')} {head.get('resultMsg')}")
+        rows, total = rows_of(d)
+        if not rows:
+            RAW.write_text(text[:3000], encoding="utf-8")  # 빈 답은 원문을 남김
+        return rows, total
+    raise Stop(f"네 번 물어도 오류 — {url.rsplit('/', 1)[-1]} {params.get('kaptCode', params.get('sigunguCode'))}")
 
 
 _JIBUN = re.compile(r"\s(산?\d{1,4}(?:-\d{1,4})?)(?:\s|$|,)")
