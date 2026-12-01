@@ -33,7 +33,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from aucs_workers.collectors.appraisal_folder import upload
-from aucs_workers.collectors.browser import launch_chrome
+from aucs_workers.collectors.browser import launch_chrome, save_data
 from aucs_workers.collectors.court_docs import JS_POST
 from aucs_workers.collectors.parse import checksum
 from aucs_workers.collectors.polite import DailyLimitReached, Polite
@@ -603,13 +603,7 @@ def main() -> None:
             ctx = browser.new_context(accept_downloads=True)
             # 12/1 대표님 「데이터 줄였다며」: 11/29 사진 · 글꼴 막기(lean_context)가 이 창에는 빠져 있었음 →
             #   법원 화면의 사진 · 글꼴 · 동영상은 막음. 캡차(KAPA · 구글)의 그림은 사람이 풀어야 하므로 막지 않음
-            ctx.route(
-                "**/*",
-                lambda route: route.abort()
-                if route.request.resource_type in ("image", "font", "media")
-                and not any(k in route.request.url for k in ("kapanet", "google", "gstatic", "recaptcha"))
-                else route.continue_(),
-            )
+            save_data(ctx, keep_images=("kapanet", "google", "gstatic", "recaptcha"))  # 화면 파일은 PC 보관분(12/1)
             page = ctx.new_page()
             page.set_default_timeout(60000)  # 11/29: 화면 하나가 답이 없어도 1분이면 끊고 다음 사건으로(캡차 기다림은 따로)
             probe: list[str] | None = [] if a.probe else None
