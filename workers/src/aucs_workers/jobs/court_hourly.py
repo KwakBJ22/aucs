@@ -9,6 +9,7 @@
     uv run python -m aucs_workers.jobs.court_hourly
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -312,6 +313,25 @@ def _call(cmd: list[str], env: dict[str, str], until: datetime) -> int:
         return 124
 
 
+def kapa_resting() -> bool:
+    """이 PC 감정평가서가 지금 쉬는 중인지(3시간 받고 쉼 · 막힘 뒤 쉼 · 오늘 멈춤 · 하루 한도 다 씀)."""
+    logs = LOCK.parent
+    try:
+        b = json.loads((logs / "kapa_budget.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        b = {}
+    now = time.time()
+    if max(float(b.get("rest_until") or 0), float(b.get("break_until") or 0)) > now:
+        return True
+    ws, wl = float(b.get("work_since") or 0), float(b.get("work_last") or 0)
+    if ws and now - wl < 55 * 60 and now - ws >= 3 * 3600:  # 이번 차례 첫 건에서 3시간이 차 쉬게 될 것
+        return True
+    blocked = logs / "kapa_blocked.txt"
+    if blocked.exists() and datetime.fromtimestamp(blocked.stat().st_mtime).date() == datetime.now().date():
+        return True
+    return b.get("date") == datetime.now().date().isoformat() and int(b.get("count") or 0) >= int(b.get("cap") or 10**9)
+
+
 def docs_main() -> None:
     """2번 PC: 감정평가서 원본(뒤에서) · 명세서 원본(입찰 7일 안) → 서류 보관."""
     heartbeat()
@@ -319,10 +339,13 @@ def docs_main() -> None:
         run_nationwide()
         return
     kapa, kapa_end = start_kapa()
-    if DOCS_PC_KAPA_ONLY:
+    if DOCS_PC_KAPA_ONLY and not kapa_resting():
         print("── 2번 PC 는 감정평가서만(휴대폰 데이터) — 명세서 · 서류 보관은 1번 PC", flush=True)
         finish_kapa(kapa, kapa_end)
         return
+    if DOCS_PC_KAPA_ONLY:
+        # 12/2 대표님 「쉬는 동안 법원 다른 정보 수집을 돌려 — 아깝잖아, 꽉 채우도록」
+        print("── 감정평가서가 쉬는 중 — 그동안 법원 다른 서류(2번 PC)", flush=True)
     # 11/26 대표님: 2번 PC 는 한도 · 시간 몫 없이 계속(polite.uncapped) — 다음 차례(매시 10분) 2분 전까지만
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=8)
     # 11/26 밤 지시 1126a: 매각물건명세서 원본 먼저 — 한 차례 최대 SPEC_MINUTES분, 남는 시간은 서류 보관
