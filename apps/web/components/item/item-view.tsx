@@ -7,7 +7,7 @@ import { HeartButton } from "@/components/heart-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { CompareAdd, WsLink } from "@/components/item/actions";
 import { Body } from "@/components/item/body";
-import { CapLine } from "@/components/item/cap-line";
+import { CapLine, useTopCalc } from "@/components/item/cap-line";
 import { answerOf } from "@/components/item/checklist";
 import { InterestLine } from "@/components/item/interest-line";
 import { SameBuilding } from "@/components/item/same-building";
@@ -84,6 +84,9 @@ export function ItemView({ d, reg, pc }: { d: ItemDetail; reg: MyReg; pc: boolea
   }, []);
   const id = encodeURIComponent(d.item_id);
   const closed = Boolean(d.outcome?.closed);
+  const top = useTopCalc(d.item_id, !closed); // 손해 안 보는 선 · 최저가에 사면 필요한 현금 — 호출 한 번
+  const worthQ = d.questions.find((q) => q.key === "worth");
+  const range = worthQ?.body.range_krw as [number, number] | null | undefined;
   const title = `${d.place} ${d.building ?? d.usage ?? ""}`.trim();
 
   // 휴대폰은 맨 위 줄에 매각기일이 있어 숫자 칸에서는 뺌
@@ -98,11 +101,25 @@ export function ItemView({ d, reg, pc }: { d: ItemDetail; reg: MyReg; pc: boolea
           ],
         ] as [string, React.ReactNode][])
       : []),
-    [t.pc.appraisal, won(d.appraisal_krw)],
+    // 12/3 대표님 「봐도 뭐가 다른지 모름」: 진행 물건은 감정가 · 보증금(어디나 있는 숫자) 대신 옥스만의 두 숫자.
+    // 감정가는 값 옆 한 줄, 보증금은 「얼마가 드나」에. 값이 없는 칸은 안 냄(모름을 드러내지 않음)
     ...(closed
-      ? []
+      ? ([[t.pc.appraisal, won(d.appraisal_krw)]] as [string, React.ReactNode][])
       : ([
-          [t.pc.deposit, won(d.deposit_krw)],
+          ...(range
+            ? [
+                [
+                  t.pc.expect,
+                  <>
+                    {range[0] === range[1] ? won(range[0]) : `${won(range[0])} ~ ${won(range[1])}`}
+                    {worthQ?.body.assume_risk && (
+                      <span className="sub fs-xs d-block">{t.pc.expectAssume}</span>
+                    )}
+                  </>,
+                ],
+              ]
+            : []),
+          ...(top.d?.at_min_cash_krw != null ? [[t.pc.atMin, won(top.d.at_min_cash_krw)]] : []),
           [
             t.nextRound,
             d.next_round.min_price_krw ? (
@@ -200,11 +217,17 @@ export function ItemView({ d, reg, pc }: { d: ItemDetail; reg: MyReg; pc: boolea
         <div className="item-price">
           {won(d.min_price_krw)}{" "}
           <span className="item-price-sub">
-            {pc ? t.panel.priceLabel(d.min_rate) : `${copy.card.ofAppraisal} ${d.min_rate}%`}
+            {closed
+              ? pc
+                ? t.panel.priceLabel(d.min_rate)
+                : `${copy.card.ofAppraisal} ${d.min_rate}%`
+              : t.pc.priceSub(won(d.appraisal_krw), d.min_rate, pc)}
             {d.failed_count ? ` · ${copy.card.failedOf(d.failed_count, d.price_round)}` : ""}
           </span>
         </div>
-        {!closed && <CapLine id={d.item_id} minPrice={d.min_price_krw} />}
+        {!closed && (
+          <CapLine id={d.item_id} minPrice={d.min_price_krw} d={top.d} homes={top.homes} />
+        )}
         {/* 휴대폰(11/23 M-Detail): 판정 판을 값 바로 아래 · PC 는 숫자 칸 아래 그대로 */}
         {!pc && verdict}
         <div className="band-grid tiles mt-14">

@@ -2,6 +2,7 @@
 
 import re
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any
 
 from aucs_rules.bid_deposit import deposit_krw
@@ -36,7 +37,8 @@ select i.item_id, c.court_code, c.case_no, i.sale_date, i.usage_name, i.sido, i.
        (a.result -> 'market' ->> 'price_krw')::numeric as market_krw,
        coalesce((select json_object_agg(d.data_kind, d.status) from analysis.item_data_status d where d.item_id = i.item_id), '{{}}') as data_status,
        (select p.path from core.item_photos p where p.case_id = i.case_id order by p.seq limit 1) as photo,
-       (a.result -> 'cash_need') ? 'notax' as cash_notax
+       (a.result -> 'cash_need') ? 'notax' as cash_notax,
+       a.result -> 'sale_rate' as sale_rate, a.result -> 'court_cell' as court_cell, a.result -> 'new_item' as new_item
 from core.items i
 join core.cases c using (case_id)
 {ANALYSIS_JOIN}
@@ -90,6 +92,31 @@ def rate_pct(mn: int | None, app: int | None) -> float | None:
     return round(x) if x >= 1 else round(x, 1)
 
 
+@lru_cache(maxsize=2)
+def _reduction(today: date) -> dict[str, Any]:
+    """법원별 유찰 저감률(picks.reduction_table) — 카드마다 DB 를 묻지 않게 하루 한 번(12/3)."""
+    from aucs_api.services.picks import reduction_table  # picks 가 이 파일을 불러서 안에서
+
+    return reduction_table(today)
+
+
+def expect_krw(r: dict[str, Any], today: date) -> list[int] | None:
+    """카드 「예상 낙찰」(12/3 대표님 — 목록에서부터 옥스만의 숫자): 상세 「얼마짜리인가」 범위와 같은 셈(worth) 한 곳.
+    상세가 범위를 안 내는 물건(처음 나온 물건 · 사례 부족)과 떠안는 돈이 있을 수 있는 물건은 카드에도 안 냄."""
+    from aucs_api.services.item_worth import worth
+
+    app, sigs = r.get("appraisal_krw"), r.get("signals") or []
+    if not app or not r.get("sale_rate"):
+        return None
+    if any(s.get("ftype") == "T1" and s.get("level") in ("fatal", "high") for s in sigs):
+        return None
+    red = _reduction(today).get(r.get("court_code") or "")
+    _, _, rate = worth(r, sigs, "", red["pct"] if red else None)
+    if not rate:
+        return None
+    return [int(app * rate["p25"] / 100), int(app * rate["p75"] / 100)]
+
+
 def card(r: dict[str, Any], today: date) -> dict[str, Any]:
     """DB 한 줄 → 카드 한 장 (계산은 여기서 한 번만)."""
     app, mn = r["appraisal_krw"], r["min_price_krw"]
@@ -132,6 +159,7 @@ def card(r: dict[str, Any], today: date) -> dict[str, Any]:
         "photo": photo_url(r.get("photo")),  # 카드 왼쪽 사진(없으면 화면이 종류 아이콘, 11/9)
         # 용도 확인 안 됨 — 「가진 현금」 비교에 취득세가 빠짐(11/18)
         "cash_notax": bool(r.get("cash_notax")),
+        "expect_krw": expect_krw(r, today),
         # 역(11/12): 모아보기는 SQL 에 이미 있고, 목록·지도는 attach_stations 가 나중에 붙임
         "station": near_station(r.get("station_name"), r.get("station_line"), r.get("station_m")),
     }

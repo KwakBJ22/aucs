@@ -22,7 +22,7 @@ export function OutcomeBand({ d }: { d: ItemDetail }) {
   const sub = sold
     ? o.expected
       ? o.within
-        ? t.within
+        ? t.within(won(o.expected[0]), won(o.expected[1]))
         : t.outside(won(o.expected[0]), won(o.expected[1]))
       : null
     : o.code === "failed"
@@ -31,7 +31,9 @@ export function OutcomeBand({ d }: { d: ItemDetail }) {
   return (
     <div className="bg-panel r-14 py-12 px-14 mt-10" role="status">
       <div className="fs-base fw-7">{main}</div>
-      {sub && <div className="sub fs-sm mt-2">{sub}</div>}
+      {sub && (
+        <div className={`fs-sm fw-6 mt-2 ${sold && o.within ? "c-green" : "c-faint"}`}>{sub}</div>
+      )}
       {o.closed && (
         <Link href={`/find?q=${encodeURIComponent(complexName(d))}`} className="link">
           {t.sameComplex}

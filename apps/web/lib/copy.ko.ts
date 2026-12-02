@@ -58,8 +58,9 @@ export const copy = {
     other: (date: string, text: string) => `${date} ${text}`,
     failedNext: "다음 기일은 아직 안 잡혔어요",
     unknown: "매각 결과를 받는 중이에요",
-    within: "옥스 예상 범위 안",
-    outside: (lo: string, hi: string) => `옥스 예상 ${lo}~${hi} 밖`,
+    // 12/3: 예상 범위를 늘 보여 줌 — 맞혔는지 방문자가 바로 봄
+    within: (lo: string, hi: string) => `옥스 예상 ${lo}~${hi} · 범위 안에 팔렸어요`,
+    outside: (lo: string, hi: string) => `옥스 예상 ${lo}~${hi} · 범위 밖`,
     sameComplex: "같은 단지 다른 물건 보기",
   },
   leave: {
@@ -311,6 +312,8 @@ export const copy = {
   },
   card: {
     cashNoTax: "용도 확인 필요 · 가진 현금 비교에 취득세가 빠졌어요",
+    // 12/3 대표님: 목록에서부터 옥스만의 숫자 — 상세 예상 범위와 같은 값
+    expect: (lo: string, hi: string) => (lo === hi ? `예상 낙찰 ${lo}` : `예상 낙찰 ${lo}~${hi}`),
     belowAppraisal: (x: string) => `감정가보다 ${x} 낮음`,
     deposit: (x: string) => `보증금 ${x}`,
     failed: (n: number) => `유찰 ${n}`,
@@ -1639,6 +1642,12 @@ export const copy = {
     pc: {
       sale: "매각기일",
       appraisal: "감정가",
+      // 12/3: 맨 위 칸을 어디나 있는 숫자(감정가 · 보증금) 대신 옥스만의 숫자로
+      expect: "예상 낙찰",
+      expectAssume: "떠안는 돈 빼고",
+      atMin: "최저가에 사면 필요한 현금",
+      priceSub: (app: string, rate: number | null, pc: boolean) =>
+        `${pc ? "최저가 · " : ""}감정가 ${app}의 ${rate ?? "-"}%`,
       min: "최저가",
       failed: "유찰",
       none: "없음",

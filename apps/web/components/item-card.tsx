@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { HeartButton } from "./heart-button";
 import { copy } from "@/lib/copy.ko";
-import { dday, won } from "@/lib/format";
+import { dday, won, wonShort } from "@/lib/format";
 import { DDay } from "@/components/dday";
 import type { ItemCard as Card } from "@/lib/api/items";
 
@@ -115,6 +115,11 @@ export function ItemCard({ c, why }: { c: Card; why?: string }) {
             {c.failed_count ? ` · ${t.failedOf(c.failed_count, c.price_round)}` : ""}
           </span>
         </div>
+        {c.expect_krw && (
+          <div className="ic-why c-blue-text ellipsis">
+            {t.expect(wonShort(c.expect_krw[0]), wonShort(c.expect_krw[1]))}
+          </div>
+        )}
         <div className="mt-6">{onbid ? <OnbidLine c={c} /> : <Chip c={c} />}</div>
         {c.station && (
           <div className="ic-note ellipsis">
