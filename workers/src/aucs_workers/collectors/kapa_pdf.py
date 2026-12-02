@@ -762,10 +762,30 @@ def main() -> None:
                         # 11/29 대표님: 40~50건째쯤 「없음」이 뜨는 것이 실은 막힘(캡차 비슷)일 수 있음 → 30초 뒤 한 번 더 물어
                         #   받히면 「가짜 없음」으로 적음(kapa_assist.log) — 몇 건째에 생기는지 세려고
                         page.wait_for_timeout(30000)
-                        again = polite.call(
-                            lambda i=info, k=n: {"ok": True, "url": open_and_catch(page, i, k + 10000, probe, False)},
-                            f"{case_id} 감정평가서 다시",
-                        )
+                        try:
+                            again = polite.call(
+                                lambda i=info, k=n: {"ok": True, "url": open_and_catch(page, i, k + 10000, probe, False)},
+                                f"{case_id} 감정평가서 다시",
+                            )
+                        except DailyLimitReached:
+                            print("요청 한도(하루) — 다음에 이어서")
+                            break
+                        except KapaBlocked as e2:  # 다시 묻다 막힘 — 그날 멈춤(12/3 규칙)
+                            if not budget.get("blocked"):
+                                budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
+                            mark_hard_block(conn)
+                            BLOCKED.parent.mkdir(exist_ok=True)
+                            BLOCKED.write_text(f"{today} {case_id} {e2} (다시 묻다 막힘)\n", encoding="utf-8")
+                            save_budget(budget)
+                            print(f"   {e2} — 오늘은 멈춤, 내일 다시")
+                            log_assist(a.assist, f"끝 · 막힘(다시 묻다) · 모두 {got}건 · 오늘은 멈춤")
+                            notify_phone(f"{pc_name()} 감정평가서 오늘 멈춤", f"{time.strftime('%H:%M')} · 막힘 — 오늘은 멈춤(받은 {got}건), 내일 다시")
+                            break
+                        except Exception as e2:  # noqa: BLE001 — 12/3: 다시 묻다 「Failed to fetch」(인터넷 끊김)로 창이 끝났음 → 「없음」대로 두고 계속
+                            if "closed" in str(e2).lower():
+                                raise
+                            print(f"   {case_id} 다시 묻기 실패({type(e2).__name__}) — 「없음」으로 두고 다음", flush=True)
+                            again = {"url": NO_APPRAISAL}
                         fake = bool(again.get("url")) and again.get("url") != NO_APPRAISAL
                         log_assist(True, f"{case_id} 「없음」 → 30초 뒤 다시 물음: {'받힘(가짜 없음)' if fake else '그래도 없음'} · {got}건째 뒤")
                         if fake:
