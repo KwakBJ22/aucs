@@ -712,16 +712,16 @@ def main() -> None:
                         first = not budget.get("blocked")
                         if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
                             budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
-                        if e.hard or budget.get("resumed"):  # 3단계 · 또는 쉬었다 다시 받다가 또 막힘 — 그날은 멈춤
-                            if e.hard:
-                                mark_hard_block(conn)
+                        # 12/3 대표님: 「비정상적인 접근」(2단계)도 그날은 쉼 — 「Too Many Requests」(3단계)까지 가서 사흘을 못 받았음
+                        if True:
+                            mark_hard_block(conn)  # 다른 PC 가 그날 이 몫까지
                             BLOCKED.parent.mkdir(exist_ok=True)
-                            BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '두 번째 막힘'})\n", encoding="utf-8")
+                            BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '2단계'})\n", encoding="utf-8")
                             budget.pop("rest_until", None)
                             save_budget(budget)
-                            print(f"   {e} — {'3단계라' if e.hard else '다시 받다가 또 막혀'} 오늘은 멈춤, 내일 다시")
-                            log_assist(a.assist, f"끝 · {'3단계 막힘' if e.hard else '두 번째 막힘'} · 모두 {got}건 · 오늘은 멈춤")
-                            notify_phone(f"{pc_name()} 감정평가서 오늘 멈춤", f"{time.strftime('%H:%M')} · {'Too Many Requests' if e.hard else '쉬었다 받다가 또 막힘'} — 오늘은 멈춤(받은 {got}건), 내일 다시")
+                            print(f"   {e} — {'3단계라' if e.hard else '2단계라'} 오늘은 멈춤, 내일 다시")
+                            log_assist(a.assist, f"끝 · {'3단계 막힘' if e.hard else '2단계 막힘'} · 모두 {got}건 · 오늘은 멈춤")
+                            notify_phone(f"{pc_name()} 감정평가서 오늘 멈춤", f"{time.strftime('%H:%M')} · {'Too Many Requests' if e.hard else '비정상적인 접근'} — 오늘은 멈춤(받은 {got}건), 내일 다시")
                             break
                         budget["rest_until"] = time.time() + BLOCK_REST_SEC
                         save_budget(budget)
