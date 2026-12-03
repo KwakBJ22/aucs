@@ -128,3 +128,16 @@ def test_released_lease_hides_tax_first_and_doubt() -> None:
     assert {"risk.tax_first", "risk.tenant_doubt"} <= ids
     ids = {s.rule_id for s in signals({**f, "lease_reg_released": ["주택도시보증공사 … 포기"]})}
     assert "risk.tax_first" not in ids and "risk.tenant_doubt" not in ids
+
+
+def test_tenant_power_deposit_over_min_and_unknown() -> None:
+    """12/3 부천 2025타경33015: 보증금 7,900만 > 최저가 5,810만 → 높음 · 보증금 모르는 세대는 그렇다고."""
+    from aucs_rules.risk import signals
+
+    tp = {"n": 2, "deposit_krw": 79_000_000, "unclaimed": False, "lease_known": True, "unknown_n": 1,
+          "min_price_krw": 58_100_000}  # fmt: skip
+    s = next(x for x in signals({"tenant_power": tp}) if x.rule_id == "risk.tenant_power")
+    assert s.level == "high" and "1명은 보증금 모름" in s.title and "최저가보다 많아" in s.title
+    s = next(x for x in signals({"tenant_power": {**tp, "min_price_krw": 90_000_000, "unknown_n": 0}})
+             if x.rule_id == "risk.tenant_power")  # fmt: skip
+    assert s.level == "mid" and "모름" not in s.title

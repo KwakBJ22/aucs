@@ -106,6 +106,11 @@ def signals(f: dict[str, Any]) -> list[Signal]:
                    or f.get("lease_registration_with_power")):  # fmt: skip
         # 11/25 점검: 전입일이 말소기준보다 앞선 임차인 — 비고에 「인수」가 없어도 대항력은 있음
         dep = f" · 보증금 {man_text(tp['deposit_krw'])}" if tp.get("deposit_krw") else ""
+        if dep and tp.get("unknown_n"):  # 12/3: 아는 금액만 더한 것 — 모르는 세대가 있으면 그렇다고
+            dep += f"(그 밖 {tp['unknown_n']}명은 보증금 모름)"
+        # 12/3(부천 2025타경33015 — 보증금 7,900만 · 최저가 5,810만): 보증금이 최저가보다 많으면 어느 값에 사도
+        # 보증금만큼은 들어감 → 떠안는 돈이 거의 확실해 「높음」(추천 · 가진 현금에서도 빠짐)
+        over_min = bool(tp.get("deposit_krw") and tp.get("min_price_krw") and tp["deposit_krw"] >= tp["min_price_krw"])
         if tp.get("multi_base"):
             title, lv = (f"목록마다 말소기준이 달라 먼저 전입했을 수 있는 임차인 {tp['n']}명{dep} — "
                          "매각물건명세서로 그 건물의 말소기준 확인"), "mid"  # fmt: skip
@@ -116,6 +121,9 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             title, lv = f"말소기준보다 먼저 전입한 임차인 {tp['n']}명{dep} — 배당요구가 없어 보증금을 떠안을 수 있어요 · 매각물건명세서 확인", "high"
         else:
             title, lv = f"말소기준보다 먼저 전입한 임차인 {tp['n']}명{dep} — 배당에서 다 못 받은 보증금은 떠안아요 · 매각물건명세서 확인", "mid"
+            if over_min:
+                title, lv = (f"말소기준보다 먼저 전입한 임차인 {tp['n']}명{dep} — 보증금이 최저가보다 많아 낙찰가와 상관없이 "
+                             "보증금만큼은 들어가요(모자란 돈은 낙찰자가 떠안음) · 매각물건명세서 확인"), "high"  # fmt: skip
         add("risk.tenant_power", lv, title, Status.NEEDS_CHECK, **tp)
     if f.get("lien_reported"):
         add("risk.lien", "fatal", "유치권 신고")

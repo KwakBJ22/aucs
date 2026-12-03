@@ -22,7 +22,7 @@ def test_guarantor_merged_into_tenant() -> None:
     ts = [Tenant(move_in_date=r["move_in_date"], claim_date=r["claim_date"], deposit_krw=r["deposit_krw"],
                  has_lease_registration=r["has_lease_registration"]) for r in out]  # fmt: skip
     tp = power_tenants(ts, date(2023, 1, 1))
-    assert tp == {"n": 1, "deposit_krw": 148_000_000, "unclaimed": False, "lease_known": True}
+    assert tp == {"n": 1, "deposit_krw": 148_000_000, "unclaimed": False, "lease_known": True, "unknown_n": 0}
 
 
 def test_guarantor_alone_kept() -> None:

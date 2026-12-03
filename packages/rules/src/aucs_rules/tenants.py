@@ -52,6 +52,8 @@ def power_tenants(tenants: list[Tenant], base_date: date | None) -> dict[str, An
         "unclaimed": any(t.claim_date is None and not t.has_lease_registration and t.deposit_krw for t in power),
         # 보증금 · 확정일자 · 배당요구가 다 없는 세대는 소유자 가족 · 무상 거주일 때가 많음 → 「확인」으로만(11/25 표본)
         "lease_known": any(t.deposit_krw or t.fixed_date or t.claim_date or t.has_lease_registration for t in power),
+        # 12/3(부천 2025타경33015): 보증금을 모르는 세대 수 — 아는 금액만 더해 「보증금 7,900만」이 전부처럼 보였음
+        "unknown_n": sum(1 for t in power if not t.deposit_krw),
     }
 
 

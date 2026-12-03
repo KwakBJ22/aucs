@@ -846,7 +846,7 @@ def analyze_item(
     if not tp and len(bases) > 1 and (tp := power_tenants(ts, bases[-1])):
         tp = {**tp, "multi_base": True}
     if tp:
-        facts["tenant_power"] = tp
+        facts["tenant_power"] = {**tp, "min_price_krw": item.get("min_price_krw")}  # 12/3: 보증금이 최저가보다 많은지
     # 법원 유찰 횟수가 아니라 지금 최저가가 감정가에서 몇 번 내린 값인가(0077, 11/24)
     eff_failed = effective_failed(
         item["failed_count"], item["appraisal_krw"], item["min_price_krw"], item.get("price_round")
