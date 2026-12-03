@@ -531,6 +531,17 @@ def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
     return bytes(b) if b[:4] == b"%PDF" else None
 
 
+def clean_text(v: Any) -> Any:
+    """12/4: PDF 에서 읽은 글에 깨진 글자(외짝 surrogate)가 섞여 저장(checksum · DB)하다 창이 끝났음 → 못 쓰는 글자는 빼고 저장."""
+    if isinstance(v, str):
+        return v.encode("utf-8", "replace").decode("utf-8").replace("?\ufffd", "?")
+    if isinstance(v, dict):
+        return {k: clean_text(x) for k, x in v.items()}
+    if isinstance(v, list | tuple):
+        return [clean_text(x) for x in v]
+    return v
+
+
 def log_assist(on: bool, line: str) -> None:
     """--assist 시험 기록 한 줄(logs/kapa_assist.log) — 캡차 한 번 풀 때마다 몇 건 되는지."""
     if not on:
@@ -873,7 +884,7 @@ def main() -> None:
                         pause(a.hourly, polite)
                         continue
                     misses = 0
-                    data = {"no": info["aeeWevlNo"], **read_pdf(pdf)}
+                    data = clean_text({"no": info["aeeWevlNo"], **read_pdf(pdf)})
                     conn.execute(
                         "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,'appraisal_pdf',%s,%s) on conflict do nothing",
                         (case_id, Jsonb(data), checksum(data)),
