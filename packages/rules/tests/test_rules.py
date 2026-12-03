@@ -117,3 +117,14 @@ def test_small_lease_from_rule_table_rows() -> None:
         ).value
         == 55_000_000
     )
+
+
+def test_released_lease_hides_tax_first_and_doubt() -> None:
+    """12/3 강서 2026타경4644: HUG 가 잔액 반환청구권 포기 · 말소 조건이면 세금 순위 · 가짜 임차인 신호를 안 냄."""
+    from aucs_rules.risk import signals
+
+    f = {"tax_before_tenant": "high", "tenant_doubt": {"level": "mid", "reasons": ["보증금이 집값의 90%를 넘어요"]}}
+    ids = {s.rule_id for s in signals(f)}
+    assert {"risk.tax_first", "risk.tenant_doubt"} <= ids
+    ids = {s.rule_id for s in signals({**f, "lease_reg_released": ["주택도시보증공사 … 포기"]})}
+    assert "risk.tax_first" not in ids and "risk.tenant_doubt" not in ids

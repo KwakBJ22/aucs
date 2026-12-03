@@ -211,7 +211,10 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             else f"현황조사서에 없는 임차인 {dt['n']}명 — 법원 문건에 있어요 · 매각물건명세서 · 등기부로 확인"
         )
         add("risk.tenant_unlisted", "mid", title, Status.NEEDS_CHECK, n=dt["n"])
-    if doubt := f.get("tenant_doubt"):  # 가짜 임차인 의심(11/15) — 단정하지 않고 확인 필요로만
+    # 12/3(강서 2026타경4644): 보증기관이 잔액 반환청구권을 포기 · 말소에 동의해 떠안지 않으면 가짜 임차인 · 세금 순위는
+    # 낙찰자 몫이 아님 — tenant_power 와 같게 뺌(진행 수도권: 세금 1,389 · 가짜 의심 1,450물건이 함께 떴음)
+    released = bool(f.get("lease_reg_released"))
+    if (doubt := f.get("tenant_doubt")) and not released:  # 가짜 임차인 의심(11/15) — 단정하지 않고 확인 필요로만
         add(
             "risk.tenant_doubt",
             doubt["level"],
@@ -318,9 +321,8 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             "high",
             "상가 임차인 보증금이 보호 한도를 넘어요 — 떠안을 수 있어요",
         )
-    if tb := f.get(
-        "tax_before_tenant"
-    ):  # "high"/"mid" — 법정기일 확인 전까지 세금이 먼저라고 봄(11/11)
+    if (tb := f.get("tax_before_tenant")) and not f.get("lease_reg_released"):
+        # "high"/"mid" — 법정기일 확인 전까지 세금이 먼저라고 봄(11/11). 보증기관이 포기 · 말소동의면 안 냄(12/3)
         add(
             "risk.tax_first",
             tb if tb in ("high", "mid") else "high",

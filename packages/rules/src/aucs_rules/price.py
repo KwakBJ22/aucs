@@ -35,6 +35,18 @@ def _drop_outliers(trades: list[Trade]) -> list[Trade]:
     return [t for t in trades if lo <= t.price_krw / t.area_m2 <= hi]
 
 
+def _drop_bulk(trades: list[Trade]) -> list[Trade]:
+    """한 건물에서 같은 날 같은 값으로 3건 넘게 신고된 날(통매각 · 일괄 분양전환 등)은 그날 거래를 모두 뺌(12/3).
+    화곡동 서경팰리스 2026-02-12 11건(㎡당 약 170만 원) 때문에 주변 비슷한 집 값이 4,700만 원으로 나왔음(쌍떼포레 2026타경4644)."""
+    seen: dict[tuple[str, date, int], int] = {}
+    for t in trades:
+        if t.complex_name:
+            k = (t.complex_name, t.deal_date, t.price_krw)
+            seen[k] = seen.get(k, 0) + 1
+    bad = {(n, d) for (n, d, _), c in seen.items() if c >= 3}
+    return [t for t in trades if (t.complex_name, t.deal_date) not in bad] if bad else trades
+
+
 _UNDER = re.compile(r"지하|지층|지\s*\d+\s*층")
 
 
@@ -56,7 +68,7 @@ def market_price(
 
     11/25 점검: 지상 호 시세에 같은 넓이 지하 거래가 섞였음 → under 를 알면 지상 · 지하를 나눔.
     같은 건물 1년 넘은 거래 한 건만으로는 시세라 하지 않음(2단계는 1년 안 거래가 있거나 2건 이상일 때만)."""
-    live = [t for t in trades if not t.cancelled and t.deal_date <= as_of]
+    live = _drop_bulk([t for t in trades if not t.cancelled and t.deal_date <= as_of])
     if under is not None:
         live = [t for t in live if t.floor is None or (t.floor <= 0) == under]
     same = [
@@ -121,7 +133,7 @@ def nearby_price(
         and abs(t.area_m2 - area_m2) <= area_m2 * 0.1
         and (build_year is None or t.build_year is None or abs(t.build_year - build_year) <= 5)
     ]  # fmt: skip
-    used = _drop_outliers(pool)
+    used = _drop_outliers(_drop_bulk(pool))
     lots = {t.complex_name for t in used if t.complex_name}
     if len(used) < NEARBY_MIN or len(lots) < NEARBY_MIN_LOTS:
         return RuleResult(None, Status.UNKNOWN, "price.nearby.few", [{"n": len(used)}])
