@@ -340,9 +340,15 @@ def docs_main() -> None:
         return
     kapa, kapa_end = start_kapa()
     if DOCS_PC_KAPA_ONLY and not kapa_resting():
-        print("── 2번 PC 는 감정평가서만(휴대폰 데이터) — 명세서 · 서류 보관은 1번 PC", flush=True)
-        finish_kapa(kapa, kapa_end)
-        return
+        print("── 2번 PC 는 감정평가서만 — 감정평가서가 쉬기 시작하면 그때부터 다른 서류", flush=True)
+        # 12/3 대표님 「1시간 쉴 동안 다른 것을 항상 받도록」: 차례 중간에 쉬기 시작해도(3시간 차서 · 막혀서 · 한도)
+        #   다음 차례까지 기다리지 않고 바로 다른 서류로 — 1분마다 봄
+        stop_at = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=3)
+        while datetime.now() < stop_at and not kapa_resting():
+            time.sleep(60)
+        if not kapa_resting():
+            finish_kapa(kapa, kapa_end)
+            return
     if DOCS_PC_KAPA_ONLY:
         # 12/2 대표님 「쉬는 동안 법원 다른 정보 수집을 돌려 — 아깝잖아, 꽉 채우도록」
         print("── 감정평가서가 쉬는 중 — 그동안 법원 다른 서류(2번 PC)", flush=True)
