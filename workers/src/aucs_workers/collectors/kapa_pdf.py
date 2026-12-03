@@ -361,7 +361,17 @@ def no_appraisal(page: Any, final: bool = False) -> bool:
     # 11/29 20:50 시험: 「없음」 때는 팝업의 사건번호 · 명령회차가 비고 KAPA 열람 틀이 아예 안 열림(캡차는 KAPA 틀 안에 뜸)
     #   → KAPA 틀이 없으면 캡차가 아님. 같은 사건이 나중엔 열리기도 함(평택 2026타경189) — 사흘 뒤 다시 물음
     #   (기다리는 중에는 KAPA 틀이 아직 안 열렸을 수 있어 다 기다린 뒤에만 — final)
-    return final and not any("kapanet" in f.url for f in page.frames)
+    if final and not any("kapanet" in f.url for f in page.frames):
+        # 12/3: 2번 PC 크롬이 하얗게 빈 채로 「없음」을 7건 연달아 냈음(화면이 죽어 팝업도 KAPA 틀도 없었던 것) —
+        #   법원 화면 글이 거의 없으면 「없음」이 아니라 화면 고장 → 오류로 올려 그 사건은 1시간 뒤 다시 · 법원 화면 다시 엶
+        try:
+            body = str(page.main_frame.evaluate("document.body ? document.body.innerText : ''") or "")
+        except Exception:  # noqa: BLE001
+            body = ""
+        if len(body.strip()) < 30:
+            raise RuntimeError("법원 화면이 하얗게 비었음")
+        return True
+    return False
 
 
 def open_and_catch(
