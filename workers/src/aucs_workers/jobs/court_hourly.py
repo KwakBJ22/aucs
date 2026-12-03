@@ -301,6 +301,8 @@ PC1_SPEC_OLD_ON = True
 # 12/1 대표님 「2번 PC 휴대폰 데이터 며칠 못 써」: 2번 PC(휴대폰 핫스팟)는 감정평가서만 — 명세서 원본 · 전국 보관 조금씩 ·
 #   서류 보관은 하지 않고, 명세서 원본(급한 것 → 지난 것, 두 몫 다)은 1번 PC(집 인터넷)가 남는 몫으로. 되돌리려면 False
 DOCS_PC_KAPA_ONLY = True
+# 12/4: 지난 60일 명세서 — 1번 PC 는 자기 몫(파티션 0)만, 2번 PC 몫(1)은 2번 PC 가 감정평가서 쉬는 동안(겹쳐 받지 않게)
+PC1_SPEC_ALL = False
 
 
 def _call(cmd: list[str], env: dict[str, str], until: datetime) -> int:
@@ -360,7 +362,9 @@ def docs_main() -> None:
     # 11/29 대표님 「처음 것부터」: 급한 것이 반(25분)에 다 못 받아 입찰 4~6일 남은 물건 1,574건이 밀림(시간당 약 90건)
     # → 급한 것이 SPEC_MINUTES 를 다 쓰고, 다 받으면 남는 시간만 지난 것
     start = datetime.now()
-    spec_end = min(end, start + timedelta(minutes=SPEC_MINUTES))
+    # 12/4 대표님: 2번 PC 가 감정평가서를 쉬는 동안은 지난 60일 명세서(오래된 것부터)를 남은 시간 내내 —
+    #   다 받고 시간이 남으면 전국 보관 · 서류 보관
+    spec_end = end if DOCS_PC_KAPA_ONLY else min(end, start + timedelta(minutes=SPEC_MINUTES))
     for extra, label in (([], "급한 것"), (["--old"], "지난 것")):
         if label == "지난 것":
             if not SPEC_OLD_ON or datetime.now() >= spec_end - timedelta(minutes=1):
@@ -457,7 +461,7 @@ def main() -> None:
             if left >= 20 and datetime.now() < until - timedelta(minutes=2):
                 print(f"── 지난 명세서 · 남는 몫 {left}번(1번 PC)", flush=True)
                 env = dict(os.environ, AUCS_STEP_REQ=str(left), AUCS_DEADLINE=str(until.timestamp()))
-                if DOCS_PC_KAPA_ONLY:
+                if PC1_SPEC_ALL:
                     env["AUCS_SPEC_ALL"] = "1"
                 cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"]
                 if _call(cmd, env, until) != 0:
