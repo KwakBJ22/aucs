@@ -138,6 +138,11 @@ def court_where(f: dict[str, Any], today: date) -> tuple[str, dict[str, Any]]:
         sql += (
             " and coalesce((a.result -> 'cash_need' ->> %(homes_key)s)::bigint,"
             " i.min_price_krw / 10) <= %(max_cash)s"
+            # 12/3(인천 2026타경502940 · 대항력 있는 임차권등기, 보증금 모름): 떠안을 돈이 있을 수 있는 물건은
+            # 그 돈이 빠진 금액이라 「이 돈으로 살 수 있다」고 보이지 않게 뺌 — pick.assumes_debt 와 같은 판단
+            " and not exists (select 1 from jsonb_array_elements(coalesce(a.result -> 'signals', '[]'::jsonb)) s"
+            " where s ->> 'ftype' = 'T1' and s ->> 'level' in ('fatal', 'high')"
+            " and coalesce(s ->> 'status', '') not in ('없음', '모름'))"
         )
         p["max_cash"] = int(f["max_cash"])
         p["homes_key"] = str(min(2, max(0, int(f.get("homes") or 0))))
