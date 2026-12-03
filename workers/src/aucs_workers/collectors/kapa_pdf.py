@@ -154,9 +154,12 @@ def miss_due(rec: dict[str, Any] | None, sale: date | None, now: datetime) -> bo
     at = datetime.fromisoformat(rec["at"])
     days = (now.date() - at.date()).days
     if rec.get("kind") == "none":
-        # 12/2 대표님: 「없음」 사건은 법원 화면에 감정평가서 단추부터 없음(직접 확인) — 다시 묻지 않고 뺌
+        # 12/2 대표님: 「없음」 사건은 법원 화면에 감정평가서 단추부터 없음(직접 확인) — 빼 둠
+        # 12/3 대표님: 단추가 나중에 생기기도 함(11/29 평택 2026타경189) → 매각일 1주일 안에 들면 딱 한 번만 다시 물음
         #   (처음 「없음」일 때 30초 뒤 한 번 더 묻는 「가짜 없음」 확인은 그대로)
-        return False
+        if int(rec.get("n", 1)) >= 2 or sale is None:
+            return False
+        return (sale - now.date()).days <= 7 and days >= 1
     n = int(rec.get("n", 1))
     if n <= 1:
         return now - at >= timedelta(hours=1)
