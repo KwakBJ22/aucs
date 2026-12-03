@@ -174,3 +174,18 @@ def test_doc_tenants_before_status_report_wording() -> None:
     post = [s for s in signals({"doc_tenants": {"n": 2, "lease_only": False, "pre": False}}) if s.rule_id == "risk.tenant_unlisted"]
     assert pre[0].title.startswith("법원 문건에 임차인 2명") and "현황조사서에 없는" not in pre[0].title
     assert post[0].title.startswith("현황조사서에 없는 임차인 2명")
+
+
+def test_prior_rights_kinds_from_whole_text() -> None:
+    """12/3 성남 2024타경4973-6: 둘째 문장(80자 뒤)의 가등기도 제목에 — 소유권 상실 안내."""
+    from aucs_rules.risk import signals
+
+    keep = (
+        "1. 갑구 순위 19번 대지소유권에 기한 지상건물철거청구권 가처분설정등기(2019.10.17.등기)는 말소되지 않고 매수인이 인수함. \n"
+        "2. 갑구 순위 24번 소유권이전청구권가등기(2023.03.30.등기)는 말소되지 않고 매수인이 인수함. "
+        "만약 가등기된 매매예약이 완결되는 경우에는 매수인이 소유권을 상실하게 됨."
+    )
+    f = spec_facts({"keep": keep})
+    assert len(f["prior_assumed_rights"][0]) == 80
+    title = next(s.title for s in signals(f) if s.rule_id == "risk.prior_rights")
+    assert title.startswith("선순위 가등기·가처분 인수") and "소유권을 잃을 수" in title

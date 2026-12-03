@@ -80,6 +80,9 @@ def prior_rights_title(texts: list[str]) -> str:
         return "선순위 임차권 — 배당에서 다 못 받은 보증금은 낙찰자가 떠안아요"
     title = f"선순위 {'·'.join(kinds)} 인수" if kinds else "매각으로 안 지워지는 권리 인수"
     # 11/26 대표님(한림타워 2025타경476): 지상권은 누가 · 어디까지 갖느냐(지하철 구분지상권 등)로 부담이 크게 다름
+    # 12/3(성남 2024타경4973-6): 소유권이전청구권 가등기를 떠안으면 본등기 때 낙찰자가 소유권을 잃음 — 담보가등기는 아님
+    if "가등기" in kinds and re.search(r"소유권\s*이전\s*(청구권)?\s*가등기|소유권\s*[을를]?\s*상실", t):
+        title += " — 가등기가 본등기되면 낙찰자가 소유권을 잃을 수 있어요"
     if "지상권" in kinds:
         title += " — 지상권자 · 범위는 등기부를 봐야 정확히 알 수 있어요"
     return title
@@ -126,7 +129,7 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         add(
             "risk.prior_rights",
             "high",
-            prior_rights_title(f["prior_assumed_rights"]),
+            prior_rights_title([f.get("prior_assumed_text") or ""] + list(f["prior_assumed_rights"])),
             rights=f["prior_assumed_rights"],
         )
     if f.get("lease_reg_released"):  # 11/17 — 보증기관 말소동의: 떠안지 않음, 확인만

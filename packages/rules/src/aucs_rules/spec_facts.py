@@ -71,6 +71,9 @@ def spec_facts(spec: dict[str, Any] | None) -> dict[str, Any]:
         out["lease_reg_released"] = [re.sub(r"\s+", " ", remark)[:120]]
     elif _has(keep):
         out["prior_assumed_rights"] = [re.sub(r"\s+", " ", keep or "")[:80]]
+        # 12/3: 권리 종류는 글 전체에서 — 80자 안에서만 찾아 둘째 문장의 가등기 · 전세권이 제목에서 빠졌음
+        # (성남 2024타경4973-6 「소유권이전청구권가등기 … 소유권을 상실」, 진행 수도권 31물건)
+        out["prior_assumed_text"] = re.sub(r"\s+", " ", keep or "")
         # 「주택임차권등기는 배당에서 전액 변제받지 않으면 잔액을 매수인이 인수」 → 대항력 있는 임차권등기
         if re.search(r"임차권\s*등기", keep or "") and re.search(
             r"인수|매수인|말소되지\s*않", keep or ""
