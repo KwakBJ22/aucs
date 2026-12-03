@@ -139,6 +139,7 @@ def test_market_usage_officetel_by_unit_register() -> None:
 
     assert market_usage("연립주택,다세대,빌라", "오피스텔") == "오피스텔"
     assert market_usage("아파트", "업무시설 오피스텔") == "오피스텔"
-    assert market_usage("상가,오피스텔,근린시설", "오피스텔") == "상가,오피스텔,근린시설"
+    assert market_usage("상가,오피스텔,근린시설", "업무시설(오피스텔)") == "오피스텔"
+    assert market_usage("오피스텔", "오피스텔") == "오피스텔"
     assert market_usage("다세대", "다세대주택") == "다세대"
     assert market_usage("다세대", None) == "다세대"

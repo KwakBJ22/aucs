@@ -24,8 +24,8 @@ _LOT = "region_code = left(%(rc)s, 8) || '00' and lot_no = %(lot)s"
 _COURT_KIND_SQL = """case when i.usage_name = '아파트' then 'apt'
   when i.usage_name = '오피스텔' or (i.usage_name = '상가,오피스텔,근린시설' and i.building_desc like '%%오피스텔%%') then 'officetel'
   when i.usage_name in ('다세대', '연립주택,다세대,빌라') then 'rowhouse' end"""
-# 12/3: 법원 용도에 오피스텔이 없는데 그 호 대장 전유 용도가 오피스텔(rules building.market_usage 와 같게)
-_UNIT_OFFI_SQL = """(i.usage_name not like '%%오피스텔%%' and exists (select 1 from core.building_units u
+# 12/3: 법원 용도가 오피스텔이 아닌데(상가,오피스텔,근린시설 포함) 그 호 대장 전유 용도가 오피스텔(rules building.market_usage 와 같게)
+_UNIT_OFFI_SQL = """(i.usage_name <> '오피스텔' and exists (select 1 from core.building_units u
   where u.item_id = i.item_id and u.result = 'ok' and concat_ws(' ', u.own_use, u.own_use_etc) like '%%오피스텔%%'))"""
 # core.items 한 줄(i) → 실거래 종류. workers jobs/analyze.py trade_type(_usage) 와 같게 둘 것
 KIND_SQL = f"""case when {_UNIT_OFFI_SQL} then 'officetel' else {_COURT_KIND_SQL} end"""
