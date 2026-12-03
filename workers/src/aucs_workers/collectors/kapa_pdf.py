@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import random
+import sys
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -534,7 +535,7 @@ def log_assist(on: bool, line: str) -> None:
     """--assist 시험 기록 한 줄(logs/kapa_assist.log) — 캡차 한 번 풀 때마다 몇 건 되는지."""
     if not on:
         return
-    with ASSIST_LOG.open("a", encoding="utf-8") as f:
+    with ASSIST_LOG.open("a", encoding="utf-8", errors="replace") as f:
         f.write(f"{time.strftime('%m-%d %H:%M:%S')} {line}\n")
 
 
@@ -565,6 +566,12 @@ def no_quick_edit() -> None:
 
 def main() -> None:
     no_quick_edit()
+    # 12/4: 윈도 오류 글(한글)이 깨진 글자로 섞여 와 화면에 찍다가 「utf-8 can't encode … surrogates」로 창이 통째로 끝났음 → 못 찍는 글자는 ? 로
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--show", action="store_true", help="창을 화면 안에 띄움")
