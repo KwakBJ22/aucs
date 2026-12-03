@@ -38,7 +38,7 @@ select i.item_id, c.court_code, c.case_no, i.sale_date, i.usage_name, i.sido, i.
        coalesce((select json_object_agg(d.data_kind, d.status) from analysis.item_data_status d where d.item_id = i.item_id), '{{}}') as data_status,
        (select p.path from core.item_photos p where p.case_id = i.case_id order by p.seq limit 1) as photo,
        (a.result -> 'cash_need') ? 'notax' as cash_notax,
-       a.result -> 'sale_rate' as sale_rate, a.result -> 'court_cell' as court_cell, a.result -> 'new_item' as new_item
+       a.result -> 'sale_rate' as sale_rate, a.result -> 'market_view' as market_view, a.result -> 'court_cell' as court_cell, a.result -> 'new_item' as new_item
 from core.items i
 join core.cases c using (case_id)
 {ANALYSIS_JOIN}

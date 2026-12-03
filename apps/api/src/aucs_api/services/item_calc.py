@@ -65,7 +65,7 @@ def bid_check(item_id: str, bid_krw: int) -> dict[str, Any] | None:
 _CALC_SQL = """
 select i.item_id, i.sido, i.address, i.appraisal_krw, i.min_price_krw, i.building_area_m2, i.note_masked,
        i.usage_name, i.building_desc, i.sale_date, i.is_share, split_part(i.item_id, '-', 1) as court_code,
-       a.result -> 'sale_rate' as sale_rate, a.result -> 'court_cell' as court_cell,
+       a.result -> 'sale_rate' as sale_rate, a.result -> 'market_view' as market_view, a.result -> 'court_cell' as court_cell,
        a.result -> 'local_peers' as local_peers, a.result -> 'new_item' as new_item,
        a.result -> 'market' as market, a.result -> 'signals' as signals, a.result -> 'building' as building,
        a.result -> 'bid_deposit' as bid_deposit

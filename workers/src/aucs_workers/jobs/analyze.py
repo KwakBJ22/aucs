@@ -38,6 +38,7 @@ from aucs_rules.progress import judge_progress
 from aucs_rules.risk import is_land_or_house, signals, top_signal
 from aucs_rules.rule_dates import change_line
 from aucs_rules.rule_dates import plan as rule_plan
+from aucs_rules.market_rate import MarketSale, market_view, rates_from_view
 from aucs_rules.sale_rate import (
     Sale,
     court_cell,
@@ -123,6 +124,35 @@ def _building_key(item: dict[str, Any]) -> tuple[str, str] | None:
     if not p or not item.get("region_code"):
         return None
     return item["region_code"], lot_key(*p)
+
+
+_MARKET_SALES: list[list[MarketSale]] = []
+
+# 지난 1년 낙찰 순간 기록(그때 시세가 있는 것) — 지분 · 특수 · 떠안는 돈(T1 심각 · 높음)은 뺌(12/3 시세 기준 예상 낙찰)
+MARKET_SALES_SQL = """
+select s.sale_date, s.usage_name, s.analysis -> 'building' ->> 'unit_use' as unit_use, s.min_price_krw,
+       (s.analysis -> 'market' ->> 'price_krw')::bigint as market_krw, s.winning_bid_krw
+  from analysis.sale_snapshots s
+ where s.result = 'sold' and s.winning_bid_krw > 0 and s.min_price_krw > 0 and s.sale_date >= %s
+   and not coalesce(s.is_share, false) and not coalesce(s.is_special_case, false)
+   and (s.analysis -> 'market' ->> 'price_krw')::bigint > 0
+   and not exists (select 1 from jsonb_array_elements(coalesce(s.analysis -> 'signals', '[]'::jsonb)) x
+                   where x ->> 'ftype' = 'T1' and x ->> 'level' in ('fatal', 'high'))
+"""
+
+
+def load_market_sales(cur: Any, today: date) -> list[MarketSale]:
+    """한 번만 받아 둠 — 표가 없으면 빈 목록(예상은 안 냄)."""
+    if not _MARKET_SALES:
+        out: list[MarketSale] = []
+        if _table_ready(cur, "analysis.sale_snapshots"):
+            for r in cur.execute(MARKET_SALES_SQL, (today - timedelta(days=366),)).fetchall():
+                kind = trade_type(market_usage(r["usage_name"], r["unit_use"]), None)
+                if kind:
+                    out.append(MarketSale(r["sale_date"], kind, int(r["min_price_krw"]), int(r["market_krw"]),
+                                          int(r["winning_bid_krw"])))  # fmt: skip
+        _MARKET_SALES.append(out)
+    return _MARKET_SALES[0]
 
 
 _AREA_STATS: list[Any] = []
@@ -791,6 +821,12 @@ def analyze_item(
         )  # fmt: skip
     land = load_land_value(cur, item, bldg, today, land_table)
     near_market = load_near_market(cur, item, market, bldg, today, pre)
+    # 12/3: 시세 기준 ① · ② · ③ — 예상 낙찰은 ①만(같은 건물 시세 1년 3건 + 같은 칸 지난 낙찰 10건 이상)
+    view = market_view(
+        appraisal_krw=item.get("appraisal_krw"), min_price_krw=item.get("min_price_krw"), market=market,
+        near=near_market, kind=trade_type(_usage(item), item.get("building_desc")),
+        sales=load_market_sales(cur, today), as_of=today, is_share=bool(item.get("is_share")),
+    )  # fmt: skip
     redev = find_zone(
         cur, item, pre.zones if pre is not None else None
     )  # 서울 정비사업(지번·단지 이름이 맞을 때만)
@@ -882,8 +918,11 @@ def analyze_item(
             for s in sig
         ],
         "top": {"level": top.level, "title": top.title} if top else None,
-        "sale_rate": rates.value,
-        "court_cell": court.value,
+        # 예상 낙찰가율(감정가 %)은 ① 물건만 시세 기준으로 — ② · ③ 은 내지 않음(감정가 기준 · 섞어 센 값을 쓰지 않음)
+        "sale_rate": rates_from_view(view, item.get("appraisal_krw")),
+        "market_view": view,
+        # 시세 기준이면 법원 칸으로 옮기지 않음(그 법원 차이는 감정가 기준 낙찰가율의 차이)
+        "court_cell": {**court.value, "use_as_base": False} if court.value and view.get("tier") == 1 else court.value,
         "local_peers": peers.value,
         "new_item": new_item(eff_failed, app, market["price_krw"] if market else None).value,
         "market": market,
@@ -928,7 +967,7 @@ def analyze_item(
         if points or apr["price_date"]
         else None,
     }
-    h = _hash({"facts": facts, "rates": rates.value, "court": court.value, "peers": peers.value,
+    h = _hash({"facts": facts, "rates": rates.value, "view": view, "court": court.value, "peers": peers.value,
                "tenants": tenants, "market": market, "near_market": near_market, "building": bldg, "parts": parts, "land": land,
                "area": area, "stores": stores, "land_trades": land_trades, "engine": ENGINE_VERSION,
                "rules": rules_used,

@@ -79,6 +79,31 @@ def worth(
     if gap:
         notes.append(gap[1])
         mkt = None
+    # 12/3 대표님: 시세 기준 ① · ② · ③ (분석 market_view). 예상 범위는 ①만, ② 는 사실 + 기준 한 줄, ③ 은 예상 없음
+    mv = r.get("market_view") or {}
+    ref = "같은 건물 시세" if mv.get("basis") == "same" else "주변 비슷한 집 시세"
+    if mv and not gap and mv.get("appraisal_gap_pct") is not None and not (
+        mv["appraisal_gap_pct"] < 0 and any(s.get("rule_id") == "risk.low_appraisal" for s in signals)
+    ):
+        g = mv["appraisal_gap_pct"]
+        notes.append(f"감정가가 {ref}({won(mv['ref_krw'])})보다 {abs(g)}% {'높아요' if g > 0 else '낮아요'}")
+    guide = mv.get("guide")
+    guide_line = (
+        f"최저가가 시세의 {guide['bucket']}인 물건은 지난 1년 시세의 {pct_range(guide['lo'], guide['hi'])}에 "
+        f"낙찰됐어요({guide['n']}건)"
+        if guide
+        else None
+    )
+    if mv and mv.get("tier") != 1 and not rate:
+        # ② · ③: 예상 금액 없이 사실만
+        if mv.get("tier") == 2 and mv.get("min_pct") and not gap:
+            if guide_line:
+                notes.append(guide_line)
+            return f"최저가는 {ref}의 {mv['min_pct']}%예요", notes, None
+        if app and mn:
+            if mn >= app:
+                return "처음 나온 물건이에요(최저가 = 감정가)", notes, None
+            return f"최저가는 감정가의 {round(mn * 100 / app)}%예요", notes, None
     # 「처음 나온 물건」은 최저가가 감정가 그대로일 때만 (유찰 수 자료가 빠진 물건이 있음)
     fc, pr = r.get("failed_count"), r.get("price_round")
     if restarted(fc, app, mn, pr):
@@ -89,7 +114,7 @@ def worth(
             else f"법원 유찰 {fc}회 — 매각조건이 바뀌어 감정가부터 다시 시작했고, 지금 최저가는 그 뒤 "
             f"{eff}번 내린 값이에요 · 유찰 {eff}회 물건들과 견줬어요"
         )
-    if r.get("new_item") and (not app or not mn or mn >= app):
+    if r.get("new_item") and (not app or not mn or mn >= app) and not (rate and rate.get("scope") == "market"):
         if gap:  # 감정가를 그대로 믿기 어려운 신건 → 「비싸게 팔려요」라고 하지 않음
             return (
                 "처음 나온 물건이에요 · 감정가가 시세와 크게 달라 아래 안내를 먼저 보세요",
@@ -107,6 +132,7 @@ def worth(
         return "처음 나온 물건이라 보통 감정가보다 비싸게 팔려요", notes, None
     if not rate:
         return "비교할 낙찰 사례가 부족해요", notes, None
+    market_based = rate.get("scope") == "market"  # ① 시세 기준(12/3)
     # 범위 셈은 추천·모아 보기와 같은 규칙 한 곳(sale_rate.adjusted_rates, 11/8)
     adj = adjusted_rates(rate, court, app, mn, reduction_pct) or {}
     lo, mid, hi = (
@@ -127,12 +153,14 @@ def worth(
         notes.append("감정가가 시세보다 낮아 더 높게 팔릴 수 있어요")
     # 11/26 대표님(타워팰리스): 예상 가운데 값이 시세보다 10% 넘게 높으면 한 줄 — 입찰 전 값으로 되짚으면(sale_snapshots)
     # 이런 물건 41건 중 20건이 예상보다 낮게 팔렸음(범위 안 32%, 나머지 물건 41%). 숫자는 바꾸지 않고 알리기만
-    if mkt and app and app * mid / 100 > mkt["price_krw"] * 1.1:
+    if not market_based and mkt and app and app * mid / 100 > mkt["price_krw"] * 1.1:
         notes.append(
             f"예상 가운데 값이 시세({won(mkt['price_krw'])})보다 높아요 — "
             f"이런 물건은 지난 낙찰 {OVER_MARKET_BASIS[0]}건 중 {OVER_MARKET_BASIS[1]}건이 예상보다 낮게 팔렸어요"
         )
     ans = f"비슷한 물건은 감정가의 {pct_range(lo, hi)}에 낙찰됐어요"
+    if market_based and guide:  # ① 시세 기준(12/3) — 범위는 답에, 근거만 한 줄
+        notes.append(f"최저가가 시세의 {guide['bucket']}인 지난 1년 낙찰 {guide['n']}건 기준이에요")
     if adj.get("capped"):  # 이미 유찰된 값보다 높게 말하지 않음(11/8)
         ans = (
             f"{won(adj['cap_krw'])}에도 아무도 사지 않은 물건이라 "
