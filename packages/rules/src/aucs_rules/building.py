@@ -240,6 +240,16 @@ def unit_use(unit: dict[str, Any] | None) -> str | None:
     return join_use(unit.get("own_use"), unit.get("own_use_etc")) or None
 
 
+def market_usage(usage_name: str | None, unit_use: str | None) -> str | None:
+    """시세 · 실거래 · 낙찰가율 표본 · 지역 통계를 고를 용도(12/3 대표님 「작업해」).
+    법원 용도는 「다세대」 · 「아파트」 등인데 그 호 대장 전유 용도가 오피스텔이면 「오피스텔」로 —
+    서울중앙 2025타경102721(우면동 728 507호): 같은 건물 오피스텔 매매 7건이 있는데 빌라 거래만 찾아 시세가 비었고,
+    예상 낙찰가율도 빌라 표본으로 셈했음(진행 수도권 47건). 법원 용도에 「오피스텔」이 이미 있으면 그대로."""
+    if unit_use and "오피스텔" in unit_use and "오피스텔" not in (usage_name or ""):
+        return "오피스텔"
+    return usage_name
+
+
 def join_use(main: Any, etc: Any) -> str:
     """대장의 주용도 · 기타용도를 한 글로. 한쪽이 다른 쪽에 들어 있으면 긴 것 하나만(11/17 —
     「공동주택 공동주택」 · 「휴게음식점 제2종근린생활시설(휴게음식점)」처럼 겹쳐 나왔음)."""

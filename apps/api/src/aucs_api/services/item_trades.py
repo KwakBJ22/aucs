@@ -20,12 +20,19 @@ from aucs_api.services.item_complex import PEERS_SQL, _unit
 
 _LOT = "region_code = left(%(rc)s, 8) || '00' and lot_no = %(lot)s"
 
-# core.items 한 줄(i) → 실거래 종류. workers jobs/analyze.py trade_type 과 같게 둘 것
-KIND_SQL = """case when i.usage_name = '아파트' then 'apt'
+# 법원 용도만 본 종류(예전 그대로) — 대장이 오피스텔인데 그 거래가 없을 때의 다른 종류로도 씀
+_COURT_KIND_SQL = """case when i.usage_name = '아파트' then 'apt'
   when i.usage_name = '오피스텔' or (i.usage_name = '상가,오피스텔,근린시설' and i.building_desc like '%%오피스텔%%') then 'officetel'
   when i.usage_name in ('다세대', '연립주택,다세대,빌라') then 'rowhouse' end"""
+# 12/3: 법원 용도에 오피스텔이 없는데 그 호 대장 전유 용도가 오피스텔(rules building.market_usage 와 같게)
+_UNIT_OFFI_SQL = """(i.usage_name not like '%%오피스텔%%' and exists (select 1 from core.building_units u
+  where u.item_id = i.item_id and u.result = 'ok' and concat_ws(' ', u.own_use, u.own_use_etc) like '%%오피스텔%%'))"""
+# core.items 한 줄(i) → 실거래 종류. workers jobs/analyze.py trade_type(_usage) 와 같게 둘 것
+KIND_SQL = f"""case when {_UNIT_OFFI_SQL} then 'officetel' else {_COURT_KIND_SQL} end"""
 # 같은 지번인데 다른 종류로 신고된 거래(아파트 ↔ 연립다세대, 11/21) — 그 종류 거래가 없을 때만. analyze.OTHER_KIND 와 같게
-OTHER_KIND_SQL = """case when i.usage_name = '아파트' then 'rowhouse'
+# 대장이 오피스텔인 물건은 법원 용도 종류(12/3)
+OTHER_KIND_SQL = f"""case when {_UNIT_OFFI_SQL} then {_COURT_KIND_SQL}
+  when i.usage_name = '아파트' then 'rowhouse'
   when i.usage_name in ('다세대', '연립주택,다세대,빌라') then 'apt' end"""
 
 

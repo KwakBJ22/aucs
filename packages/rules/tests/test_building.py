@@ -131,3 +131,14 @@ def test_home_match_dong_and_ho_11_29() -> None:
     assert home_match("A", None, "에이동 3층301호") and not home_match("A", None, "비동 3층301호")
     assert home_match(None, None, "아무 글") and not home_match(None, "401", None)
     assert not home_match("101", None, "와동 709-2 102동 3층303호")
+
+
+def test_market_usage_officetel_by_unit_register() -> None:
+    """12/3 서울중앙 2025타경102721: 법원 「연립주택,다세대,빌라」 · 대장 전유 「오피스텔」 → 시세 · 표본은 오피스텔로."""
+    from aucs_rules.building import market_usage
+
+    assert market_usage("연립주택,다세대,빌라", "오피스텔") == "오피스텔"
+    assert market_usage("아파트", "업무시설 오피스텔") == "오피스텔"
+    assert market_usage("상가,오피스텔,근린시설", "오피스텔") == "상가,오피스텔,근린시설"
+    assert market_usage("다세대", "다세대주택") == "다세대"
+    assert market_usage("다세대", None) == "다세대"

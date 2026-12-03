@@ -27,7 +27,7 @@ from aucs_rules.appraisal_points import (
 )
 from aucs_rules.area_stats import area_stats
 from aucs_rules.bid_deposit import bid_deposit, unpaid_in
-from aucs_rules.building import lot_key, parse_jibun, summarize
+from aucs_rules.building import lot_key, market_usage, parse_jibun, summarize, unit_use
 from aucs_rules.calc import CASH_TABLE_KEYS, area_class, cash_at_min, usage_for_kind
 from aucs_rules.costs import commercial_over_limit
 from aucs_rules.land_value import HouseTrade, land_value
@@ -106,8 +106,13 @@ class Pre:
     land_trades: dict[str, list[dict[str, Any]]] = field(default_factory=dict)  # 읍면동 8자리 → 땅 거래
 
 
+def _usage(item: dict[str, Any]) -> str | None:
+    """시세 · 낙찰가율 표본용 용도 — 대장 전유 용도가 오피스텔이면 오피스텔(12/3, market_usage)."""
+    return market_usage(item.get("usage_name"), item.get("unit_use"))
+
+
 def _market_key(item: dict[str, Any]) -> tuple[str, str, str] | None:
-    kind = trade_type(item.get("usage_name"), item.get("building_desc"))
+    kind = trade_type(_usage(item), item.get("building_desc"))
     if not kind or not item.get("building_area_m2") or not item.get("region_code") or not item.get("lot_no"):  # fmt: skip
         return None
     return trade_region(item["region_code"]), kind, item["lot_no"]
@@ -185,6 +190,10 @@ def preload(
         pre.docs[(r["case_id"], r["doc_kind"])] = r["payload"]
     for r in cur.execute(SPEC_SQL.format(where="case_id = any(%s)"), (cases,)).fetchall():
         pre.specs[(r["case_id"], r["doc_kind"])] = r["info"]
+    if _table_ready(cur, "core.building_units"):
+        pre.units = {r["item_id"]: r for r in cur.execute(UNIT_SQL + " where item_id = any(%s)", (ids,)).fetchall()}  # fmt: skip
+    for i in pre.items.values():  # 그 호 대장 전유 용도 — 시세 종류를 고를 때 씀(12/3)
+        i["unit_use"] = unit_use(pre.units.get(i["item_id"]))
     mk = sorted({k for i in pre.items.values() if (k := _market_key(i))})
     if mk:
         for r in cur.execute(
@@ -233,8 +242,6 @@ def preload(
                 "select pnu, uses from core.parcel_land_use where pnu = any(%s)", (pnus,)
             ).fetchall()
         }
-    if _table_ready(cur, "core.building_units"):
-        pre.units = {r["item_id"]: r for r in cur.execute(UNIT_SQL + " where item_id = any(%s)", (ids,)).fetchall()}  # fmt: skip
     if _table_ready(cur, "ref.complexes"):
         pn = sorted({p for i in pre.items.values() if (p := pnu_of(i.get("region_code") or "", i.get("lot_no") or ""))})  # fmt: skip
         for r in cur.execute(COMPLEX_SQL + " where pnu = any(%s) order by pnu, unit_cnt desc nulls last", (pn,)).fetchall():  # fmt: skip
@@ -278,7 +285,7 @@ def load_market(
 ) -> dict[str, Any] | None:
     """같은 법정동·같은 지번(같은 단지·건물)의 최근 24개월 매매로 시세. 전용 ±3㎡.
     그 종류 거래가 없으면 같은 지번의 다른 종류(아파트 ↔ 연립다세대) 거래로."""
-    kind = trade_type(item.get("usage_name"), item.get("building_desc"))
+    kind = trade_type(_usage(item), item.get("building_desc"))
     area = item.get("building_area_m2")
     if not kind or not area or not item.get("region_code") or not item.get("lot_no"):
         return None
@@ -299,6 +306,10 @@ def load_market(
     if not rows and kind in OTHER_KIND:
         other = OTHER_KIND[kind]
         rows = get(other)
+    court = trade_type(item.get("usage_name"), item.get("building_desc"))
+    if not rows and court and court != kind:  # 12/3: 대장은 오피스텔인데 그 거래가 없으면 법원 용도 거래로(예전 그대로)
+        other = court
+        rows = get(court)
     lot = item["lot_no"]
     trades = [Trade(r[0], int(r[1]), float(r[2]), r[3], lot, r[4]) for r in rows]
     res = market_price(
@@ -687,6 +698,8 @@ def analyze_item(
         item = pre.items.get(item_id)
     else:
         item = cur.execute("select * from core.items where item_id = %s", (item_id,)).fetchone()
+        if item:
+            item = {**item, "unit_use": unit_use(load_unit_complex(cur, item)[0])}
     if not item:
         return False
     if pre is not None:
@@ -790,7 +803,7 @@ def analyze_item(
     if land_plan and land_plan["facilities"]:
         facts["plan_facilities"] = [x["name"] for x in land_plan["facilities"]]
     # 이 지역 평균(11/15): 상가 수익률 · 공실률, 오피스텔 수익률, 전월세전환율 — 보기용
-    area = area_stats(item.get("usage_name"), item.get("building_desc"), item.get("sido"),
+    area = area_stats(_usage(item), item.get("building_desc"), item.get("sido"),
                       item.get("sigungu"), load_area_stats(cur))  # fmt: skip
     stores, land_trades = load_nearby(cur, item, (land_plan or {}).get("zones"), today, pre)
     if not redev and plan_z == "zone":
@@ -840,19 +853,19 @@ def analyze_item(
     )
     sig = signals(facts)
     rates = rate_range(
-        sales, as_of=today, sido=item["sido"], sigungu=item["sigungu"], usage_name=item["usage_name"],
+        sales, as_of=today, sido=item["sido"], sigungu=item["sigungu"], usage_name=_usage(item),
         area_m2=float(item["building_area_m2"]) if item["building_area_m2"] else None, failed_count=eff_failed,
     )  # fmt: skip
     app, mn = item["appraisal_krw"], item["min_price_krw"]
     min_rate = round(mn * 100 / app, 1) if app and mn else None
     base_p50 = rates.value["p50"] if rates.value else None
     court = court_cell(
-        sales, as_of=today, court_code=item["case_id"].split("-")[0], usage_name=item["usage_name"],
+        sales, as_of=today, court_code=item["case_id"].split("-")[0], usage_name=_usage(item),
         min_rate=min_rate, base_p50=base_p50,
     )  # fmt: skip
     review_p50 = court.value["p50"] if court.value and court.value["use_as_base"] else base_p50
     peers = local_peers(
-        sales, as_of=today, sigungu=item["sigungu"], usage_name=item["usage_name"],
+        sales, as_of=today, sigungu=item["sigungu"], usage_name=_usage(item),
         min_rate=min_rate, review_p50=review_p50,
     )  # fmt: skip
     top = top_signal(sig)
