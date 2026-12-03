@@ -713,7 +713,12 @@ def main() -> None:
                             f"{case_id} 감정평가서",
                         )
                     except DailyLimitReached:
-                        print("요청 한도(이번 시간 몫 또는 하루) — 다음 시간에 이어서")
+                        # 12/3: 창의 한도(창을 띄울 때 남은 수)와 장부(kapa_budget count)가 어긋나 창은 「한도」로 끝났는데
+                        #   매시 차례가 감정평가서가 끝난 줄 모르고 다른 서류로 못 넘어갔음 → 매시 차례가 아니면 장부도 한도로 채움
+                        if not a.case and not a.probe:
+                            budget["count"] = max(int(budget["count"]), int(budget["cap"]))
+                            save_budget(budget)
+                        print("요청 한도(하루) — 오늘 감정평가서 끝, 다른 서류로")
                         break
                     except KapaBlocked as e:
                         if a.probe or a.case:  # 시험 한 건 — 장부는 건드리지 않고 결과만 적음
@@ -781,7 +786,9 @@ def main() -> None:
                                 f"{case_id} 감정평가서 다시",
                             )
                         except DailyLimitReached:
-                            print("요청 한도(하루) — 다음에 이어서")
+                            budget["count"] = max(int(budget["count"]), int(budget["cap"]))
+                            save_budget(budget)
+                            print("요청 한도(하루) — 오늘 감정평가서 끝, 다른 서류로")
                             break
                         except KapaBlocked as e2:  # 다시 묻다 막힘 — 그날 멈춤(12/3 규칙)
                             if not budget.get("blocked"):
