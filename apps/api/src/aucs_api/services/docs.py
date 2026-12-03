@@ -167,7 +167,7 @@ def item_spec(c: Any, case_id: str, item_no: int) -> tuple[dict[str, Any] | None
     """물건 하나의 명세서와 받은 시각."""
     row = c.execute(
         "select payload, fetched_at from raw.court_doc_raw where case_id = %s and doc_kind = %s"
-        " and jsonb_typeof(payload->'dma_result') = 'object'"
+        " and jsonb_typeof(payload->'dma_result') = 'object' and payload->'dma_result' <> jsonb_build_object()"
         # 11/26: 다음 회차 명세서를 아직 안 쓴 판이 최신이면 앞 회차 명세서(인수 권리)를 버렸음 → 작성일 있는 판 먼저
         f" order by {SPEC_FIRST}, fetched_at desc limit 1",
         (case_id, f"item_detail_{item_no}"),
@@ -230,7 +230,7 @@ def item_docs(item_id: str) -> dict[str, Any] | None:
                 (
                     f"""select payload, fetched_at from raw.court_doc_raw where case_id = {case}
                    and doc_kind = 'item_detail_' || coalesce((select item_no from core.items
-                   where item_id = %(id)s), 1) and jsonb_typeof(payload->'dma_result') = 'object'
+                   where item_id = %(id)s), 1) and jsonb_typeof(payload->'dma_result') = 'object' and payload->'dma_result' <> jsonb_build_object()
                    order by {SPEC_FIRST}, fetched_at desc limit 1""",
                     {"id": item_id},
                 ),

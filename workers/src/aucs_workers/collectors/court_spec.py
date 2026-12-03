@@ -64,7 +64,7 @@ select i.item_id, i.case_id, c.court_code, c.case_no, i.item_no,
        d.payload->'dma_result'->'dspslGdsDxdyInfo'->>'dspslGdsSpcfcEcdocId' as ecdoc
 from core.items i join core.cases c using (case_id)
 join lateral (select payload from raw.court_doc_raw r where r.case_id = i.case_id and r.doc_kind = 'item_detail_' || i.item_no
-              and jsonb_typeof(r.payload->'dma_result') = 'object' order by r.fetched_at desc limit 1) d on true
+              and jsonb_typeof(r.payload->'dma_result') = 'object' and r.payload->'dma_result' <> jsonb_build_object() order by r.fetched_at desc limit 1) d on true
 where {AREA} and {REAL_ESTATE} and i.status_code is distinct from 'gone' and i.item_no is not null
   and i.sale_date between %(from)s and %(to)s
   -- 11/29: 지난 것은 두 PC 가 나눠(1번 PC 0 · 2번 PC 1) — 같은 물건을 둘이 받지 않게
@@ -332,7 +332,7 @@ def targets_all(conn: psycopg.Connection, case: list[str]) -> list[dict[str, Any
         """select i.item_id, i.case_id, d.payload->'dma_result'->'dspslGdsDxdyInfo'->>'csNo',
                   d.payload->'dma_result'->'dspslGdsDxdyInfo'->>'dspslGdsSpcfcEcdocId'
            from core.items i join lateral (select payload from raw.court_doc_raw r where r.case_id = i.case_id
-             and r.doc_kind = 'item_detail_' || i.item_no and jsonb_typeof(r.payload->'dma_result') = 'object'
+             and r.doc_kind = 'item_detail_' || i.item_no and jsonb_typeof(r.payload->'dma_result') = 'object' and r.payload->'dma_result' <> jsonb_build_object()
              order by r.fetched_at desc limit 1) d on true
            where i.case_id = %s and i.item_no = %s""",
         (f"{court}-{case_no}", int(seq)),

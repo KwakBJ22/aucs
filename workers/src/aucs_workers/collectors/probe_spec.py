@@ -49,7 +49,7 @@ def one(browser: Any, page: Any, court: str, case_no: str, seq: int) -> list[str
     with connect() as conn:
         row = conn.execute(
             """select payload->'dma_result'->'dspslGdsDxdyInfo' from raw.court_doc_raw
-               where case_id = %s and doc_kind = %s and jsonb_typeof(payload->'dma_result') = 'object'
+               where case_id = %s and doc_kind = %s and jsonb_typeof(payload->'dma_result') = 'object' and payload->'dma_result' <> jsonb_build_object()
                order by fetched_at desc limit 1""",
             (f"{court}-{case_no}", f"item_detail_{seq}"),
         ).fetchone()

@@ -321,7 +321,7 @@ def _list_map(conn: psycopg.Connection, case_id: str) -> dict[int, int] | None:
     details: dict[int, Any] = {}
     for kind, payload in conn.execute(
         """select distinct on (doc_kind) doc_kind, payload from raw.court_doc_raw
-           where case_id = %s and doc_kind like 'item\\_detail\\_%%' and jsonb_typeof(payload->'dma_result') = 'object'
+           where case_id = %s and doc_kind like 'item\\_detail\\_%%' and jsonb_typeof(payload->'dma_result') = 'object' and payload->'dma_result' <> jsonb_build_object()
            order by doc_kind, fetched_at desc""",
         (case_id,),
     ).fetchall():

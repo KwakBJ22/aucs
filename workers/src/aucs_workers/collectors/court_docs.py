@@ -115,7 +115,7 @@ select c.court_code, c.case_no, min(i.sale_date) as d,
 from core.cases c join core.items i using (case_id)
 where i.sale_date >= %s
   and exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id and r.doc_kind like 'item_detail_%%'
-                and jsonb_typeof(r.payload->'dma_result') = 'object')
+                and jsonb_typeof(r.payload->'dma_result') = 'object' and r.payload->'dma_result' <> jsonb_build_object())
   and not exists (select 1 from core.item_photos p where p.case_id = c.case_id)
 group by 1, 2 order by watched desc, d
 limit %s
@@ -145,7 +145,7 @@ def next_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, str]]
               and exists (select 1 from core.sale_results s where s.item_id = i.item_id and s.result = 'failed'
                           and s.sale_date = i.sale_date)
               and not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id
-                              and (r.doc_kind = 'schedule' or (r.doc_kind like 'item_detail_%%' and jsonb_typeof(r.payload->'dma_result') = 'object'))
+                              and (r.doc_kind = 'schedule' or (r.doc_kind like 'item_detail_%%' and jsonb_typeof(r.payload->'dma_result') = 'object' and r.payload->'dma_result' <> jsonb_build_object()))
                               and r.fetched_at::date > i.sale_date)
             group by c.case_id, c.court_code, c.case_no
             order by min({LIVE_FIRST}), min(i.min_price_krw::float / nullif(i.appraisal_krw, 0))
@@ -190,7 +190,7 @@ def details_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, st
             where {AREA} and {REAL_ESTATE} and i.status_code is distinct from 'gone'
               and i.sale_date between %(today)s and %(to)s
               and not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id
-                              and ((r.doc_kind like 'item_detail_%%' and jsonb_typeof(r.payload->'dma_result') = 'object')
+                              and ((r.doc_kind like 'item_detail_%%' and jsonb_typeof(r.payload->'dma_result') = 'object' and r.payload->'dma_result' <> jsonb_build_object())
                                    or r.fetched_at > now() - interval '3 days'))
             group by c.case_id, c.court_code, c.case_no
             order by (count(distinct i.item_no) > 6), min(i.sale_date), min({LIVE_FIRST})
@@ -213,7 +213,7 @@ def new_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, str]]:
               and i.sale_date >= %(today)s
               and (c.created_at at time zone 'Asia/Seoul')::date >= %(since)s
               and not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id
-                              and ((r.doc_kind like 'item_detail_%%' and jsonb_typeof(r.payload->'dma_result') = 'object')
+                              and ((r.doc_kind like 'item_detail_%%' and jsonb_typeof(r.payload->'dma_result') = 'object' and r.payload->'dma_result' <> jsonb_build_object())
                                    or r.fetched_at > now() - interval '1 day'))
             group by c.case_id, c.court_code, c.case_no
             order by max((c.created_at at time zone 'Asia/Seoul')::date) desc,
@@ -240,7 +240,7 @@ def soon_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, str]]
                               and r.fetched_at > now() - interval '1 day')
             group by c.case_id, c.court_code, c.case_no
             having not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id
-                               and r.doc_kind like 'item_detail_%%' and jsonb_typeof(r.payload->'dma_result') = 'object'
+                               and r.doc_kind like 'item_detail_%%' and jsonb_typeof(r.payload->'dma_result') = 'object' and r.payload->'dma_result' <> jsonb_build_object()
                                and r.fetched_at > now() - interval '14 days')
                 or coalesce(greatest(max(c.docs_checked_at), (select max(fetched_at) from raw.court_doc_raw r
                        where r.case_id = c.case_id and r.doc_kind = 'status_report'))::date, '-infinity'::date)
@@ -470,7 +470,7 @@ def save_case(
     for kind in list(docs):
         d = docs[kind] or {}
         if not set(d) - {"ipcheck"} or (
-            kind.startswith("item_detail_") and not isinstance(d.get("dma_result"), dict)
+            kind.startswith("item_detail_") and not (isinstance(d.get("dma_result"), dict) and d["dma_result"])
         ):
             docs.pop(kind)
     # 내용이 같아 새 줄이 안 생겨도 물어본 날은 남김(11/12). 11/24: 서류 보관(문건송달)은 현황조사서를 건너뛰어도
@@ -517,7 +517,7 @@ def _fresh_detail(conn: psycopg.Connection, court: str, case_no: str) -> bool:
     11/25 대표님: 「일주일 안」이었을 때 넘은 사건마다 사건 전체(6~8번)를 다시 받아 하루 2,000번으로 300건만 처리 —
     입찰 7일 안 현황조사서 84% → 72%. 물건상세는 사진 · 다음 회차 · 첫 바퀴가 따로 새로 받으므로 한 번이라도 있으면 됨."""
     return bool(conn.execute(
-        """select 1 from raw.court_doc_raw where case_id = %s and doc_kind like 'item_detail_%%' and jsonb_typeof(payload->'dma_result') = 'object'
+        """select 1 from raw.court_doc_raw where case_id = %s and doc_kind like 'item_detail_%%' and jsonb_typeof(payload->'dma_result') = 'object' and payload->'dma_result' <> jsonb_build_object()
            limit 1""",
         (f"{court}-{case_no}",),
     ).fetchone())  # fmt: skip

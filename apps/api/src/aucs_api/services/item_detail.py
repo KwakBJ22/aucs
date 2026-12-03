@@ -423,7 +423,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
                 " and s.doc_kind = %s and s.payload->'dma_result'->'dspslGdsDxdyInfo'->>'gdsSpcfcWrtYmd' is not null"
                 " order by s.fetched_at desc limit 1) as spec_at"
                 f" from raw.court_doc_raw where case_id = {_CASE} "
-                "and doc_kind = %s and jsonb_typeof(payload->'dma_result') = 'object'"
+                "and doc_kind = %s and jsonb_typeof(payload->'dma_result') = 'object' and payload->'dma_result' <> jsonb_build_object()"
                 " order by fetched_at desc limit 1",
                 (item_id, f"item_detail_{item_no}", item_id, f"item_detail_{item_no}",
                  item_id, f"item_detail_{item_no}"),
