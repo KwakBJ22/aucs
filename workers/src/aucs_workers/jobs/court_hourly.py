@@ -150,7 +150,7 @@ NATIONWIDE_DONE = LOCK.parent / "court_nationwide.done"
 NATIONWIDE_ON = False
 # 11/29 대표님: 2번 PC 만 매시 조금씩(court_nationwide --slice). 사흘 무사하면 1번 PC 에도 붙일지 봄
 NATIONWIDE_SLICE_ON = True
-NATIONWIDE_SLICE_MIN = 5
+NATIONWIDE_SLICE_MIN = 15  # 12/4 대표님: 지방은 목록만, 대신 빠짐없이 — 5분 → 15분(쪽 수 30 → 90)
 # 11/27 대표님: 2번 PC 명세서 원본 몫 25분 → 50분(지난 60일 밀린 것까지 빨리) — 남는 시간은 서류 보관
 SPEC_MINUTES = 50
 
@@ -334,6 +334,18 @@ def kapa_resting() -> bool:
     return b.get("date") == datetime.now().date().isoformat() and int(b.get("count") or 0) >= int(b.get("cap") or 10**9)
 
 
+def nationwide_slice(end: datetime) -> None:
+    """11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 없어지는 것(매각결과)부터. 12/4: 15분 · 90쪽."""
+    if not NATIONWIDE_SLICE_ON or datetime.now() >= end - timedelta(minutes=2):
+        return
+    print("── 전국 보관 · 조금씩(2번 PC)", flush=True)
+    slice_end = min(end, datetime.now() + timedelta(minutes=NATIONWIDE_SLICE_MIN))
+    env = dict(os.environ, AUCS_DEADLINE=str(slice_end.timestamp()))
+    cmd = [sys.executable, "-m", "aucs_workers.collectors.court_nationwide", "--slice", str(NATIONWIDE_SLICE_MIN)]
+    if _call(cmd, env, slice_end) != 0:
+        print("   전국 보관 멈춤 — 막혔으면 오늘은 쉬고 내일 쪽 수 절반", flush=True)
+
+
 def docs_main() -> None:
     """2번 PC: 감정평가서 원본(뒤에서) · 명세서 원본(입찰 7일 안) → 서류 보관."""
     heartbeat()
@@ -367,6 +379,8 @@ def docs_main() -> None:
     spec_end = end if DOCS_PC_KAPA_ONLY else min(end, start + timedelta(minutes=SPEC_MINUTES))
     for extra, label in (([], "급한 것"), (["--old"], "지난 것")):
         if label == "지난 것":
+            # 12/4 대표님: 전국 목록을 빠짐없이 — 급한 명세서 다음, 지난 명세서 앞에 전국 보관(매시 15분 확보)
+            nationwide_slice(end)
             if not SPEC_OLD_ON or datetime.now() >= spec_end - timedelta(minutes=1):
                 break
             print("── 명세서 원본 · 지난 것(2번 PC)", flush=True)
@@ -375,14 +389,6 @@ def docs_main() -> None:
         code = _call(cmd, env, spec_end)
         if code != 0:
             print(f"   명세서 원본({label}) 멈춤({code}) — 다음 차례에 이어서", flush=True)
-    # 11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 남는 시간에 최대 5분 · 30쪽, 없어지는 것(매각결과)부터
-    if NATIONWIDE_SLICE_ON and datetime.now() < end - timedelta(minutes=2):
-        print("── 전국 보관 · 조금씩(2번 PC)", flush=True)
-        slice_end = min(end, datetime.now() + timedelta(minutes=NATIONWIDE_SLICE_MIN))
-        env = dict(os.environ, AUCS_DEADLINE=str(slice_end.timestamp()))
-        cmd = [sys.executable, "-m", "aucs_workers.collectors.court_nationwide", "--slice", str(NATIONWIDE_SLICE_MIN)]
-        if _call(cmd, env, slice_end) != 0:
-            print("   전국 보관 멈춤 — 막혔으면 오늘은 쉬고 내일 쪽 수 절반", flush=True)
     print("── 서류 보관(2번 PC)", flush=True)
     env = dict(os.environ, AUCS_DEADLINE=str(end.timestamp()))
     cmd = [sys.executable, "-m", "aucs_workers.collectors.court_docs", "--archive"]
