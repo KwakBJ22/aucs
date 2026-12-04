@@ -45,6 +45,7 @@ from aucs_workers.jobs.runlog import run
 DAY_MAX = 150  # --probe · --case 가 아닌 손으로 돌릴 때의 옛 한도(매시 차례는 BUDGET 의 하루 한도)
 # 11/29 대표님: 하루 500건에서 서서히 늘림 — 사흘 막히지 않으면 20%, 막히면 20% 줄임
 START_CAP, CAP_MAX, GROW_AFTER_DAYS = 500, 2000, 3
+HEAVY_DAY = 300  # 12/5: 이보다 많이 받은 다음 날은 한도 절반
 GAP_SEC, GAP_JITTER = 45, 30  # 사건 사이 45초~1분 15초(11/29 대표님 「2~3분은 너무 느림」 — 사람이 하나씩 열어 보는 속도)
 BUDGET = Path(__file__).resolve().parents[4] / "logs" / "kapa_budget.json"
 COURT_PAGE = "https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml"
@@ -75,6 +76,8 @@ _slow = 1.0  # 오늘 막힌 적이 있으면 SLOW_AFTER_BLOCK
 # 11/30: 1번 PC 가 밤새 받은 뒤 「429 Too Many Requests」(nginx) · 11/29 19:55 「보안정책에 의해 차단」도 막힘 —
 # 예전엔 「비정상적인 접근」만 알아봐 캡차로 적고 매시 다시 두드렸음
 BLOCK_MARKS = ("비정상적인 접근", "Too Many Requests", "보안정책에 의해", "비정상적인 접속", "차단되었습니다", "차단 되었습니다")
+# 12/5: 법원 답(msg) · 알림 창에서만 보는 글 — 화면 HTML(스크립트 글 포함)에는 쓰지 않음(잘못 막힘으로 볼까 봐)
+MSG_MARKS = (*BLOCK_MARKS, "보안접속", "해당 IP", "해당IP", "차단")
 # 12/4: 2번 PC 「해당 IP는 비정상적인 접속으로 … 차단되었습니다」 — 「접근」만 찾아서 못 알아봤음(캡차로 보고 기다림)
 # 11/30 대표님: 막힘은 단계가 있음 — 캡차(1) → 「비정상적인 접근」 · 「보안정책」(2, 1~2시간이면 풀림) → 「Too Many Requests」(3, 몇 시간 넘게)
 #   2단계면 2시간 쉬었다 다시 · 3단계면 그날 멈춤. 3단계가 오지 않게 3시간 받으면 1시간 쉼
@@ -129,6 +132,9 @@ def load_budget(today: date) -> dict[str, Any]:
         ok += 1
         if ok >= GROW_AFTER_DAYS:
             cap, ok = min(CAP_MAX, int(cap * 1.2)), 0
+    # 12/5 대표님: 같은 IP 로 며칠 많이 받다 막힘(2번 PC 12/3 584건 → 12/4 · 12/5 막힘) — 하루 300건 넘게 받은 다음 날은 한도 절반
+    if b.get("date") and int(b.get("count") or 0) > HEAVY_DAY:
+        cap, ok = max(100, cap // 2), 0
     new: dict[str, Any] = {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False}
     if float(b.get("rest_until") or 0) > time.time():  # 밤 사이에 걸친 2시간 쉼은 이어 감
         new["rest_until"] = b["rest_until"]
@@ -412,6 +418,16 @@ def open_and_catch(
 
     pid = f"aucsAeeWevl{n}"
     none = False
+    alerts: list[str] = []  # 12/5: 막힘 글이 알림 창(alert)으로만 올 때 — 화면 글에 없어 못 알아봤음
+
+    def on_dialog(d: Any) -> None:
+        alerts.append(str(d.message))
+        try:
+            d.dismiss()
+        except Exception:  # noqa: BLE001
+            pass
+
+    page.on("dialog", on_dialog)
     page.context.on("request", on_request)
     page.context.on("response", on_response)
     for pg in page.context.pages:
@@ -426,6 +442,11 @@ def open_and_catch(
             "pgmId": "PGJ15BM01", "srchInfo": {}}}])  # fmt: skip
         if probe is not None:
             probe.append(f"물건상세 {det.get('status')} ok={det.get('ok')}")
+        # 12/5: 2번 PC 「해당 IP는 보안접속으로 차단」 — 법원이 물건상세부터 막았는데 팝업만 보고 「없음」으로 9건 적었음
+        #   → 법원 답에 막힘 글이 있으면 팝업을 열지 않고 바로 막힘(그날 멈춤)
+        dmsg = str(det.get("msg") or "")
+        if not det.get("ok") and any(m in dmsg for m in MSG_MARKS):
+            raise KapaBlocked(f"법원이 막음 — {dmsg[:80]}", HARD_MARK in dmsg)
         name = page.evaluate(JS_OPEN, [pid, info["cortOfcCd"], info["csNo"], ""])
         if probe is not None:
             probe.append(f"팝업 열음 {info['cortOfcCd']} {info['csNo']} ({name})")
@@ -435,14 +456,18 @@ def open_and_catch(
             if k % 4 == 3 and no_appraisal(page):
                 none = True
                 break
-            if k % 4 == 1 and blocked_now(page):
+            if (k % 4 == 1 and blocked_now(page)) or any(m in a for a in alerts for m in MSG_MARKS):
                 break
             page.wait_for_timeout(500)
-        if not seen and not none:
+        if not seen and not none and not any(m in a for a in alerts for m in MSG_MARKS):
             none = no_appraisal(page, final=True)
-        if assist and not seen and not none:
+        if assist and not seen and not none and not any(m in a for a in alerts for m in MSG_MARKS):
             none = assist_wait(page, seen, n)
     finally:
+        try:
+            page.remove_listener("dialog", on_dialog)
+        except Exception:  # noqa: BLE001
+            pass
         page.context.remove_listener("request", on_request)
         page.context.remove_listener("response", on_response)
         for pg in page.context.pages:
@@ -474,6 +499,8 @@ def open_and_catch(
                 hard = hard or HARD_MARK in html
                 if probe is not None:
                     probe.append(f"KAPA 틀 {f.url[:160]}\n{html[:2500]}")
+        if any(m in a for a in alerts for m in MSG_MARKS):
+            blocked, hard = True, hard or any(HARD_MARK in a for a in alerts)
         try:
             page.evaluate(JS_CLOSE, pid)
             page.evaluate(JS_CLOSE, "aeeWevlPopUp")
