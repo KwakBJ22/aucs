@@ -44,7 +44,8 @@ from aucs_workers.jobs.runlog import run
 
 DAY_MAX = 150  # --probe · --case 가 아닌 손으로 돌릴 때의 옛 한도(매시 차례는 BUDGET 의 하루 한도)
 # 11/29 대표님: 하루 500건에서 서서히 늘림 — 사흘 막히지 않으면 20%, 막히면 20% 줄임
-START_CAP, CAP_MAX, GROW_AFTER_DAYS = 500, 2000, 3
+START_CAP, CAP_MAX, GROW_AFTER_DAYS = 100, 100, 3  # 12/5 대표님: 하루 한도 PC마다 100건(늘지 않음)
+WEEK_MAX = 700  # 12/5 대표님: 최근 7일(오늘 포함) 합계가 이만큼이면 그날은 쉼 — KAPA 는 며칠 쌓인 양으로 막는 듯
 HEAVY_DAY = 300  # 12/5: 이보다 많이 받은 다음 날은 한도 절반
 GAP_SEC, GAP_JITTER = 45, 30  # 사건 사이 45초~1분 15초(11/29 대표님 「2~3분은 너무 느림」 — 사람이 하나씩 열어 보는 속도)
 BUDGET = Path(__file__).resolve().parents[4] / "logs" / "kapa_budget.json"
@@ -119,15 +120,48 @@ JS_CLOSE = r"""
 """
 
 
+def read_hist() -> dict[str, int]:
+    """12/5: 장부에 지난 날 건수가 아직 없을 때 — 받음 기록(kapa_assist.log)에서 날마다 센 수로 처음 한 번 채움."""
+    out: dict[str, int] = {}
+    try:
+        lines = ASSIST_LOG.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return out
+    year = date.today().year
+    for ln in lines:
+        if " 받음 · " not in ln or len(ln) < 5:
+            continue
+        try:
+            d = date(year, int(ln[0:2]), int(ln[3:5]))
+        except ValueError:
+            continue
+        if d > date.today():
+            d = d.replace(year=year - 1)
+        out[d.isoformat()] = out.get(d.isoformat(), 0) + 1
+    return {k: v for k, v in out.items() if (date.today() - date.fromisoformat(k)).days < 7}
+
+
+def week_left(b: dict[str, Any], today: date) -> int:
+    """최근 7일(오늘 포함) 합계로 오늘 더 받을 수 있는 수."""
+    past = sum(int(v) for k, v in dict(b.get("hist") or {}).items() if k != today.isoformat() and (today - date.fromisoformat(k)).days < 7)
+    return max(0, WEEK_MAX - past - int(b.get("count") or 0))
+
+
 def load_budget(today: date) -> dict[str, Any]:
     """오늘 KAPA 장부 — 날이 바뀌면 센 수 0, 어제 안 막혔으면 무사한 날 +1, 사흘 모이면 한도 20% 늘림."""
     try:
         b = json.loads(BUDGET.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         b = {}
+    hist = {k: int(v) for k, v in dict(b.get("hist") or read_hist()).items()}
     if b.get("date") == today.isoformat():
+        b["cap"] = min(int(b.get("cap") or START_CAP), CAP_MAX)
+        b["hist"] = hist
         return b
-    cap, ok = int(b.get("cap") or START_CAP), int(b.get("ok_days") or 0)
+    if b.get("date"):
+        hist[str(b["date"])] = max(hist.get(str(b["date"]), 0), int(b.get("count") or 0))
+    hist = {k: v for k, v in hist.items() if (today - date.fromisoformat(k)).days < 7}
+    cap, ok = min(int(b.get("cap") or START_CAP), CAP_MAX), int(b.get("ok_days") or 0)
     if b.get("date") and not b.get("blocked"):
         ok += 1
         if ok >= GROW_AFTER_DAYS:
@@ -135,7 +169,7 @@ def load_budget(today: date) -> dict[str, Any]:
     # 12/5 대표님: 같은 IP 로 며칠 많이 받다 막힘(2번 PC 12/3 584건 → 12/4 · 12/5 막힘) — 하루 300건 넘게 받은 다음 날은 한도 절반
     if b.get("date") and int(b.get("count") or 0) > HEAVY_DAY:
         cap, ok = max(100, cap // 2), 0
-    new: dict[str, Any] = {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False}
+    new: dict[str, Any] = {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False, "hist": hist}
     if float(b.get("rest_until") or 0) > time.time():  # 밤 사이에 걸친 2시간 쉼은 이어 감
         new["rest_until"] = b["rest_until"]
     return new
@@ -671,6 +705,15 @@ def main() -> None:
     global _slow
     _slow = SLOW_AFTER_BLOCK if budget.get("blocked") else 1.0
     left = max(0, int(budget["cap"]) - int(budget["count"]))
+    wl = week_left(budget, today)
+    if wl < left and not (a.probe or a.case):
+        left = wl
+        if left == 0:  # 최근 7일 합계가 찼음 — 매시 차례도 다른 서류로 넘어가게 장부를 한도로 채움
+            budget["count"] = max(int(budget["count"]), int(budget["cap"]))
+            save_budget(budget)
+            print(f"KAPA 최근 7일 {WEEK_MAX}건을 다 받음 — 오늘은 쉬고 내일 다시")
+            log_assist(a.assist, f"최근 7일 {WEEK_MAX}건 — 오늘 쉼")
+            return
     if a.hourly and left == 0:
         print(f"KAPA 오늘 한도 {budget['cap']}건을 다 씀 — 내일 다시")
         return
