@@ -150,7 +150,7 @@ NATIONWIDE_DONE = LOCK.parent / "court_nationwide.done"
 NATIONWIDE_ON = False
 # 11/29 대표님: 2번 PC 만 매시 조금씩(court_nationwide --slice). 사흘 무사하면 1번 PC 에도 붙일지 봄
 NATIONWIDE_SLICE_ON = True
-NATIONWIDE_SLICE_MIN = 15  # 12/4 대표님: 지방은 목록만, 대신 빠짐없이 — 5분 → 15분(쪽 수 30 → 90)
+NATIONWIDE_SLICE_MIN = 5  # 12/5 대표님: 15분 · 90쪽으로 늘린 다음 날 2번 PC 가 법원에 막힘 → 다시 5분 · 30쪽(순서는 지난 명세서 앞 그대로)
 # 11/27 대표님: 2번 PC 명세서 원본 몫 25분 → 50분(지난 60일 밀린 것까지 빨리) — 남는 시간은 서류 보관
 SPEC_MINUTES = 50
 
@@ -335,7 +335,7 @@ def kapa_resting() -> bool:
 
 
 def nationwide_slice(end: datetime) -> None:
-    """11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 없어지는 것(매각결과)부터. 12/4: 15분 · 90쪽."""
+    """11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 없어지는 것(매각결과)부터. 매시 5분 · 30쪽."""
     if not NATIONWIDE_SLICE_ON or datetime.now() >= end - timedelta(minutes=2):
         return
     print("── 전국 보관 · 조금씩(2번 PC)", flush=True)
