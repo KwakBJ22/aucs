@@ -146,7 +146,12 @@ def slice_state(today: date) -> dict[str, Any]:
         calm = True
     per = SLICE_PAGES if calm else min(per, SLICE_PAGES)  # 막힌 지 사흘 안이면 줄인 쪽 수(최대 30)
     if s.get("date") != today.isoformat():
-        s = {"date": today.isoformat(), "phase": "results", "i": 0, "pg": 1, "got": 0, "per_hour": per,
+        # 12/5 대표님: 매일 처음(매각결과 첫 법원)부터 다시 받아 같은 결과만 되풀이하고 뒤쪽 법원 진행 물건은 거의 못 받았음
+        #   → 날이 바뀌어도 받던 자리(단계 · 법원)부터 이어서. 그 법원은 1쪽부터(하루 사이 목록이 밀렸을 수 있어서)
+        phase = str(s.get("resume") or "results") if s.get("phase") == "stop" else str(s.get("phase") or "results")
+        if phase not in ("results", "items"):  # 예전 「done」(하루 다 받음) — 새 바퀴
+            phase, s["i"] = "results", 0
+        s = {"date": today.isoformat(), "phase": phase, "i": int(s.get("i") or 0), "pg": 1, "got": 0, "per_hour": per,
              "blocked_on": s.get("blocked_on")}  # fmt: skip
     s["per_hour"] = per  # 같은 날 이어 받을 때도 새 쪽 수로
     return s
@@ -159,8 +164,8 @@ def run_slice(minutes: float) -> None:
 
     today = date.today()
     s = slice_state(today)
-    if s["phase"] in ("done", "stop"):
-        print(f"   전국 보관(조금씩): 오늘 {'다 받음' if s['phase'] == 'done' else '막혀서 쉼'}", flush=True)
+    if s["phase"] == "stop":
+        print("   전국 보관(조금씩): 오늘 막혀서 쉼 — 내일 받던 자리부터", flush=True)
         return
     deadline = time.time() + minutes * 60
     left = int(s["per_hour"])
@@ -186,10 +191,11 @@ def run_slice(minutes: float) -> None:
                     return
                 while left > 0 and time.time() < deadline and s["phase"] in ("results", "items"):
                     if s["i"] >= len(courts):
-                        s.update(phase="items" if s["phase"] == "results" else "done", i=0, pg=1, got=0)
+                        # 12/5: 한 바퀴 끝 — 매각결과 → 진행 물건 → 다시 매각결과 … 쉬지 않고 돎(이틀쯤에 한 바퀴)
+                        nxt = "items" if s["phase"] == "results" else "results"
+                        s.update(phase=nxt, i=0, pg=1, got=0, laps=int(s.get("laps") or 0) + (nxt == "results"))
                         keep()
-                        if s["phase"] == "items":
-                            page.goto(SEARCH_PAGE, wait_until="networkidle", timeout=60000)
+                        page.goto(SEARCH_PAGE if nxt == "items" else RESULT_PAGE, wait_until="networkidle", timeout=60000)
                         continue
                     cd, name = courts[s["i"]]
                     results = s["phase"] == "results"
@@ -205,7 +211,7 @@ def run_slice(minutes: float) -> None:
                         if type(e).__name__ == "DailyLimitReached":  # 이번 차례 시간 끝(AUCS_DEADLINE)
                             break
                         if type(e).__name__ == "Blocked":
-                            s.update(phase="stop", blocked_on=today.isoformat(),
+                            s.update(phase="stop", resume=s["phase"], blocked_on=today.isoformat(),
                                      per_hour=max(SLICE_MIN_PAGES, int(s["per_hour"]) // 2))  # fmt: skip
                             keep()
                         raise
