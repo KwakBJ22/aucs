@@ -270,8 +270,13 @@ def run_nationwide() -> None:
 
 
 # 11/29 대표님: 감정평가서 원본(KAPA)을 두 PC 가 나눠 받음 — 사람 속도라 다른 단계와 나란히 뒤에서, 다음 차례(매시 10분) 5분 전까지
-def start_kapa() -> tuple[subprocess.Popen[bytes], datetime]:
+def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+    # 12/6 대표님 「1번도 계속 KAPA 접속 시험하는 것 같은데 그만」: 오늘 막혀 멈춘 날 · 한도(7일 합계 포함)를 다 쓴 날 ·
+    #   쉬는 중에는 매시 감정평가서 창을 아예 띄우지 않음(창이 떴다 「쉼」만 찍고 닫혀 시험하는 것처럼 보였음). 아침 첫 차례 한 번만 시험
+    if kapa_resting():
+        print("── 감정평가서: 오늘 쉼(막힘 · 한도 · 쉬는 시간) — 창 띄우지 않음", flush=True)
+        return None, end
     print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
     # 12/1 대표님 「파워쉘도 띄워줘 — 받는 것 좀 보게」: 윈도에서는 감정평가서를 따로 보이는 명령 창에서 돌림(끝나면 창도 닫힘)
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0
@@ -283,8 +288,10 @@ def start_kapa() -> tuple[subprocess.Popen[bytes], datetime]:
     return proc, end
 
 
-def finish_kapa(proc: subprocess.Popen[bytes], end: datetime) -> None:
+def finish_kapa(proc: subprocess.Popen[bytes] | None, end: datetime) -> None:
     """감정평가서가 끝날 때까지(늦어도 다음 차례 5분 전 + 3분) — 잠금이 먼저 풀려 겹치지 않게."""
+    if proc is None:
+        return
     try:
         proc.wait(timeout=max(60.0, end.timestamp() - time.time() + 180))
     except subprocess.TimeoutExpired:
