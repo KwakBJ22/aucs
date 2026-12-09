@@ -239,7 +239,9 @@ def save_budget(b: dict[str, Any]) -> None:
 def targets(
     conn: psycopg.Connection, today: date, limit: int, part: int | None = None
 ) -> list[tuple[str, dict[str, Any], date]]:
-    """감정서 번호가 있고 원본을 아직 안 받은 진행 사건 — 관심 물건 먼저, 그다음 입찰 가까운 순.
+    """감정서 번호가 있고 원본을 아직 안 받은 진행 사건 — 관심 물건 먼저, 그다음 입찰이 먼 것(새로 나온 것)부터.
+
+    12/9 대표님: 입찰이 가까운 것은 곧 내려가니 오래 갈 것(새로 나온 것)부터 받아 나감(전에는 입찰 가까운 순).
 
     part(11/29): 두 PC 가 나눠 받음 — 사건 번호를 둘로 갈라 1번 PC 는 0, 2번 PC 는 1(같은 사건을 둘이 받지 않게)."""
     rows = conn.execute(
@@ -253,7 +255,7 @@ def targets(
              and not exists (select 1 from raw.court_doc_raw p where p.case_id = a.case_id and p.doc_kind = 'appraisal_pdf'
                              and p.payload ->> 'no' = a.payload -> 'info' ->> 'aeeWevlNo')
              and (%s::int is null or abs(hashtext(a.case_id)) %% 2 = %s::int)
-           order by s.watched desc, s.d limit %s""",
+           order by s.watched desc, s.d desc limit %s""",
         (today, part, part, limit),
     ).fetchall()
     return [(r[0], dict(r[1]), r[2]) for r in rows]
