@@ -277,6 +277,9 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     if kapa_resting():
         print("── 감정평가서: 오늘 쉼(막힘 · 한도 · 쉬는 시간) — 창 띄우지 않음", flush=True)
         return None, end
+    if datetime.now().hour < 7:  # 12/11 대표님: 감정평가서는 7:30부터 — 6시 차례는 창을 띄우지 않음(7시 차례 창이 7:30까지 기다렸다 시작)
+        print("── 감정평가서: 7:30부터 — 이번 차례는 띄우지 않음", flush=True)
+        return None, end
     print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
     # 12/1 대표님 「파워쉘도 띄워줘 — 받는 것 좀 보게」: 윈도에서는 감정평가서를 따로 보이는 명령 창에서 돌림(끝나면 창도 닫힘)
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0

@@ -86,6 +86,7 @@ HARD_MARK = "Too Many Requests"
 # 12/1: 쉼을 꼭 1시간으로 잡으면 다음 매시 차례(:10)보다 몇 초 늦게 끝나 그 차례를 건너뛰어 실제로는 2시간 쉬었음 → 55분
 WORK_SEC, BREAK_SEC = 3 * 3600, 55 * 60
 # 11/30 대표님: 1번 PC(집 인터넷 — 주소 하나)는 밤 00~06시 감정평가서를 쉼(밤새 몰아 받다 막힘). 2번 PC 는 그대로
+KAPA_START = (7, 30)  # 12/11 대표님: 감정평가서는 아침 7:30부터
 NIGHT_REST = (0, 6)
 
 
@@ -684,6 +685,18 @@ def main() -> None:
         print(f"1번 PC 는 {NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시 감정평가서를 쉼 — 아침에 다시")
         log_assist(a.assist, f"밤 쉼({NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시) — 시작 안 함")
         return
+    # 12/11 대표님: 감정평가서는 아침 7시 30분부터(두 PC 모두) — 7시 차례 · 손으로 띄운 창은 7:30까지 기다렸다 시작
+    start_at = datetime.now().replace(hour=KAPA_START[0], minute=KAPA_START[1], second=0, microsecond=0)
+    if datetime.now() < start_at and not (a.case or a.probe):
+        if datetime.now().hour < KAPA_START[0] and not (a.assist and not by_hourly):
+            print(f"감정평가서는 {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 쉼")
+            return
+        print(f"감정평가서는 {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 그때까지 기다렸다 시작(창을 그대로 두세요)", flush=True)
+        while datetime.now() < start_at:
+            if a.assist:
+                ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
+            time.sleep(30)
+        today = date.today()
     if BLOCKED.exists() and not (a.probe or a.case):  # 시험 한 건(--probe --case)은 막힌 날에도 — 언제 풀리는지 재려고(11/30)
         if date.fromtimestamp(BLOCKED.stat().st_mtime) == today:
             print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
