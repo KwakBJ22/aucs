@@ -175,3 +175,51 @@ def test_history_kept_when_day_changes(tmp_path, monkeypatch) -> None:  # type: 
     Polite(sleep=lambda s: None, jitter=False)._load()
     lines = (tmp_path / "court_budget_history.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[0])["date"] == "2026-11-22"
+
+
+def test_minute_share_waits(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """12/13: 모든 수집기 합으로 1분에 12번 — 넘으면 다음 분까지 기다림(깨어난 PC 가 8분에 265번 몰아 막힘)."""
+    from aucs_workers.collectors import polite as m
+
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    slept: list[float] = []
+    p = m.Polite(sleep=slept.append, jitter=False, hourly=False)
+    for _ in range(m.MIN_MAX_ALL):
+        p._spend()
+    assert not any(s > 30 for s in slept)
+    f, b = p._load()
+    b["min_k"] = f"{m.now_kst():%H%M}"  # 같은 분에 13번째
+    m._save(f, b)
+    calls = {"n": 0}
+
+    def fake_sleep(s: float) -> None:
+        calls["n"] += 1
+        f2, b2 = p._load()
+        b2["min_k"] = "x"  # 다음 분이 된 셈
+        m._save(f2, b2)
+
+    p._sleep = fake_sleep
+    p._spend()
+    assert calls["n"] >= 1
+
+
+def test_block_message_with_status_200_is_block(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """12/13: 법원 막힘 답이 {"status":200, "message":"해당 IP는 … 차단되었습니다."} — ok 로 보면 안 됨."""
+    import pytest
+
+    from aucs_workers.collectors import polite as m
+
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    p = m.Polite(sleep=lambda s: None, jitter=False, hourly=False)
+    with pytest.raises(m.Blocked):
+        p.call(lambda: {"ok": True, "status": 200, "msg": "해당 IP는 비정상적인 접속으로 보안정책에의하여 차단되었습니다."}, "수원 2쪽")
+    assert (tmp_path / "court_blocked.txt").exists()
+
+
+def test_cap_not_above_max() -> None:
+    from aucs_workers.collectors import polite as m
+
+    b = m.roll({"date": "2026-12-12", "cap": 15924, "ok_days": 2, "blocked": False}, "2026-12-13", 2500)
+    assert b["cap"] == m.CAP_MAX
+    b = m.roll({"date": "2026-12-13", "cap": 15924}, "2026-12-13", 2500)
+    assert b["cap"] == m.CAP_MAX

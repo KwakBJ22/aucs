@@ -33,7 +33,13 @@ RETRIES = 3
 FETCH_TRIES, FETCH_WAIT_SEC = 3, 60.0
 # 11/23 대표님: 한 시간에 모든 수집기 합이 이보다 많으면 다음 시간까지 기다림 — 막히지 않은 11/22 의 가장 많은 시간(07시)
 # 매시 작업은 원래 시간 몫(하루 한도 ÷ 18)이 있으므로 이것은 아침 묶음 · 전국 보관처럼 몫 없이 도는 것에 걸림
-HOUR_MAX_ALL = 861
+HOUR_MAX_ALL = 700
+# 12/13 대표님 「안전하게 받을 목표를 잡고 맞춰라」: 막힘은 하루 양이 아니라 몰림 — 12/9~12/12 하루 6,600~8,000번 ·
+#   시간 450~770번은 무사했고, 12/13 10:29 깨어난 PC 가 8분에 265번(분당 33번)을 몰아 10:37 막힘.
+#   → 모든 수집기 합으로 1분에 12번(시간 720번 — 무사했던 가장 많은 시간)을 넘지 않음 · 그날 막혔으면 1분에 6번.
+#   하루 한도는 9,000번에서 더 올리지 않음(무사했던 가장 많은 날 8,024번).
+MIN_MAX_ALL, MIN_MAX_AFTER_BLOCK = 12, 6
+BLOCK_MSG = ("차단되었습니다", "차단 되었습니다", "비정상적인 접속", "비정상적인 접근", "해당 IP", "해당IP")
 # 11/26 대표님: 2번 PC(AUCS_ROLE=docs)는 하루 한도 · 시간 몫에 닿아도 멈추지 않음 — 언제 막히는지 재 보려고.
 #   요청 간격(2.5초 + 흔들림 · 사건 사이 6초)은 그대로. 막히면 지금처럼 멈추고 차단 기록 줄에 그날 센 수를 남김.
 #   한 차례가 다음 차례(매시 10분)를 넘지 않게 AUCS_DEADLINE(epoch 초)까지만 돎 — court_hourly.docs_main.
@@ -42,7 +48,7 @@ def uncapped() -> bool:
 
 
 SITE_DAY_MAX = {"court": 2500}  # 시작 한도(하루 요청 수, 모든 수집기 합) — 사건 하나에 6~7번
-CAP_MIN, CAP_MAX = 800, 20000
+CAP_MIN, CAP_MAX = 800, 9000  # 12/13: 20,000 → 9,000(위 MIN_MAX_ALL 설명)
 # 11/18 대표님: 무사한 날 7일 → 3일마다 20% 올림(막힘은 요청 속도 탓이었음 — 간격은 그대로)
 # 11/20 대표님: 막혀도 1~2시간이면 풀림(법원 문의) — 너무 조심하지 말고, 막히면 조금만 낮춤(40% → 20%)
 GROW_AFTER_DAYS, GROW, SHRINK = 3, 1.2, 0.8
@@ -84,7 +90,7 @@ def roll(b: dict[str, Any], today: str, start_cap: int) -> dict[str, Any]:
     보지 않음(11/18 사고: 두 날짜가 번갈아 써서 셈이 0이 되고 한도가 몇 분 만에 20,000 까지 오름).
     그래서 한도는 날짜가 앞으로 바뀔 때 한 번만 오름."""
     if b.get("date") == today or str(b.get("date") or "") > today:
-        b.setdefault("cap", start_cap)
+        b["cap"] = min(CAP_MAX, int(b.get("cap") or start_cap))
         b.setdefault("hours", {})
         return b
     cap, ok = int(b.get("cap") or start_cap), int(b.get("ok_days") or 0)
@@ -92,7 +98,7 @@ def roll(b: dict[str, Any], today: str, start_cap: int) -> dict[str, Any]:
         ok += 1
         if ok >= GROW_AFTER_DAYS:
             cap, ok = min(CAP_MAX, int(cap * GROW)), 0
-    return {"date": today, "count": 0, "hours": {}, "cap": cap, "ok_days": ok, "blocked": False}
+    return {"date": today, "count": 0, "hours": {}, "cap": min(CAP_MAX, cap), "ok_days": ok, "blocked": False}
 
 
 DAILY_CHECK_HOURS = 24
@@ -226,6 +232,15 @@ class Polite:
         if wait > 0:
             self._sleep(wait)
             f, b = self._load()
+        # 12/13: 1분 몫(두 PC 모두 — 2번 PC 도 하루 · 시간 한도는 없지만 몰아 묻지는 않음)
+        lim = MIN_MAX_AFTER_BLOCK if b.get("blocked") else MIN_MAX_ALL
+        while b.get("min_k") == f"{now_kst():%H%M}" and int(b.get("min_n") or 0) >= lim:
+            self._sleep(61 - now_kst().second + self._j(2.0))
+            f, b = self._load()
+        mk = f"{now_kst():%H%M}"
+        if b.get("min_k") != mk:
+            b["min_k"], b["min_n"] = mk, 0
+        b["min_n"] = int(b.get("min_n") or 0) + 1
         cap = int(b["cap"])
         free = uncapped()
         if b["count"] >= cap and not free:
@@ -297,9 +312,11 @@ class Polite:
             res = self._run(fn, what)
             self._last = time.monotonic()
             self.count += 1
-            if res.get("ok"):
+            msg = str(res.get("msg") or "")
+            blocked_msg = any(m in msg for m in BLOCK_MSG)  # 12/13: 막힘 답이 status 200 으로 와 ok 로 보일 수 있음
+            if res.get("ok") and not blocked_msg:
                 return res
-            if "비정상" in str(res.get("msg", "")):  # 「비정상 IP」 — 다시 시도하지 않고 바로 멈춤
+            if blocked_msg or "비정상" in msg:  # 「비정상 IP」 — 다시 시도하지 않고 바로 멈춤
                 break
             self._sleep(3.0 * (attempt + 1))
         if self.site:

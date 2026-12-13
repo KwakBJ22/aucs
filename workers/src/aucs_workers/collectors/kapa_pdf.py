@@ -79,6 +79,8 @@ _slow = 1.0  # 오늘 막힌 적이 있으면 SLOW_AFTER_BLOCK
 BLOCK_MARKS = ("비정상적인 접근", "Too Many Requests", "보안정책에 의해", "비정상적인 접속", "차단되었습니다", "차단 되었습니다")
 # 12/5: 법원 답(msg) · 알림 창에서만 보는 글 — 화면 HTML(스크립트 글 포함)에는 쓰지 않음(잘못 막힘으로 볼까 봐)
 MSG_MARKS = (*BLOCK_MARKS, "보안접속", "해당 IP", "해당IP", "차단")
+# 화면 글에는 「팝업 차단 해제」 같은 안내가 있을 수 있어 「차단」 한 글자는 빼고 봄(12/13)
+PAGE_MARKS = (*BLOCK_MARKS, "해당 IP", "해당IP")
 # 12/4: 2번 PC 「해당 IP는 비정상적인 접속으로 … 차단되었습니다」 — 「접근」만 찾아서 못 알아봤음(캡차로 보고 기다림)
 # 11/30 대표님: 막힘은 단계가 있음 — 캡차(1) → 「비정상적인 접근」 · 「보안정책」(2, 1~2시간이면 풀림) → 「Too Many Requests」(3, 몇 시간 넘게)
 #   2단계면 2시간 쉬었다 다시 · 3단계면 그날 멈춤. 3단계가 오지 않게 3시간 받으면 1시간 쉼
@@ -386,14 +388,25 @@ def other_blocked_today(conn: psycopg.Connection) -> bool:
 
 def blocked_now(page: Any) -> bool:
     """11/30: 「Too Many Requests」 · 「비정상적인 접근」 · 「보안정책」 화면이 떴는지 — 캡차로 보고 10분 기다리던 것을 바로 알아봄."""
-    for f in page.frames:
-        try:
-            txt = str(f.evaluate("document.body ? document.body.innerText : ''") or "")
-        except Exception:  # noqa: BLE001
-            continue
-        if any(m in txt for m in BLOCK_MARKS):
-            return True
+    # 12/13: 법원 「해당 IP는 … 차단」이 감정평가서 팝업(따로 뜬 창)에 떠서 못 알아봄 — 창 모두를 봄
+    for pg in page.context.pages:
+        for f in pg.frames:
+            try:
+                txt = str(f.evaluate("document.body ? document.body.innerText : ''") or "")
+            except Exception:  # noqa: BLE001
+                continue
+            if any(m in txt for m in PAGE_MARKS):
+                return True
     return False
+
+
+COURT_BLOCKED = Path(__file__).resolve().parents[4] / "logs" / "court_blocked.txt"
+
+
+def court_blocked_today() -> bool:
+    """12/13: 법원이 오늘 이 PC 를 막았으면(2시간 쉰 뒤라도) 감정평가서는 그날 멈춤 — 13:10 다시 띄운 창이
+    막힌 화면을 「없음」으로 읽으며 2분마다 법원을 두드렸음."""
+    return COURT_BLOCKED.exists() and date.fromtimestamp(COURT_BLOCKED.stat().st_mtime) == date.today()
 
 
 def no_appraisal(page: Any, final: bool = False) -> bool:
@@ -419,6 +432,8 @@ def no_appraisal(page: Any, final: bool = False) -> bool:
             body = ""
         if len(body.strip()) < 30:
             raise RuntimeError("법원 화면이 하얗게 비었음")
+        if blocked_now(page):  # 12/13: 막힘 화면을 「없음」으로 18건 적었음
+            raise KapaBlocked("법원이 막음 — 화면", False)
         return True
     return False
 
@@ -457,6 +472,8 @@ def open_and_catch(
     def on_console(msg: Any) -> None:
         kapa.append(f"  console {msg.type}: {str(msg.text)[:160]}")
 
+    if court_blocked_today():
+        raise KapaBlocked("법원이 오늘 막음(court_blocked)", False)
     pid = f"aucsAeeWevl{n}"
     none = False
     alerts: list[str] = []  # 12/5: 막힘 글이 알림 창(alert)으로만 올 때 — 화면 글에 없어 못 알아봤음
@@ -486,7 +503,8 @@ def open_and_catch(
         # 12/5: 2번 PC 「해당 IP는 보안접속으로 차단」 — 법원이 물건상세부터 막았는데 팝업만 보고 「없음」으로 9건 적었음
         #   → 법원 답에 막힘 글이 있으면 팝업을 열지 않고 바로 막힘(그날 멈춤)
         dmsg = str(det.get("msg") or "")
-        if not det.get("ok") and any(m in dmsg for m in MSG_MARKS):
+        # 12/13: 막힘 답이 {"status":200, "message":"해당 IP는 … 차단"} 으로 와 ok 로 보였음 — 글만 봄
+        if any(m in dmsg for m in MSG_MARKS):
             raise KapaBlocked(f"법원이 막음 — {dmsg[:80]}", HARD_MARK in dmsg)
         name = page.evaluate(JS_OPEN, [pid, info["cortOfcCd"], info["csNo"], ""])
         if probe is not None:
@@ -711,6 +729,10 @@ def main() -> None:
             print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
             return
         BLOCKED.unlink(missing_ok=True)  # 지난날 막힘 — 오늘은 다시(11/29 대표님)
+    if court_blocked_today() and not (a.probe or a.case):
+        print(f"법원이 오늘 이 PC 를 막음 — 감정평가서는 내일 다시({COURT_BLOCKED})")
+        log_assist(a.assist, "법원이 오늘 막음 — 시작 안 함")
+        return
     budget = load_budget(today)
     until = max(float(budget.get("rest_until") or 0), float(budget.get("break_until") or 0))
     if until > time.time() and not (a.probe or a.case):
