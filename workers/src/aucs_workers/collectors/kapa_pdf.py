@@ -685,6 +685,11 @@ def main() -> None:
         print(f"1번 PC 는 {NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시 감정평가서를 쉼 — 아침에 다시")
         log_assist(a.assist, f"밤 쉼({NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시) — 시작 안 함")
         return
+    # 12/13 대표님: 1번 PC 는 아침 묶음이 법원 목록을 받는 동안 기다렸다 시작(꺼졌다 켜져도 법원에 몰리지 않게)
+    if not (a.case or a.probe):
+        from aucs_workers.daily_gate import wait_daily
+
+        wait_daily("감정평가서")
     # 12/11 대표님: 감정평가서는 아침 7:10부터(두 PC 모두) — 7시 차례와 같이 · 손으로 일찍 띄운 창은 7:10까지 기다렸다 시작
     start_at = datetime.now().replace(hour=KAPA_START[0], minute=KAPA_START[1], second=0, microsecond=0)
     if datetime.now() < start_at and not (a.case or a.probe):

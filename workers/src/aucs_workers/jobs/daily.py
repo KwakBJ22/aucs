@@ -43,14 +43,26 @@ def steps_for(today: date) -> list[tuple[str, list[str]]]:
     return STEPS
 
 
+COURT_STEPS = ("매각결과", "낙찰 순간 기록", "물건 수집")  # 법원에 접속하는 단계 — 이 동안 매시 차례 · 감정평가서는 기다림(12/13)
+
+
 def main() -> None:
+    from aucs_workers import daily_gate
+
     failed = []
-    for name, mod in steps_for(date.today()):
-        print(f"── {name}", flush=True)
-        code = subprocess.call([sys.executable, "-m", *mod])
-        if code != 0:
-            failed.append(name)
-            print(f"   {name} 실패({code}) — 다음 단계는 계속", flush=True)
+    daily_gate.begin()
+    try:
+        for name, mod in steps_for(date.today()):
+            if name not in COURT_STEPS and not daily_gate.daily_done():
+                daily_gate.end()  # 법원 단계 끝 — 매시 차례 · 감정평가서가 이어서
+            print(f"── {name}", flush=True)
+            code = subprocess.call([sys.executable, "-m", *mod])
+            if code != 0:
+                failed.append(name)
+                print(f"   {name} 실패({code}) — 다음 단계는 계속", flush=True)
+    finally:
+        if not daily_gate.daily_done():
+            daily_gate.end()
     print("끝" + (f" · 실패: {', '.join(failed)}" if failed else ""), flush=True)
     sys.exit(1 if failed else 0)
 

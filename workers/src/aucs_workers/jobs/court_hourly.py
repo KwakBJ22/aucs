@@ -417,6 +417,10 @@ def main() -> None:
         return
     LOCK.parent.mkdir(exist_ok=True)
     LOCK.write_text(str(os.getpid()), encoding="utf-8")
+    # 12/13 대표님 「꺼졌다 켜져도 법원으로 몰리지 않게」: 1번 PC 는 아침 묶음 법원 단계가 끝난 뒤에 시작
+    from aucs_workers.daily_gate import wait_daily
+
+    wait_daily("매시 차례")
     started = datetime.now()
     try:
         if role() == "docs":
