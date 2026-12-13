@@ -272,7 +272,7 @@ def run_nationwide() -> None:
 # 11/29 대표님: 감정평가서 원본(KAPA)을 두 PC 가 나눠 받음 — 사람 속도라 다른 단계와 나란히 뒤에서, 다음 차례(매시 10분) 5분 전까지
 def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
-    # 12/6 대표님 「1번도 계속 KAPA 접속 시험하는 것 같은데 그만」: 오늘 막혀 멈춘 날 · 한도(7일 합계 포함)를 다 쓴 날 ·
+    # 12/6 대표님 「1번도 계속 KAPA 접속 시험하는 것 같은데 그만」: 오늘 막혀 멈춘 날 · 한도(3일 합계 포함, 12/13)를 다 쓴 날 ·
     #   쉬는 중에는 매시 감정평가서 창을 아예 띄우지 않음(창이 떴다 「쉼」만 찍고 닫혀 시험하는 것처럼 보였음). 아침 첫 차례 한 번만 시험
     if kapa_resting():
         print("── 감정평가서: 오늘 쉼(막힘 · 한도 · 쉬는 시간) — 창 띄우지 않음", flush=True)
@@ -335,9 +335,7 @@ def kapa_resting() -> bool:
     now = time.time()
     if max(float(b.get("rest_until") or 0), float(b.get("break_until") or 0)) > now:
         return True
-    ws, wl = float(b.get("work_since") or 0), float(b.get("work_last") or 0)
-    if ws and now - wl < 55 * 60 and now - ws >= 3 * 3600:  # 이번 차례 첫 건에서 3시간이 차 쉬게 될 것
-        return True
+    # 12/13: 3시간 받고 쉬기는 없앰(하루 고르게 받음 — kapa_pdf.SPREAD_END_HOUR)
     blocked = logs / "kapa_blocked.txt"
     if blocked.exists() and datetime.fromtimestamp(blocked.stat().st_mtime).date() == datetime.now().date():
         return True

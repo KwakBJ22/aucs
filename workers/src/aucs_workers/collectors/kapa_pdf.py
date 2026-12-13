@@ -44,8 +44,15 @@ from aucs_workers.jobs.runlog import run
 
 DAY_MAX = 150  # --probe · --case 가 아닌 손으로 돌릴 때의 옛 한도(매시 차례는 BUDGET 의 하루 한도)
 # 11/29 대표님: 하루 500건에서 서서히 늘림 — 사흘 막히지 않으면 20%, 막히면 20% 줄임
-START_CAP, CAP_MAX, GROW_AFTER_DAYS = 100, 100, 3  # 12/5 대표님: 하루 한도 PC마다 100건(늘지 않음)
-WEEK_MAX = 700  # 12/5 대표님: 최근 7일(오늘 포함) 합계가 이만큼이면 그날은 쉼 — KAPA 는 며칠 쌓인 양으로 막는 듯
+START_CAP, CAP_MAX, GROW_AFTER_DAYS = 100, 200, 3
+# 12/13 대표님 「다운로드 수는 늘려도 된다」: 성공 · 실패를 나눠 봄 — 1번 PC 하루 100건 × 4일(12/9~12/12) 무사,
+#   하루 약 225건 + 밤 3시간 138건 몰아 받기(11/29~30) · 이틀 239 · 226건(12/3~4) 뒤 「Too Many Requests」 며칠.
+#   → 사흘 무사할 때마다 한 칸씩(100 → 130 → 160 → 200, 실패했던 230건 아래까지), 막히면 마지막으로 무사했던 칸으로.
+CAP_STEPS = (100, 130, 160, 200)
+# 12/13: 최근 3일(오늘 포함) 합계 400건이면 그날 쉼(전엔 7일 700건) — 실패는 2~3일에 쌓인 양(380건 + 몰아 받기 · 이틀 465건)
+SUM_DAYS, SUM_MAX = 3, 400
+# 12/13: 하루를 고르게 — 한도만큼을 22시까지 나눠 받음(160건이면 약 5분 반에 한 건). 3시간 받고 55분 쉬기는 이것으로 바뀜
+SPREAD_END_HOUR = 22
 HEAVY_DAY = 300  # 12/5: 이보다 많이 받은 다음 날은 한도 절반
 GAP_SEC, GAP_JITTER = 45, 30  # 사건 사이 45초~1분 15초(11/29 대표님 「2~3분은 너무 느림」 — 사람이 하나씩 열어 보는 속도)
 BUDGET = Path(__file__).resolve().parents[4] / "logs" / "kapa_budget.json"
@@ -86,7 +93,7 @@ PAGE_MARKS = (*BLOCK_MARKS, "해당 IP", "해당IP")
 #   2단계면 2시간 쉬었다 다시 · 3단계면 그날 멈춤. 3단계가 오지 않게 3시간 받으면 1시간 쉼
 HARD_MARK = "Too Many Requests"
 # 12/1: 쉼을 꼭 1시간으로 잡으면 다음 매시 차례(:10)보다 몇 초 늦게 끝나 그 차례를 건너뛰어 실제로는 2시간 쉬었음 → 55분
-WORK_SEC, BREAK_SEC = 3 * 3600, 55 * 60
+WORK_SEC, BREAK_SEC = 10**9, 55 * 60  # 12/13: 3시간 받고 쉬기 대신 하루 고르게(SPREAD_END_HOUR) — 쉼은 쓰지 않음
 # 11/30 대표님: 1번 PC(집 인터넷 — 주소 하나)는 밤 00~06시 감정평가서를 쉼(밤새 몰아 받다 막힘). 2번 PC 는 그대로
 KAPA_START = (7, 10)  # 12/11 대표님: 감정평가서는 아침 7:10부터(7시 차례와 같이)
 NIGHT_REST = (0, 6)
@@ -144,10 +151,30 @@ def read_hist() -> dict[str, int]:
     return {k: v for k, v in out.items() if (date.today() - date.fromisoformat(k)).days < 7}
 
 
+def step_up(cap: int) -> int:
+    """한도 한 칸 올림(맨 위면 그대로)."""
+    return next((c for c in CAP_STEPS if c > cap), CAP_STEPS[-1])
+
+
+def step_down(cap: int) -> int:
+    """막힘 — 한 칸 내림(마지막으로 무사했던 칸, 맨 아래면 그대로)."""
+    return max((c for c in CAP_STEPS if c < cap), default=CAP_STEPS[0])
+
+
 def week_left(b: dict[str, Any], today: date) -> int:
-    """최근 7일(오늘 포함) 합계로 오늘 더 받을 수 있는 수."""
-    past = sum(int(v) for k, v in dict(b.get("hist") or {}).items() if k != today.isoformat() and (today - date.fromisoformat(k)).days < 7)
-    return max(0, WEEK_MAX - past - int(b.get("count") or 0))
+    """최근 3일(오늘 포함) 합계로 오늘 더 받을 수 있는 수(12/13 — 전엔 7일)."""
+    past = sum(int(v) for k, v in dict(b.get("hist") or {}).items() if k != today.isoformat() and (today - date.fromisoformat(k)).days < SUM_DAYS)
+    return max(0, SUM_MAX - past - int(b.get("count") or 0))
+
+
+def spread_gap(left: int, now: datetime | None = None) -> float:
+    """12/13: 오늘 남은 건수를 22시까지 고르게 — 사건 사이 초(늘 GAP_SEC 보다 길게)."""
+    now = now or datetime.now()
+    end = now.replace(hour=SPREAD_END_HOUR, minute=0, second=0, microsecond=0)
+    secs = (end - now).total_seconds()
+    if left <= 0 or secs <= 0:
+        return float(GAP_SEC)
+    return max(float(GAP_SEC), secs / left)
 
 
 def load_budget(today: date) -> dict[str, Any]:
@@ -168,7 +195,7 @@ def load_budget(today: date) -> dict[str, Any]:
     if b.get("date") and not b.get("blocked"):
         ok += 1
         if ok >= GROW_AFTER_DAYS:
-            cap, ok = min(CAP_MAX, int(cap * 1.2)), 0
+            cap, ok = min(CAP_MAX, step_up(cap)), 0
     # 12/5 대표님: 같은 IP 로 며칠 많이 받다 막힘(2번 PC 12/3 584건 → 12/4 · 12/5 막힘) — 하루 300건 넘게 받은 다음 날은 한도 절반
     if b.get("date") and int(b.get("count") or 0) > HEAVY_DAY:
         cap, ok = max(100, cap // 2), 0
@@ -637,12 +664,24 @@ def log_assist(on: bool, line: str) -> None:
         f.write(f"{time.strftime('%m-%d %H:%M:%S')} {line}\n")
 
 
+_budget: dict[str, Any] | None = None  # 12/13: 하루 고르게 받을 때 남은 건수를 보는 장부(main 이 채움)
+
+
 def pause(hourly: bool, polite: Polite) -> None:
-    """사건 사이 — 매시 차례는 사람이 하나씩 열어 보는 속도(2~3분), 손으로 돌릴 때는 예전대로."""
-    if hourly:
-        time.sleep((GAP_SEC + random.uniform(0, GAP_JITTER)) * _slow)
-    else:
+    """사건 사이 — 오늘 남은 건수를 22시까지 고르게 나눈 간격(12/13), 적어도 사람이 하나씩 여는 속도(45초~).
+    다음 차례 전(AUCS_DEADLINE)까지만 기다림 — 그다음은 다음 차례 창이 이어 받음."""
+    if _budget is None and not hourly:
         polite.between_cases()
+        return
+    left = 0
+    if _budget is not None:
+        left = min(int(_budget.get("cap") or 0) - int(_budget.get("count") or 0), week_left(_budget, date.today()))
+    gap = spread_gap(left) * random.uniform(0.8, 1.2) if left > 0 else GAP_SEC + random.uniform(0, GAP_JITTER)
+    gap = max(float(GAP_SEC), gap) * _slow
+    dl = os.environ.get("AUCS_DEADLINE")
+    if dl:
+        gap = min(gap, max(1.0, float(dl) - time.time()))
+    time.sleep(gap)
 
 
 def no_quick_edit() -> None:
@@ -748,17 +787,19 @@ def main() -> None:
             ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
             time.sleep(60)
         budget = load_budget(date.today())
-    global _slow
+    global _slow, _budget
     _slow = SLOW_AFTER_BLOCK if budget.get("blocked") else 1.0
+    if not (a.probe or a.case):
+        _budget = budget
     left = max(0, int(budget["cap"]) - int(budget["count"]))
     wl = week_left(budget, today)
     if wl < left and not (a.probe or a.case):
         left = wl
-        if left == 0:  # 최근 7일 합계가 찼음 — 매시 차례도 다른 서류로 넘어가게 장부를 한도로 채움
+        if left == 0:  # 최근 3일 합계가 찼음 — 매시 차례도 다른 서류로 넘어가게 장부를 한도로 채움
             budget["count"] = max(int(budget["count"]), int(budget["cap"]))
             save_budget(budget)
-            print(f"KAPA 최근 7일 {WEEK_MAX}건을 다 받음 — 오늘은 쉬고 내일 다시")
-            log_assist(a.assist, f"최근 7일 {WEEK_MAX}건 — 오늘 쉼")
+            print(f"KAPA 최근 {SUM_DAYS}일 {SUM_MAX}건을 다 받음 — 오늘은 쉬고 내일 다시")
+            log_assist(a.assist, f"최근 {SUM_DAYS}일 {SUM_MAX}건 — 오늘 쉼")
             return
     if a.hourly and left == 0:
         print(f"KAPA 오늘 한도 {budget['cap']}건을 다 씀 — 내일 다시")
@@ -867,7 +908,7 @@ def main() -> None:
                             break
                         first = not budget.get("blocked")
                         if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
-                            budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
+                            budget.update(blocked=True, ok_days=0, cap=step_down(int(budget["cap"])))
                         # 12/3 대표님: 「비정상적인 접근」(2단계)도 그날은 쉼 — 「Too Many Requests」(3단계)까지 가서 사흘을 못 받았음
                         if True:
                             mark_hard_block(conn)  # 다른 PC 가 그날 이 몫까지
@@ -931,7 +972,7 @@ def main() -> None:
                             break
                         except KapaBlocked as e2:  # 다시 묻다 막힘 — 그날 멈춤(12/3 규칙)
                             if not budget.get("blocked"):
-                                budget.update(blocked=True, ok_days=0, cap=max(100, int(int(budget["cap"]) * 0.8)))
+                                budget.update(blocked=True, ok_days=0, cap=step_down(int(budget["cap"])))
                             mark_hard_block(conn)
                             BLOCKED.parent.mkdir(exist_ok=True)
                             BLOCKED.write_text(f"{today} {case_id} {e2} (다시 묻다 막힘)\n", encoding="utf-8")

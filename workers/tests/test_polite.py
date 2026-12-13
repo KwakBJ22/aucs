@@ -178,7 +178,7 @@ def test_history_kept_when_day_changes(tmp_path, monkeypatch) -> None:  # type: 
 
 
 def test_minute_share_waits(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """12/13: 모든 수집기 합으로 1분에 12번 — 넘으면 다음 분까지 기다림(깨어난 PC 가 8분에 265번 몰아 막힘)."""
+    """12/13: 모든 수집기 합으로 1분에 20번 — 넘으면 다음 분까지 기다림(깨어난 PC 가 8분에 265번 몰아 막힘)."""
     from aucs_workers.collectors import polite as m
 
     monkeypatch.setattr(m, "LOGS", tmp_path)
@@ -219,7 +219,7 @@ def test_block_message_with_status_200_is_block(tmp_path, monkeypatch) -> None: 
 def test_cap_not_above_max() -> None:
     from aucs_workers.collectors import polite as m
 
-    b = m.roll({"date": "2026-12-12", "cap": 15924, "ok_days": 2, "blocked": False}, "2026-12-13", 2500)
+    b = m.roll({"date": "2026-12-12", "cap": 19000, "ok_days": 2, "blocked": False}, "2026-12-13", 2500)
     assert b["cap"] == m.CAP_MAX
-    b = m.roll({"date": "2026-12-13", "cap": 15924}, "2026-12-13", 2500)
+    b = m.roll({"date": "2026-12-13", "cap": 25000}, "2026-12-13", 2500)
     assert b["cap"] == m.CAP_MAX
