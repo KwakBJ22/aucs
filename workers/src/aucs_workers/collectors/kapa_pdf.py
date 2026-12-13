@@ -244,6 +244,8 @@ def targets(
 
     12/9 대표님: 입찰이 가까운 것은 곧 내려가니 오래 갈 것(새로 나온 것)부터 받아 나감(전에는 입찰 가까운 순).
 
+    12/13: 원본 파일이 이미 있으면(감정서 번호 · 또는 예전 길로 받아 사건번호가 적힌 것) 빼어 다시 받지 않음 — 12/12 4건을 다시 받아 한도를 씀.
+
     part(11/29): 두 PC 가 나눠 받음 — 사건 번호를 둘로 갈라 1번 PC 는 0, 2번 PC 는 1(같은 사건을 둘이 받지 않게)."""
     rows = conn.execute(
         """select a.case_id, a.payload -> 'info' as info, s.d
@@ -255,6 +257,8 @@ def targets(
            where a.payload -> 'info' ->> 'aeeWevlNo' is not null
              and not exists (select 1 from raw.court_doc_raw p where p.case_id = a.case_id and p.doc_kind = 'appraisal_pdf'
                              and p.payload ->> 'no' = a.payload -> 'info' ->> 'aeeWevlNo')
+             and not exists (select 1 from core.appraisal_files f where f.case_id = a.case_id
+                             and f.appraisal_no in (a.payload -> 'info' ->> 'aeeWevlNo', split_part(a.case_id, '-', 2)))
              and (%s::int is null or abs(hashtext(a.case_id)) %% 2 = %s::int)
            order by s.watched desc, s.d desc limit %s""",
         (today, part, part, limit),
