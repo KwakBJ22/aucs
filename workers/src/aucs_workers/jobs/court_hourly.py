@@ -270,6 +270,9 @@ def run_nationwide() -> None:
 
 
 # 11/29 대표님: 감정평가서 원본(KAPA)을 두 PC 가 나눠 받음 — 사람 속도라 다른 단계와 나란히 뒤에서, 다음 차례(매시 10분) 5분 전까지
+PC1_HOUR_SHARE = 450
+
+
 def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
     # 12/6 대표님 「1번도 계속 KAPA 접속 시험하는 것 같은데 그만」: 오늘 막혀 멈춘 날 · 한도(3일 합계 포함, 12/13)를 다 쓴 날 ·
@@ -300,6 +303,13 @@ def finish_kapa(proc: subprocess.Popen[bytes] | None, end: datetime) -> None:
     except subprocess.TimeoutExpired:
         proc.kill()
         print("   감정평가서 원본 시간이 넘어 멈춤", flush=True)
+        # 12/14: 닫힌 창의 「받는 중」 표시가 남아 다음 차례가 30분 동안 쉬었음 → 이 창의 표시면 지움
+        lock = LOCK.parent / "kapa_assist.lock"
+        try:
+            if lock.exists() and lock.read_text(encoding="utf-8").strip() == str(proc.pid):
+                lock.unlink()
+        except OSError:
+            pass
 
 
 # 11/29 대표님: 지난 60일 명세서는 미룸(그 시간에 감정평가서) — 다시 받으려면 True
@@ -412,6 +422,11 @@ def main() -> None:
         return
     if busy():
         print("앞 차례가 아직 도는 중 — 겹쳐 띄우지 않음")
+        # 12/14: 앞 차례가 길어져도 감정평가서는 매시간(창은 매시 차례가 띄우던 것 — 10 · 11시 통째로 빠졌음).
+        #   감정평가서 창이 이미 떠 있으면 kapa_pdf 가 스스로 쉼(kapa_assist.lock)
+        if role() != "docs":
+            kapa, kapa_end = start_kapa()
+            finish_kapa(kapa, kapa_end)
         return
     LOCK.parent.mkdir(exist_ok=True)
     LOCK.write_text(str(os.getpid()), encoding="utf-8")
@@ -426,7 +441,9 @@ def main() -> None:
             return
         print("서류 보관 · 전국 보관은 2번 PC 몫 — 건너뜀", flush=True)
         kapa, kapa_end = start_kapa()
-        share = hour_share(_cap())
+        # 12/14: 한 시간에 실제로 묻는 수는 300~450번 — 시간 몫(하루 한도 ÷ 18 = 885)을 다 쓰려다 2시간 넘게 돌아
+        #   다음 차례가 건너뛰었음(12/12 · 12/14). 한 시간 안에 끝나게 PC1_HOUR_SHARE 까지만
+        share = min(hour_share(_cap()), PC1_HOUR_SHARE)
         # 11/18: 새 사건이 없으면 그 몫(40)을 첫 바퀴로 → 첫 바퀴도 끝났으면 둘 다 서류 보관(현황조사서)으로(11/12)
         new_spare = 0 if _new_left() else 25
         soon_spare = 0 if _soon_left() else 25
