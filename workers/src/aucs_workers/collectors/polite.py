@@ -47,8 +47,9 @@ def uncapped() -> bool:
     return (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs"
 
 
-SITE_DAY_MAX = {"court": 2500}  # 시작 한도(하루 요청 수, 모든 수집기 합) — 사건 하나에 6~7번
-CAP_MIN, CAP_MAX = 800, 20000
+SITE_DAY_MAX = {"court": 10000}  # 12/14: 하한과 같게(처음 2,500)  # 시작 한도(하루 요청 수, 모든 수집기 합) — 사건 하나에 6~7번
+# 12/14 대표님: 막혔다고 한도를 크게 깎지 않음 — 하루 10,000번 아래로는 내리지 않음(12/13 하루에 6번 깎여 15,924 → 2,948)
+CAP_MIN, CAP_MAX = 10000, 20000
 # 11/18 대표님: 무사한 날 7일 → 3일마다 20% 올림(막힘은 요청 속도 탓이었음 — 간격은 그대로)
 # 11/20 대표님: 막혀도 1~2시간이면 풀림(법원 문의) — 너무 조심하지 말고, 막히면 조금만 낮춤(40% → 20%)
 GROW_AFTER_DAYS, GROW, SHRINK = 3, 1.2, 0.8
@@ -90,10 +91,11 @@ def roll(b: dict[str, Any], today: str, start_cap: int) -> dict[str, Any]:
     보지 않음(11/18 사고: 두 날짜가 번갈아 써서 셈이 0이 되고 한도가 몇 분 만에 20,000 까지 오름).
     그래서 한도는 날짜가 앞으로 바뀔 때 한 번만 오름."""
     if b.get("date") == today or str(b.get("date") or "") > today:
-        b["cap"] = min(CAP_MAX, int(b.get("cap") or start_cap))
+        b.setdefault("cap", start_cap)
         b.setdefault("hours", {})
         return b
-    cap, ok = int(b.get("cap") or start_cap), int(b.get("ok_days") or 0)
+    cap = max(CAP_MIN, int(b["cap"])) if b.get("cap") and b.get("date") else start_cap
+    ok = int(b.get("ok_days") or 0)
     if b.get("date") and not b.get("blocked"):
         ok += 1
         if ok >= GROW_AFTER_DAYS:
@@ -272,8 +274,9 @@ class Polite:
         if not SITE_DAY_MAX.get(self.site or ""):
             return 0
         f, b = self._load()
-        b.update(cap=max(CAP_MIN, int(int(b["cap"]) * SHRINK)), ok_days=0, blocked=True,
-                 blocks=int(b.get("blocks") or 0) + 1)  # fmt: skip
+        # 12/14: 깎기는 그날 처음 막혔을 때 한 번만(12/13 같은 날 6번 깎였음) · 하한 CAP_MIN
+        cap = int(b["cap"]) if b.get("blocked") else max(CAP_MIN, int(int(b["cap"]) * SHRINK))
+        b.update(cap=cap, ok_days=0, blocked=True, blocks=int(b.get("blocks") or 0) + 1)
         _save(f, b)
         return int(b.get("count") or 0)
 

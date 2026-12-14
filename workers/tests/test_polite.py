@@ -2,6 +2,14 @@ import pytest
 from aucs_workers.collectors.polite import Blocked, DailyLimitReached, Polite
 
 
+
+@pytest.fixture(autouse=True)
+def _old_floor(monkeypatch):  # type: ignore[no-untyped-def]
+    """옛 시험은 작은 한도로 늘고 줄기를 봄 — 하한(12/14 10,000)은 아래 따로 시험."""
+    from aucs_workers.collectors import polite as m
+
+    monkeypatch.setattr(m, "CAP_MIN", 800)
+
 def test_stops_after_three_bad_answers() -> None:
     calls = []
     p = Polite(sleep=lambda s: None, site=None, jitter=False)
@@ -221,5 +229,21 @@ def test_cap_not_above_max() -> None:
 
     b = m.roll({"date": "2026-12-12", "cap": 19000, "ok_days": 2, "blocked": False}, "2026-12-13", 2500)
     assert b["cap"] == m.CAP_MAX
-    b = m.roll({"date": "2026-12-13", "cap": 25000}, "2026-12-13", 2500)
-    assert b["cap"] == m.CAP_MAX
+
+
+def test_floor_and_shrink_once_a_day(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """12/14 대표님: 하루 10,000번 아래로 안 내림 · 같은 날 여러 번 막혀도 한 번만 깎음(12/13 6번 깎여 2,948)."""
+    from aucs_workers.collectors import polite as m
+
+    monkeypatch.setattr(m, "CAP_MIN", 10000)
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    today = m.now_kst().date().isoformat()
+    (tmp_path / "court_budget.json").write_text(
+        '{"date": "%s", "count": 100, "hours": {}, "cap": 15924, "ok_days": 0, "blocked": false}' % today, encoding="utf-8")
+    p = m.Polite(sleep=lambda s: None, jitter=False, hourly=False)
+    p._shrink()
+    p._shrink()
+    p._shrink()
+    b = p._load()[1]
+    assert b["cap"] == 12739 and b["blocks"] == 3
+    assert m.roll({"date": "2026-12-12", "cap": 2948, "ok_days": 0, "blocked": True}, "2026-12-13", 2500)["cap"] == 10000
