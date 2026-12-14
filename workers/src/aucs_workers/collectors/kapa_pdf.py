@@ -51,10 +51,14 @@ START_CAP, CAP_MAX, GROW_AFTER_DAYS = 100, 200, 3
 CAP_STEPS = (100, 130, 160, 200)
 # 12/13: 최근 3일(오늘 포함) 합계 400건이면 그날 쉼(전엔 7일 700건) — 실패는 2~3일에 쌓인 양(380건 + 몰아 받기 · 이틀 465건)
 SUM_DAYS, SUM_MAX = 3, 400
-# 12/13: 하루를 고르게 — 한도만큼을 22시까지 나눠 받음(160건이면 약 5분 반에 한 건). 3시간 받고 55분 쉬기는 이것으로 바뀜
+# 12/13 하루 고르게(22시까지 나눠 받기)는 12/14 대표님 「너무 늦다」로 그만 — 아래 CASE_GAP · HOUR_MAX. spread_gap 은 보기용으로만 남김
 SPREAD_END_HOUR = 22
 HEAVY_DAY = 300  # 12/5: 이보다 많이 받은 다음 날은 한도 절반
-GAP_SEC, GAP_JITTER = 45, 30  # 사건 사이 45초~1분 15초(11/29 대표님 「2~3분은 너무 느림」 — 사람이 하나씩 열어 보는 속도)
+GAP_SEC, GAP_JITTER = 45, 30  # 손으로 돌릴 때 옛 간격(45초~1분 15초)
+# 12/14 대표님 「텀이 너무 띄워졌다」: 하루 고르게(9분 간격, 3시간에 10건)는 근거 없이 느렸음 — 무사했던 12/9~12/12 는
+#   1분 남짓 간격으로 하루 100건을 두세 시간에. 실패는 이틀 230건+ · 3시간 138건(시간 46건).
+#   → 사건 사이 1~2분 · 시간당 많아야 40건(100건 약 2시간 반)
+CASE_GAP_MIN, CASE_GAP_MAX, HOUR_MAX = 60, 120, 40
 BUDGET = Path(__file__).resolve().parents[4] / "logs" / "kapa_budget.json"
 COURT_PAGE = "https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml"
 WAIT_SEC = 20
@@ -668,16 +672,16 @@ _budget: dict[str, Any] | None = None  # 12/13: 하루 고르게 받을 때 남�
 
 
 def pause(hourly: bool, polite: Polite) -> None:
-    """사건 사이 — 오늘 남은 건수를 22시까지 고르게 나눈 간격(12/13), 적어도 사람이 하나씩 여는 속도(45초~).
+    """사건 사이 1~2분(12/14), 이번 시간 HOUR_MAX 건을 받았으면 다음 시간까지.
     다음 차례 전(AUCS_DEADLINE)까지만 기다림 — 그다음은 다음 차례 창이 이어 받음."""
     if _budget is None and not hourly:
         polite.between_cases()
         return
-    left = 0
-    if _budget is not None:
-        left = min(int(_budget.get("cap") or 0) - int(_budget.get("count") or 0), week_left(_budget, date.today()))
-    gap = spread_gap(left) * random.uniform(0.8, 1.2) if left > 0 else GAP_SEC + random.uniform(0, GAP_JITTER)
-    gap = max(float(GAP_SEC), gap) * _slow
+    gap = random.uniform(CASE_GAP_MIN, CASE_GAP_MAX) * _slow
+    hk = datetime.now().strftime("%Y-%m-%d %H")
+    if _budget is not None and int(dict(_budget.get("hour_n") or {}).get(hk, 0)) >= HOUR_MAX:
+        nxt = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        gap = max(gap, (nxt - datetime.now()).total_seconds() + random.uniform(5, 60))
     dl = os.environ.get("AUCS_DEADLINE")
     if dl:
         gap = min(gap, max(1.0, float(dl) - time.time()))
@@ -957,6 +961,8 @@ def main() -> None:
                             raise e from None
                         continue
                     budget["count"] = int(budget["count"]) + 1
+                    hk = datetime.now().strftime("%Y-%m-%d %H")  # 12/14: 시간당 건수(HOUR_MAX)
+                    budget["hour_n"] = {hk: int(dict(budget.get("hour_n") or {}).get(hk, 0)) + 1}
                     save_budget(budget)
                     if res.get("url") == NO_APPRAISAL and got > 0:
                         # 11/29 대표님: 40~50건째쯤 「없음」이 뜨는 것이 실은 막힘(캡차 비슷)일 수 있음 → 30초 뒤 한 번 더 물어
