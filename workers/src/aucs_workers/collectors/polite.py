@@ -39,6 +39,11 @@ HOUR_MAX_ALL = 861
 #   → 하루 · 시간 한도는 그대로 늘려 가고, 모든 수집기 합으로 1분 20번(수집기 하나 평소 속도 — 2.5초 + 사건 사이 6초)만 넘지 않음.
 #   그날 막혔으면 1분 10번.
 MIN_MAX_ALL, MIN_MAX_AFTER_BLOCK = 20, 10
+# 12/14 대표님 「막히면 원인을 확실히」: 진짜 차단 답 6번이 모두 목록 쪽 넘기기(전국 목록 4 · 매각결과 1)에서 —
+#   목록 요청은 모든 수집기 합으로 5초에 한 번까지(전국 목록이 이미 쓰는 간격)
+LIST_GAP_SEC = 5.0
+MIN_KEEP = 15  # 1분마다 요청 수를 최근 15분 남김(막혔을 때 직전 10분을 봄)
+BLOCK_LOG = "court_block_history.jsonl"  # 막힐 때마다 한 줄 — 답 원문 · 직전 10분 · 함께 돈 작업
 BLOCK_MSG = ("차단되었습니다", "차단 되었습니다", "비정상적인 접속", "비정상적인 접근", "해당 IP", "해당IP")
 # 11/26 대표님: 2번 PC(AUCS_ROLE=docs)는 하루 한도 · 시간 몫에 닿아도 멈추지 않음 — 언제 막히는지 재 보려고.
 #   요청 간격(2.5초 + 흔들림 · 사건 사이 6초)은 그대로. 막히면 지금처럼 멈추고 차단 기록 줄에 그날 센 수를 남김.
@@ -156,6 +161,55 @@ def hour_share(cap: int) -> int:
     return math.ceil(cap / SERVICE_HOURS)
 
 
+def req_kind(what: str) -> str:
+    """요청 갈래 — 목록(쪽 넘기기) · 물건상세 · 서류(나머지)."""
+    if "쪽" in what:
+        return "목록"
+    if "물건상세" in what:
+        return "물건상세"
+    if "감정평가서" in what or "KAPA" in what:
+        return "감정평가서"
+    return "서류"
+
+
+def _locks() -> dict[str, str]:
+    """막힌 때 함께 돌던 작업(잠금 파일이 30분 안에 바뀐 것)."""
+    out: dict[str, str] = {}
+    for name in ("court_hourly.lock", "court_daily.lock", "kapa_assist.lock", "court_daily.done"):
+        f = LOGS / name
+        try:
+            if f.exists() and time.time() - f.stat().st_mtime < 1800:
+                out[name] = datetime.fromtimestamp(f.stat().st_mtime, KST).strftime("%H:%M:%S")
+        except OSError:
+            pass
+    return out
+
+
+def record_block(site: str, why: str, what: str, status: Any, msg: str, extra: dict[str, Any] | None = None) -> None:
+    """12/14: 막힐 때마다 logs/court_block_history.jsonl 에 한 줄 — 다음에 막히면 바로 원인을 셈.
+    답 원문 · 이 PC · 단계 · 직전 10분 1분마다(단계 · 갈래별) · 그날 갈래별 · 이번 시간 수 · 함께 돈 작업."""
+    try:
+        b = json.loads(_budget_file(site).read_text(encoding="utf-8")) if SITE_DAY_MAX.get(site) else {}
+    except Exception:  # noqa: BLE001
+        b = {}
+    mins = dict(b.get("mins") or {})
+    last10 = {k: mins[k] for k in sorted(mins)[-10:]}
+    row = {
+        "at": f"{now_kst():%Y-%m-%d %H:%M:%S}", "pc": "2번 PC" if uncapped() else "1번 PC", "site": site,
+        "why": why, "what": what, "step": STEP, "status": status, "msg": str(msg or "")[:600],
+        "day_count": b.get("count"), "day_kinds": b.get("kinds"), "hour": b.get("hours", {}).get(f"{now_kst():%H}"),
+        "last10": last10, "per_min": {k: sum(v.values()) for k, v in last10.items()}, "running": _locks(),
+        "cap": b.get("cap"), "blocks_today": b.get("blocks"), **(extra or {}),
+    }  # fmt: skip
+    try:
+        LOGS.mkdir(exist_ok=True)
+        with (LOGS / BLOCK_LOG).open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+    print(f"   막힘 기록: {why} · {what} · 직전 1분마다 {row['per_min']} · 답 {row['msg'][:160]}", flush=True)
+
+
 class Polite:
     def __init__(
         self,
@@ -175,6 +229,7 @@ class Polite:
         self.site = site
         self._jitter = jitter
         self.hourly = hourly
+        self._started = time.time()  # 12/14: 다른 수집기가 이 뒤에 막히면 이 수집기도 멈춤
         # 매시 작업(court_hourly)이 단계마다 시간 몫을 나눠 줌 — 한 단계가 몫을 다 써서 뒤 단계가 굶지 않게(11/5)
         step = os.environ.get("AUCS_STEP_REQ")
         self.step_max = int(step) if step and step.isdigit() else None
@@ -224,11 +279,16 @@ class Polite:
             _keep_history(self.site or "", b)
         return f, new
 
-    def _spend(self) -> None:
+    def _spend(self, kind: str = "서류") -> None:
         """사이트 전체 하루 한도와 이번 시간 몫(수집기 여럿이 함께 씀)."""
         if not SITE_DAY_MAX.get(self.site or ""):
             return
         f, b = self._load()
+        if kind == "목록":  # 12/14: 목록 요청은 모든 수집기 합으로 5초에 한 번까지
+            lw = LIST_GAP_SEC - (time.time() - float(b.get("list_ts") or 0))
+            if lw > 0:
+                self._sleep(lw + self._j(1.0))
+                f, b = self._load()
         # 수집기 여럿이 동시에 돌아도(매시 작업 + 5분마다 손님 요청) 법원 쪽에서 보면 간격이 지켜지게
         wait = self.gap - (time.time() - float(b.get("last_ts") or 0))
         if wait > 0:
@@ -266,6 +326,16 @@ class Polite:
         b["hours"][hh] = b["hours"].get(hh, 0) + 1
         by = b.setdefault("by", {})  # 11/23: 단계별 요청 수(날마다 history 에 남음)
         by[STEP] = by.get(STEP, 0) + 1
+        kinds = b.setdefault("kinds", {})  # 12/14: 그날 갈래별(목록 · 물건상세 · 서류 · 감정평가서)
+        kinds[kind] = kinds.get(kind, 0) + 1
+        mins = b.setdefault("mins", {})  # 12/14: 1분마다 단계 · 갈래별 — 최근 MIN_KEEP 분
+        mm = mins.setdefault(f"{now_kst():%H:%M}", {})
+        sk = f"{STEP} | {kind}"
+        mm[sk] = mm.get(sk, 0) + 1
+        for k in sorted(mins)[:-MIN_KEEP]:
+            mins.pop(k, None)
+        if kind == "목록":
+            b["list_ts"] = time.time()
         b["last_ts"] = time.time()
         _save(f, b)
 
@@ -292,7 +362,7 @@ class Polite:
                     flush=True,
                 )
                 self._sleep(FETCH_WAIT_SEC * n)
-                self._spend()
+                self._spend(req_kind(what))
         raise AssertionError("닿지 않음")
 
     def call(self, fn: Callable[[], dict[str, Any]], what: str) -> dict[str, Any]:
@@ -306,12 +376,20 @@ class Polite:
         dl = os.environ.get("AUCS_DEADLINE")
         if dl and time.time() >= float(dl):  # 2번 PC: 다음 차례 전에 끝냄
             raise DailyLimitReached("이번 차례 시간 끝 — 다음 차례에 이어서")
+        if self.site:  # 12/14: 이 수집기가 시작한 뒤 다른 수집기가 막혔으면 더 묻지 않음(12/13 막힌 뒤에도 몇 시간 두드렸음)
+            bf0 = _block_file(self.site)
+            try:
+                if bf0.exists() and bf0.stat().st_mtime > self._started:
+                    raise Blocked(f"{self.site} 이 방금 막음(다른 수집기) — 멈춤 ({bf0})")
+            except OSError:
+                pass
+        kind = req_kind(what)
         res: dict[str, Any] = {}
         for attempt in range(RETRIES):
             gap = self.gap + self._j(1.0) - (time.monotonic() - self._last)
             if gap > 0:
                 self._sleep(gap)
-            self._spend()
+            self._spend(kind)
             res = self._run(fn, what)
             self._last = time.monotonic()
             self.count += 1
@@ -323,6 +401,9 @@ class Polite:
                 break
             self._sleep(3.0 * (attempt + 1))
         if self.site:
+            msg = str(res.get("msg") or "")
+            why = "법원 차단 답" if any(m in msg for m in BLOCK_MSG) or "비정상" in msg else f"응답 이상 {RETRIES}번"
+            record_block(self.site, why, what, res.get("status"), msg or str(res)[:600], {"kind": kind})
             day_count = self._shrink()
             LOGS.mkdir(exist_ok=True)
             bf = _block_file(self.site)

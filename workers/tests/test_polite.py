@@ -247,3 +247,53 @@ def test_floor_and_shrink_once_a_day(tmp_path, monkeypatch) -> None:  # type: ig
     b = p._load()[1]
     assert b["cap"] == 12739 and b["blocks"] == 3
     assert m.roll({"date": "2026-12-12", "cap": 2948, "ok_days": 0, "blocked": True}, "2026-12-13", 2500)["cap"] == 10000
+
+
+def test_block_record_and_list_gap(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """12/14 대표님 「막히면 원인을 확실히」: 막힐 때 답 원문 · 직전 1분마다 단계 · 갈래별 수가 한 줄로 남음.
+    목록 요청은 모든 수집기 합으로 5초에 한 번까지."""
+    import json
+
+    from aucs_workers.collectors import polite as m
+
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    slept: list[float] = []
+    p = m.Polite(sleep=slept.append, jitter=False, hourly=False)
+    p.call(lambda: {"ok": True}, "수원 1쪽")
+    p.call(lambda: {"ok": True}, "수원 2쪽")
+    assert any(s >= 4.0 for s in slept)  # 두 번째 목록은 5초 간격을 기다림
+    p.call(lambda: {"ok": True}, "2026타경1 물건상세1")
+    b = p._load()[1]
+    assert b["kinds"] == {"목록": 2, "물건상세": 1}
+    assert sum(sum(v.values()) for v in b["mins"].values()) == 3
+    msg = "해당 IP는 비정상적인 접속으로 보안정책에의하여 차단되었습니다."
+    with pytest.raises(m.Blocked):
+        p.call(lambda: {"ok": True, "status": 200, "msg": msg}, "수원 3쪽")
+    rows = [json.loads(x) for x in (tmp_path / m.BLOCK_LOG).read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["why"] == "법원 차단 답" and rows[-1]["what"] == "수원 3쪽" and msg in rows[-1]["msg"]
+    assert rows[-1]["kind"] == "목록" and sum(rows[-1]["per_min"].values()) == 4
+
+
+def test_other_collector_block_stops_running_one(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """12/14: 다른 수집기가 막힌 뒤에는 이미 돌던 수집기도 더 묻지 않음(12/13 막힌 뒤 몇 시간 두드림)."""
+    import os
+    import time as t
+
+    from aucs_workers.collectors import polite as m
+
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    p = m.Polite(sleep=lambda s: None, jitter=False, hourly=False)
+    p.call(lambda: {"ok": True}, "1")
+    bf = tmp_path / "court_blocked.txt"
+    bf.write_text("x", encoding="utf-8")
+    os.utime(bf, (t.time() + 5, t.time() + 5))
+    with pytest.raises(m.Blocked):
+        p.call(lambda: {"ok": True}, "2")
+
+
+def test_req_kind() -> None:
+    from aucs_workers.collectors.polite import req_kind
+
+    assert req_kind("서산지원 1쪽") == "목록"
+    assert req_kind("2026타경50147 물건상세1") == "물건상세"
+    assert req_kind("2026타경50147 현황조사") == "서류"

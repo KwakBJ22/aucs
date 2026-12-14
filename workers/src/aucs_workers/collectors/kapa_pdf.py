@@ -37,7 +37,7 @@ from aucs_workers.collectors.appraisal_folder import upload
 from aucs_workers.collectors.browser import launch_chrome, save_data
 from aucs_workers.collectors.court_docs import JS_POST
 from aucs_workers.collectors.parse import checksum
-from aucs_workers.collectors.polite import DailyLimitReached, Polite
+from aucs_workers.collectors.polite import DailyLimitReached, Polite, record_block
 from aucs_workers.db import connect
 from aucs_workers.extract.appraisal_pdf import read_pdf
 from aucs_workers.jobs.runlog import run
@@ -906,6 +906,9 @@ def main() -> None:
                                 mark_hard_block(conn)
                             print(f"   시험: {probe_res}")
                             break
+                        # 12/14: 막힐 때마다 원인 기록(직전 10분 법원 요청 · 함께 돈 작업 · 막힌 글)
+                        record_block("court", f"감정평가서 막힘({'3단계' if e.hard else '2단계'})", case_id, None, str(e),
+                                     {"kind": "감정평가서", "kapa_today": budget.get("count"), "kapa_cap": budget.get("cap")})
                         first = not budget.get("blocked")
                         if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
                             budget.update(blocked=True, ok_days=0, cap=step_down(int(budget["cap"])))
