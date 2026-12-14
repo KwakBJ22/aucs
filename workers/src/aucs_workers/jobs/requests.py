@@ -85,6 +85,9 @@ def command(key: str) -> list[str] | None:
     if key == "probe_spec":  # 매각물건명세서 원본 한 건 보기(11/26 지시 1126a) — DB 에 안 넣음, logs/probe_spec.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_spec",
                 "B000211", "2025타경51836", "1", "B000210", "2026타경100740", "1", "B000212", "2026타경10", "1"]  # fmt: skip
+    if key == "probe_detail":  # 물건상세가 왜 비어 오나(12/14 — 12/8 부터 새 사건 물건상세 96% → 14%) — DB 에 안 넣음, logs/probe_detail.log
+        return [sys.executable, "-m", "aucs_workers.collectors.probe_detail",
+                "B000250", "2025타경1813", "B000250", "2025타경1885", "B250826", "2024타경70803"]  # fmt: skip
     if key == "probe_schedule":  # 끝난 사건 기일내역에 낙찰가가 나오나(11/27) — 3번만 부름, DB 에 안 넣음, logs/probe_schedule.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_schedule",
                 "B000240", "2020타경11553", "B000240", "2020타경12181", "B000212", "2023타경6427"]  # fmt: skip
