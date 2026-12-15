@@ -53,7 +53,7 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     monkeypatch.setattr(m, "NATIONWIDE_DONE", tmp_path / "nw")
     monkeypatch.setattr(m, "OFFICIAL_DONE", tmp_path / "of")
     monkeypatch.setattr(m, "SERVICE", range(0, 24))
-    monkeypatch.setattr(m, "heartbeat", lambda: None)
+    monkeypatch.setattr(m, "heartbeat", lambda *a, **k: None)
     monkeypatch.setattr(m, "nationwide_due", lambda now: False)
     monkeypatch.setattr(m, "official_due", lambda now: False)
     monkeypatch.setattr(m, "_cap", lambda: 1800)
@@ -64,7 +64,9 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     m.main()
     # 11/26 밤: 2번 PC 는 명세서 원본 → 서류 보관
     # 11/29 대표님: 감정평가서 원본을 뒤에서(--hourly) · 지난 60일 명세서(--old)는 미룸
-    assert [c[-1] for c in calls] == ["--hourly", "aucs_workers.collectors.court_spec", "5", "--archive"]  # 전국 보관 조금씩(--slice 5)
+    # 12/15: 감정평가서는 --assist 창(7:10 전에는 띄우지 않음) — 시각에 따라 달라 순서만 봄
+    assert [c[-1] for c in calls if "aucs_workers.collectors.kapa_pdf" not in c] == [
+        "aucs_workers.collectors.court_spec", "5", "--old", "--archive"]  # fmt: skip
     calls.clear()
     monkeypatch.setenv("AUCS_ROLE", "main")
     monkeypatch.setattr(m, "docs_pc_alive", lambda: True)
@@ -74,3 +76,11 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     assert "--archive" not in [c[-1] for c in calls] and "--new" in [c[-1] for c in calls]
     # 11/29: 1번 PC 는 서류 보관 몫으로 14일 안 현황조사서 빠진 사건(--gaps)
     assert "--gaps" in [c[-1] for c in calls]
+    # 12/15 대표님: 1번 PC 는 감정평가서를 받지 않음
+    assert not any("aucs_workers.collectors.kapa_pdf" in c for c in calls)
+    # 12/15: 3번 PC(kapa)는 감정평가서만
+    calls.clear()
+    monkeypatch.setenv("AUCS_ROLE", "kapa")
+    monkeypatch.setattr(m, "kapa_resting", lambda: False)
+    m.main()
+    assert all("aucs_workers.collectors.kapa_pdf" in c for c in calls)

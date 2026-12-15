@@ -105,7 +105,7 @@ NIGHT_REST = (0, 6)
 
 def night_rest(now: datetime | None = None) -> bool:
     h = (now or datetime.now()).hour
-    return (os.environ.get("AUCS_ROLE") or "").strip().lower() != "docs" and NIGHT_REST[0] <= h < NIGHT_REST[1]
+    return pc_tag() == "pc1" and NIGHT_REST[0] <= h < NIGHT_REST[1]
 
 
 class KapaBlocked(Exception):
@@ -251,7 +251,7 @@ def mark_miss(conn: psycopg.Connection, missed: dict[str, dict[str, Any]], case_
     at = datetime.now().isoformat(timespec="seconds")
     missed[case_id] = {"at": at, "n": n, "kind": kind}
     MISSED.write_text(json.dumps(missed), encoding="utf-8")
-    data = {"kind": kind, "n": n, "at": at, "pc": "pc2" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "pc1"}
+    data = {"kind": kind, "n": n, "at": at, "pc": pc_tag()}
     try:
         conn.execute(
             "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,'appraisal_miss',%s,%s) on conflict do nothing",
@@ -279,7 +279,7 @@ def targets(
 
     12/13: 원본 파일이 이미 있으면(감정서 번호 · 또는 예전 길로 받아 사건번호가 적힌 것) 빼어 다시 받지 않음 — 12/12 4건을 다시 받아 한도를 씀.
 
-    part(11/29): 두 PC 가 나눠 받음 — 사건 번호를 둘로 갈라 1번 PC 는 0, 2번 PC 는 1(같은 사건을 둘이 받지 않게)."""
+    part(11/29 → 12/15): 두 PC 가 나눠 받음 — 사건 번호를 둘로 갈라 2번 PC 는 0, 3번 PC 는 1(같은 사건을 둘이 받지 않게)."""
     rows = conn.execute(
         """select a.case_id, a.payload -> 'info' as info, s.d
            from (select distinct on (case_id) case_id, payload from raw.court_doc_raw
@@ -304,7 +304,7 @@ NTFY_TOPIC = os.environ.get("NTFY_TOPIC") or "aucs-kapa-98805978c4"
 
 
 def pc_name() -> str:
-    return "2번 PC" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "1번 PC"
+    return f"{pc_tag()[-1]}번 PC"
 
 
 NTFY_LOG = Path(__file__).resolve().parents[4] / "logs" / "ntfy.log"  # 보낸 알림 · 결과(못 보냈으면 까닭)
@@ -389,7 +389,9 @@ NO_APPRAISAL = "NONE"  # 법원이 「감정평가서가 존재하지 않습니�
 
 
 def pc_tag() -> str:
-    return "pc2" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "pc1"
+    """12/15 대표님: 1번 PC(main) · 2번 PC(docs, 집) · 3번 PC(kapa, 회사). 감정평가서는 2번 · 3번이 나눠 받음."""
+    role = (os.environ.get("AUCS_ROLE") or "").strip().lower()
+    return {"docs": "pc2", "kapa": "pc3"}.get(role, "pc1")
 
 
 def mark_hard_block(conn: psycopg.Connection) -> None:
@@ -408,7 +410,7 @@ def mark_hard_block(conn: psycopg.Connection) -> None:
 
 
 def other_blocked_today(conn: psycopg.Connection) -> bool:
-    other = "pc1" if pc_tag() == "pc2" else "pc2"
+    other = "pc3" if pc_tag() == "pc2" else "pc2"  # 12/15: 감정평가서 짝은 2번 ↔ 3번
     row = conn.execute(
         """select 1 from ops.job_runs where job_id = %s
            and (started_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date limit 1""",
@@ -820,7 +822,7 @@ def main() -> None:
     polite = Polite(daily_limit=left if a.hourly else DAY_MAX, hourly=not (a.probe or a.hourly))
     with connect() as conn, run(conn, "kapa_pdf", "감정평가서 원본") as job:
         part = (
-            (1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0)
+            (1 if pc_tag() == "pc3" else 0)  # 12/15 대표님: 2번 PC 0 · 3번 PC 1(1번 PC 는 감정평가서를 받지 않음)
             if a.hourly or a.assist  # 11/29: 2번 PC 도 창을 띄워(--assist) 받음 — 두 PC 가 같은 사건을 받지 않게
             else None
         )
@@ -1074,7 +1076,7 @@ def main() -> None:
                     pause(a.hourly, polite)
             finally:
                 if (a.probe or a.case) and probe_res:
-                    rec = {"res": probe_res, "pc": "pc2" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "pc1",
+                    rec = {"res": probe_res, "pc": pc_tag(),
                            "at": datetime.now().isoformat(timespec="seconds")}  # fmt: skip
                     try:
                         conn.execute(

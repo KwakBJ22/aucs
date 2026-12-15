@@ -220,6 +220,7 @@ def notices_due(now: datetime) -> bool:
 # 11/26 대표님: PC 두 대(다른 인터넷)로 나눠 받기 — .env 의 AUCS_ROLE 로 맡을 일을 나눔. 하루 법원 한도는 PC 마다 따로(logs/court_budget.json).
 #   main(1번 PC): 아침 묶음 · 매시(관심 · 입찰 임박 · 새 사건 · 사진 · 다음 회차 · 첫 바퀴 · 분석) · 공시가격 · 관리자 요청
 #   docs(2번 PC): 매시 서류 보관(현황조사서 · 문건송달)만 몫 전부로 + 14시 뒤 전국 보관. 분석은 1번 PC 가 다음 차례에
+#   kapa(3번 PC, 12/15): 감정평가서 원본만 — 2번 PC 와 사건을 반씩. 1번 PC 는 감정평가서를 받지 않음(12/15 대표님)
 #   11/26 저녁 대표님: 2번 PC 가 꺼져도 1번 PC 는 대신하지 않음(각자 따로) — 19:34 1번 PC 가 대신 돌다 막혔음.
 #   서류 보관 · 전국 보관은 2번 PC 몫: 꺼져 있는 동안은 쉬고, 켜지면 멈춘 곳부터. docs_pc 기록은 살아 있는지 보는 용도로만.
 DOCS_ALIVE_MIN = 90
@@ -244,7 +245,7 @@ def docs_pc_alive() -> bool:
         return False
 
 
-def heartbeat() -> None:
+def heartbeat(job_id: str = "docs_pc", name: str = "2번 PC(서류 보관) 살아 있음") -> None:
     try:
         from aucs_workers.db import connect
         from aucs_workers.jobs.runlog import run
@@ -255,7 +256,7 @@ def heartbeat() -> None:
             today_n = int(b.get("count") or 0) if str(b.get("date")) == datetime.now().date().isoformat() else 0
         except Exception:  # noqa: BLE001
             today_n = 0
-        with connect() as conn, run(conn, "docs_pc", "2번 PC(서류 보관) 살아 있음") as job:
+        with connect() as conn, run(conn, job_id, name) as job:
             job.count = today_n
     except Exception as e:  # noqa: BLE001
         print(f"   살아 있음 기록 못 함({type(e).__name__})", flush=True)
@@ -416,6 +417,13 @@ def docs_main() -> None:
     finish_kapa(kapa, kapa_end)
 
 
+def kapa_main() -> None:
+    """12/15 대표님: 3번 PC(회사, AUCS_ROLE=kapa) — 감정평가서 원본만, 2번 PC 와 사건을 반씩 나눠(kapa_pdf part 1)."""
+    heartbeat("kapa_pc3", "3번 PC(감정평가서) 살아 있음")
+    kapa, kapa_end = start_kapa()
+    finish_kapa(kapa, kapa_end)
+
+
 def main() -> None:
     if datetime.now().hour not in SERVICE:
         print("법원 서비스 시간이 아니에요 — 쉼")
@@ -424,7 +432,7 @@ def main() -> None:
         print("앞 차례가 아직 도는 중 — 겹쳐 띄우지 않음")
         # 12/14: 앞 차례가 길어져도 감정평가서는 매시간(창은 매시 차례가 띄우던 것 — 10 · 11시 통째로 빠졌음).
         #   감정평가서 창이 이미 떠 있으면 kapa_pdf 가 스스로 쉼(kapa_assist.lock)
-        if role() != "docs":
+        if role() == "kapa":  # 12/15: 3번 PC — 감정평가서 창은 매시간(2번 PC 는 docs_main 이 띄움, 1번 PC 는 받지 않음)
             kapa, kapa_end = start_kapa()
             finish_kapa(kapa, kapa_end)
         return
@@ -439,8 +447,11 @@ def main() -> None:
         if role() == "docs":
             docs_main()
             return
-        print("서류 보관 · 전국 보관은 2번 PC 몫 — 건너뜀", flush=True)
-        kapa, kapa_end = start_kapa()
+        if role() == "kapa":
+            kapa_main()
+            return
+        print("서류 보관 · 전국 보관은 2번 PC 몫, 감정평가서는 2번 · 3번 PC 몫 — 건너뜀", flush=True)
+        kapa, kapa_end = None, datetime.now()  # 12/15 대표님 「1번은 감평서 받지 말고 나머지」
         # 12/14: 한 시간에 실제로 묻는 수는 300~450번 — 시간 몫(하루 한도 ÷ 18 = 885)을 다 쓰려다 2시간 넘게 돌아
         #   다음 차례가 건너뛰었음(12/12 · 12/14). 한 시간 안에 끝나게 PC1_HOUR_SHARE 까지만
         share = min(hour_share(_cap()), PC1_HOUR_SHARE)

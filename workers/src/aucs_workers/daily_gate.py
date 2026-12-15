@@ -78,8 +78,9 @@ def end() -> None:
 
 
 def wait_daily(who: str) -> None:
-    """1번 PC: 오늘 아침 묶음이 법원 단계를 마칠 때까지 기다림(늦어도 55분). 2번 PC 는 바로."""
-    if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs":
+    """1번 PC: 오늘 아침 묶음이 법원 단계를 마칠 때까지 기다림(늦어도 55분). 2번 · 3번 PC 는 바로."""
+    # 12/15: 3번 PC(kapa)도 아침 묶음이 없음
+    if (os.environ.get("AUCS_ROLE") or "").strip().lower() in ("docs", "kapa"):
         return
     if datetime.now().hour < DAILY_FROM or daily_done():
         return
