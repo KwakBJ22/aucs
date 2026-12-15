@@ -99,7 +99,17 @@ HARD_MARK = "Too Many Requests"
 # 12/1: 쉼을 꼭 1시간으로 잡으면 다음 매시 차례(:10)보다 몇 초 늦게 끝나 그 차례를 건너뛰어 실제로는 2시간 쉬었음 → 55분
 WORK_SEC, BREAK_SEC = 10**9, 55 * 60  # 12/13: 3시간 받고 쉬기 대신 하루 고르게(SPREAD_END_HOUR) — 쉼은 쓰지 않음
 # 11/30 대표님: 1번 PC(집 인터넷 — 주소 하나)는 밤 00~06시 감정평가서를 쉼(밤새 몰아 받다 막힘). 2번 PC 는 그대로
-KAPA_START = (7, 10)  # 12/11 대표님: 감정평가서는 아침 7:10부터(7시 차례와 같이)
+def _kapa_start() -> tuple[int, int]:
+    """12/15 대표님: PC 마다 시작 시각 — 환경변수 AUCS_KAPA_START(예 08:30, 3번 회사 PC 출근 뒤). 없으면 7:10(12/11)."""
+    v = (os.environ.get("AUCS_KAPA_START") or "").strip()
+    try:
+        h, m = v.split(":")
+        return int(h), int(m)
+    except ValueError:
+        return 7, 10
+
+
+KAPA_START = _kapa_start()
 NIGHT_REST = (0, 6)
 
 
@@ -342,7 +352,8 @@ def show_window(page: Any) -> None:
         cdp = page.context.new_cdp_session(page)
         wid = cdp.send("Browser.getWindowForTarget")["windowId"]
         cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "normal"}})
-        cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"left": 80, "top": 60, "width": 1100, "height": 900}})
+        # 12/15: 캡차 그림 문제가 법원 창 안에서 잘려 VERIFY 가 안 보였음 → 최대화
+        cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "maximized"}})
         cdp.detach()
     except Exception:  # noqa: BLE001
         pass
@@ -848,7 +859,8 @@ def main() -> None:
             return
         with sync_playwright() as p:
             browser = launch_chrome(p, headless=a.headless, offscreen=not a.show)
-            ctx = browser.new_context(accept_downloads=True)
+            # 12/15: 화면 크기를 고정하지 않음(기본 1280×720) — 창 크기와 달라 캡차 칸 · VERIFY 를 누르면 자리가 어긋났음
+            ctx = browser.new_context(accept_downloads=True, no_viewport=True)
             # 12/1 대표님 「데이터 줄였다며」: 11/29 사진 · 글꼴 막기(lean_context)가 이 창에는 빠져 있었음 →
             #   법원 화면의 사진 · 글꼴 · 동영상은 막음. 캡차(KAPA · 구글)의 그림은 사람이 풀어야 하므로 막지 않음
             save_data(ctx, keep_images=("kapanet", "google", "gstatic", "recaptcha"))  # 화면 파일은 PC 보관분(12/1)

@@ -281,8 +281,10 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     if kapa_resting():
         print("── 감정평가서: 오늘 쉼(막힘 · 한도 · 쉬는 시간) — 창 띄우지 않음", flush=True)
         return None, end
-    if datetime.now().hour < 7:  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
-        print("── 감정평가서: 7:10부터 — 이번 차례는 띄우지 않음", flush=True)
+    from aucs_workers.collectors.kapa_pdf import KAPA_START
+
+    if (datetime.now().hour, datetime.now().minute) < (KAPA_START[0], 0):  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
+        print(f"── 감정평가서: {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 띄우지 않음(AUCS_KAPA_START)", flush=True)
         return None, end
     print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
     # 12/1 대표님 「파워쉘도 띄워줘 — 받는 것 좀 보게」: 윈도에서는 감정평가서를 따로 보이는 명령 창에서 돌림(끝나면 창도 닫힘)
