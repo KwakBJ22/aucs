@@ -112,6 +112,19 @@ def _kapa_start() -> tuple[int, int]:
 KAPA_START = _kapa_start()
 
 
+def _kapa_end() -> tuple[int, int] | None:
+    """12/16 대표님 「밤에는 3번 감평서 받지 마」: PC 마다 끝 시각 — 환경변수 AUCS_KAPA_END(예 16:00). 없으면 끝 시각 없음."""
+    v = (os.environ.get("AUCS_KAPA_END") or "").strip()
+    try:
+        h, m = v.split(":")
+        return int(h), int(m)
+    except ValueError:
+        return None
+
+
+KAPA_END = _kapa_end()
+
+
 def pc_no() -> int:
     """12/16 대표님 「1 · 2 · 3번 모두 수집」: PC 번호 — 환경변수 AUCS_PC(1 · 2 · 3). 없으면 예전대로(docs = 2번, 아니면 1번)."""
     v = (os.environ.get("AUCS_PC") or "").strip()

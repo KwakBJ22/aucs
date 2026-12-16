@@ -289,6 +289,14 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     if (datetime.now().hour, datetime.now().minute) < (KAPA_START[0], 0):  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
         print(f"── 감정평가서: {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 띄우지 않음(AUCS_KAPA_START)", flush=True)
         return None, end
+    from aucs_workers.collectors.kapa_pdf import KAPA_END
+
+    if KAPA_END is not None:  # 12/16 대표님 「밤에는 3번 감평서 받지 마」 — 끝 시각 뒤엔 창을 띄우지 않고, 떠 있는 창도 그때 닫힘
+        stop = datetime.now().replace(hour=KAPA_END[0], minute=KAPA_END[1], second=0, microsecond=0)
+        if datetime.now() >= stop:
+            print(f"── 감정평가서: {KAPA_END[0]:02d}:{KAPA_END[1]:02d} 뒤라 쉼(AUCS_KAPA_END)", flush=True)
+            return None, end
+        end = min(end, stop)
     print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
     # 12/1 대표님 「파워쉘도 띄워줘 — 받는 것 좀 보게」: 윈도에서는 감정평가서를 따로 보이는 명령 창에서 돌림(끝나면 창도 닫힘)
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0
