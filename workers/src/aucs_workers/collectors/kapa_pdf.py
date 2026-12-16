@@ -137,7 +137,8 @@ def pc_no() -> int:
 def kapa_part() -> tuple[int, int]:
     """(몫 번호, 나눌 수) — 1번 0 · 3번 1 (2번은 받지 않음)."""
     # 12/16 09:21 대표님 「2번은 감평서 받지 말라」: 감정평가서는 1번 · 3번 둘이 나눔(1번 0 · 3번 1). 2번은 매시 차례가 창을 띄우지 않음
-    return (1 if pc_no() == 3 else 0), 2
+    # 12/16 20:30: 2번이 받으면(AUCS_KAPA_ON=1 — 저녁 집에서, 3번이 밤에 쉬는 때) 3번 몫(1)을 받음
+    return (1 if pc_no() in (2, 3) else 0), 2
 
 
 def fixed_cap() -> int | None:

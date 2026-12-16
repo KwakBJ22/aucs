@@ -278,7 +278,9 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
     # 12/6 대표님 「1번도 계속 KAPA 접속 시험하는 것 같은데 그만」: 오늘 막혀 멈춘 날 · 한도(3일 합계 포함, 12/13)를 다 쓴 날 ·
     #   쉬는 중에는 매시 감정평가서 창을 아예 띄우지 않음(창이 떴다 「쉼」만 찍고 닫혀 시험하는 것처럼 보였음). 아침 첫 차례 한 번만 시험
-    if role() == "docs":  # 12/16 대표님: 2번 PC 는 대표님이 곁에 없어 캡차를 못 풂 — 감정평가서 받지 않음(1번 · 3번이 나눔)
+    # 12/16 대표님: 2번 PC 는 대표님이 곁에 없어 캡차를 못 풂 — 감정평가서 받지 않음(1번 · 3번이 나눔).
+    #   12/16 20:30 대표님 「(집에서) 2번도 감평서 받아도 돼」 → AUCS_KAPA_ON=1 이면 받음
+    if role() == "docs" and (os.environ.get("AUCS_KAPA_ON") or "").strip() != "1":
         print("── 감정평가서: 2번 PC 는 받지 않음(1번 · 3번 몫)", flush=True)
         return None, end
     if kapa_resting():
