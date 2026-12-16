@@ -122,10 +122,9 @@ def pc_no() -> int:
 
 
 def kapa_part() -> tuple[int, int]:
-    """(몫 번호, 나눌 수) — AUCS_PC 가 있으면 세 PC 가 사건을 셋으로(1번 0 · 2번 1 · 3번 2), 없으면 예전 둘(1번 0 · 2번 1)."""
-    if (os.environ.get("AUCS_PC") or "").strip() in ("1", "2", "3"):
-        return pc_no() - 1, 3
-    return pc_no() - 1, 2
+    """(몫 번호, 나눌 수) — 1번 0 · 3번 1 (2번은 받지 않음)."""
+    # 12/16 09:21 대표님 「2번은 감평서 받지 말라」: 감정평가서는 1번 · 3번 둘이 나눔(1번 0 · 3번 1). 2번은 매시 차례가 창을 띄우지 않음
+    return (1 if pc_no() == 3 else 0), 2
 
 
 def fixed_cap() -> int | None:
