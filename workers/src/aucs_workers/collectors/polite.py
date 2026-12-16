@@ -161,6 +161,18 @@ def hour_share(cap: int) -> int:
     return math.ceil(cap / SERVICE_HOURS)
 
 
+def public_ip(timeout: float = 5.0) -> str | None:
+    """이 PC 의 바깥 인터넷 주소(12/16 — 막힌 때의 주소를 적어 두려고). 못 알면 None."""
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen("https://api.ipify.org", timeout=timeout) as r:
+            ip = r.read().decode("ascii", "replace").strip()
+        return ip if 7 <= len(ip) <= 45 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def req_kind(what: str) -> str:
     """요청 갈래 — 목록(쪽 넘기기) · 물건상세 · 서류(나머지)."""
     if "쪽" in what:
@@ -408,6 +420,8 @@ class Polite:
             LOGS.mkdir(exist_ok=True)
             bf = _block_file(self.site)
             line = f"{now_kst():%Y-%m-%d %H:%M} {what} (그날 {day_count}번째에 막힘)\n"
+            if ip := public_ip():  # 12/16: 막힌 때 주소 — 감정평가서가 주소가 바뀌었는지 봄(kapa_pdf.court_blocked_today)
+                line += f"ip {ip}\n"
             if bf.exists() and read_until(bf.read_text(encoding="utf-8")) is not None:
                 # 오래 막힘 중의 확인도 막힘 → 하루 뒤에 다시 한 번만
                 nxt = now_kst() + timedelta(hours=DAILY_CHECK_HOURS)
