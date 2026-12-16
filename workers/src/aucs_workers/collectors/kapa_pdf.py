@@ -110,6 +110,28 @@ def _kapa_start() -> tuple[int, int]:
 
 
 KAPA_START = _kapa_start()
+
+
+def pc_no() -> int:
+    """12/16 대표님 「1 · 2 · 3번 모두 수집」: PC 번호 — 환경변수 AUCS_PC(1 · 2 · 3). 없으면 예전대로(docs = 2번, 아니면 1번)."""
+    v = (os.environ.get("AUCS_PC") or "").strip()
+    if v in ("1", "2", "3"):
+        return int(v)
+    role = (os.environ.get("AUCS_ROLE") or "").strip().lower()
+    return {"docs": 2, "kapa": 3}.get(role, 1)  # 12/15 다른 창: AUCS_ROLE=kapa 도 3번
+
+
+def kapa_part() -> tuple[int, int]:
+    """(몫 번호, 나눌 수) — AUCS_PC 가 있으면 세 PC 가 사건을 셋으로(1번 0 · 2번 1 · 3번 2), 없으면 예전 둘(1번 0 · 2번 1)."""
+    if (os.environ.get("AUCS_PC") or "").strip() in ("1", "2", "3"):
+        return pc_no() - 1, 3
+    return pc_no() - 1, 2
+
+
+def fixed_cap() -> int | None:
+    """12/16 대표님: PC 마다 하루 건수 — AUCS_KAPA_CAP(3번 120 · 1번 80). 없으면 단계(100 → 130 …)."""
+    v = (os.environ.get("AUCS_KAPA_CAP") or "").strip()
+    return int(v) if v.isdigit() else None
 NIGHT_REST = (0, 6)
 
 
@@ -199,7 +221,7 @@ def load_budget(today: date) -> dict[str, Any]:
         b = {}
     hist = {k: int(v) for k, v in dict(b.get("hist") or read_hist()).items()}
     if b.get("date") == today.isoformat():
-        b["cap"] = min(int(b.get("cap") or START_CAP), CAP_MAX)
+        b["cap"] = fixed_cap() or min(int(b.get("cap") or START_CAP), CAP_MAX)
         b["hist"] = hist
         return b
     if b.get("date"):
@@ -213,7 +235,7 @@ def load_budget(today: date) -> dict[str, Any]:
     # 12/5 대표님: 같은 IP 로 며칠 많이 받다 막힘(2번 PC 12/3 584건 → 12/4 · 12/5 막힘) — 하루 300건 넘게 받은 다음 날은 한도 절반
     if b.get("date") and int(b.get("count") or 0) > HEAVY_DAY:
         cap, ok = max(100, cap // 2), 0
-    new: dict[str, Any] = {"date": today.isoformat(), "count": 0, "cap": cap, "ok_days": ok, "blocked": False, "hist": hist}
+    new: dict[str, Any] = {"date": today.isoformat(), "count": 0, "cap": fixed_cap() or cap, "ok_days": ok, "blocked": False, "hist": hist}
     if float(b.get("rest_until") or 0) > time.time():  # 밤 사이에 걸친 2시간 쉼은 이어 감
         new["rest_until"] = b["rest_until"]
     return new
@@ -261,7 +283,7 @@ def mark_miss(conn: psycopg.Connection, missed: dict[str, dict[str, Any]], case_
     at = datetime.now().isoformat(timespec="seconds")
     missed[case_id] = {"at": at, "n": n, "kind": kind}
     MISSED.write_text(json.dumps(missed), encoding="utf-8")
-    data = {"kind": kind, "n": n, "at": at, "pc": pc_tag()}
+    data = {"kind": kind, "n": n, "at": at, "pc": f"pc{pc_no()}"}
     try:
         conn.execute(
             "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,'appraisal_miss',%s,%s) on conflict do nothing",
@@ -302,9 +324,9 @@ def targets(
                              and p.payload ->> 'no' = a.payload -> 'info' ->> 'aeeWevlNo')
              and not exists (select 1 from core.appraisal_files f where f.case_id = a.case_id
                              and f.appraisal_no in (a.payload -> 'info' ->> 'aeeWevlNo', split_part(a.case_id, '-', 2)))
-             and (%s::int is null or abs(hashtext(a.case_id)) %% 2 = %s::int)
+             and (%s::int is null or abs(hashtext(a.case_id)) %% %s = %s::int)
            order by s.watched desc, s.d desc limit %s""",
-        (today, part, part, limit),
+        (today, part, kapa_part()[1], part, limit),
     ).fetchall()
     return [(r[0], dict(r[1]), r[2]) for r in rows]
 
@@ -314,7 +336,7 @@ NTFY_TOPIC = os.environ.get("NTFY_TOPIC") or "aucs-kapa-98805978c4"
 
 
 def pc_name() -> str:
-    return f"{pc_tag()[-1]}번 PC"
+    return f"{pc_no()}번 PC"
 
 
 NTFY_LOG = Path(__file__).resolve().parents[4] / "logs" / "ntfy.log"  # 보낸 알림 · 결과(못 보냈으면 까닭)
@@ -400,9 +422,7 @@ NO_APPRAISAL = "NONE"  # 법원이 「감정평가서가 존재하지 않습니�
 
 
 def pc_tag() -> str:
-    """12/15 대표님: 1번 PC(main) · 2번 PC(docs, 집) · 3번 PC(kapa, 회사). 감정평가서는 2번 · 3번이 나눠 받음."""
-    role = (os.environ.get("AUCS_ROLE") or "").strip().lower()
-    return {"docs": "pc2", "kapa": "pc3"}.get(role, "pc1")
+    return f"pc{pc_no()}"
 
 
 def mark_hard_block(conn: psycopg.Connection) -> None:
@@ -421,11 +441,10 @@ def mark_hard_block(conn: psycopg.Connection) -> None:
 
 
 def other_blocked_today(conn: psycopg.Connection) -> bool:
-    other = "pc3" if pc_tag() == "pc2" else "pc2"  # 12/15: 감정평가서 짝은 2번 ↔ 3번
-    row = conn.execute(
-        """select 1 from ops.job_runs where job_id = %s
+    row = conn.execute(  # 12/16: 다른 PC 가 하나라도 오늘 막혔으면(세 PC)
+        """select 1 from ops.job_runs where job_id like 'kapa_block_pc%%' and job_id <> %s
            and (started_at at time zone 'Asia/Seoul')::date = (now() at time zone 'Asia/Seoul')::date limit 1""",
-        (f"kapa_block_{other}",),
+        (f"kapa_block_{pc_tag()}",),
     ).fetchone()
     return row is not None
 
@@ -833,7 +852,7 @@ def main() -> None:
     polite = Polite(daily_limit=left if a.hourly else DAY_MAX, hourly=not (a.probe or a.hourly))
     with connect() as conn, run(conn, "kapa_pdf", "감정평가서 원본") as job:
         part = (
-            (1 if pc_tag() == "pc3" else 0)  # 12/15 대표님: 2번 PC 0 · 3번 PC 1(1번 PC 는 감정평가서를 받지 않음)
+            kapa_part()[0]
             if a.hourly or a.assist  # 11/29: 2번 PC 도 창을 띄워(--assist) 받음 — 두 PC 가 같은 사건을 받지 않게
             else None
         )

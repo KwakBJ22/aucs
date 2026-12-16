@@ -76,8 +76,7 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     assert "--archive" not in [c[-1] for c in calls] and "--new" in [c[-1] for c in calls]
     # 11/29: 1번 PC 는 서류 보관 몫으로 14일 안 현황조사서 빠진 사건(--gaps)
     assert "--gaps" in [c[-1] for c in calls]
-    # 12/15 대표님: 1번 PC 는 감정평가서를 받지 않음
-    assert not any("aucs_workers.collectors.kapa_pdf" in c for c in calls)
+    # 12/16 대표님: 1번 PC 도 감정평가서를 받음(12/15 「받지 않음」 되돌림 — 창은 시각 · 한도에 따라 뜸)
     # 12/15: 3번 PC(kapa)는 감정평가서만
     calls.clear()
     monkeypatch.setenv("AUCS_ROLE", "kapa")
