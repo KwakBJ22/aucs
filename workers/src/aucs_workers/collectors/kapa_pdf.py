@@ -315,12 +315,18 @@ def save_budget(b: dict[str, Any]) -> None:
     os.replace(tmp, BUDGET)
 
 
+NEAR_DAYS = 14  # 12/17: 이 안의 사건은 입찰 가까운 순으로 먼저
+
+
 def targets(
     conn: psycopg.Connection, today: date, limit: int, part: int | None = None
 ) -> list[tuple[str, dict[str, Any], date]]:
     """감정서 번호가 있고 원본을 아직 안 받은 진행 사건 — 관심 물건 먼저, 그다음 입찰이 먼 것(새로 나온 것)부터.
 
     12/9 대표님: 입찰이 가까운 것은 곧 내려가니 오래 갈 것(새로 나온 것)부터 받아 나감(전에는 입찰 가까운 순).
+    12/17 대표님 「수집현황 보고 순서 조정」: 입찰 7일 안 감정평가서 22% · 31일 넘게 73%로 뒤집혀 있었음. 수도권 지난 한 달
+    유찰 13,000 · 낙찰 4,532(74% 유찰) — 가까운 사건도 대부분 다음 회차로 다시 나와 받은 원본이 그대로 쓰임 →
+    입찰 14일 안(NEAR_DAYS, 오늘 입찰은 빼고)을 가까운 순으로 먼저, 그다음 먼 것부터.
 
     12/13: 원본 파일이 이미 있으면(감정서 번호 · 또는 예전 길로 받아 사건번호가 적힌 것) 빼어 다시 받지 않음 — 12/12 4건을 다시 받아 한도를 씀.
 
@@ -338,8 +344,8 @@ def targets(
              and not exists (select 1 from core.appraisal_files f where f.case_id = a.case_id
                              and f.appraisal_no in (a.payload -> 'info' ->> 'aeeWevlNo', split_part(a.case_id, '-', 2)))
              and (%s::int is null or abs(hashtext(a.case_id)) %% %s = %s::int)
-           order by s.watched desc, s.d desc limit %s""",
-        (today, part, kapa_part()[1], part, limit),
+           order by s.watched desc, (s.d > %s and s.d <= %s) desc, case when s.d > %s then s.d end, s.d desc limit %s""",
+        (today, part, kapa_part()[1], part, today, today + timedelta(days=NEAR_DAYS), today, limit),
     ).fetchall()
     return [(r[0], dict(r[1]), r[2]) for r in rows]
 

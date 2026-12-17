@@ -245,6 +245,8 @@ def soon_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, str]]
                 or coalesce(greatest(max(c.docs_checked_at), (select max(fetched_at) from raw.court_doc_raw r
                        where r.case_id = c.case_id and r.doc_kind = 'status_report'))::date, '-infinity'::date)
                    < min(i.sale_date) - %(days)s
+                -- 12/17: 감정평가서 정보(감정서 번호)를 아직 못 받은 사건도(7일 안 1,048사건) — 하루 한 번까지(위 1일 조건)
+                or not exists (select 1 from raw.court_doc_raw r where r.case_id = c.case_id and r.doc_kind = 'appraisal')
             order by min(i.sale_date), (count(distinct i.item_no) > 6), min({LIVE_FIRST})
             limit %(n)s""",
         {"from": today + timedelta(days=1), "to": today + timedelta(days=SOON_DAYS), "days": SOON_DAYS,
@@ -329,7 +331,7 @@ def archive_targets(conn: psycopg.Connection, today: date) -> list[tuple[str, st
 def fetch_case(
     page: Any, polite: Polite, court: str, case_no: str,
     light_seqs: list[int] | None = None, need_appraisal: bool = True, docs_only: bool = False,
-    has_status: bool = False, with_status: bool = False,
+    has_status: bool = False, with_status: bool = False, sale_ymd: str = "",
 ) -> dict[str, dict[str, Any]]:  # fmt: skip
     """한 사건의 서류 데이터를 종류별로 받습니다. 물건상세가 실패하면 그 종류만 빠집니다.
 
@@ -359,6 +361,10 @@ def fetch_case(
         # 11/24 대표님: 현황조사서는 한 번 쓰면 거의 안 바뀜 → 이미 받은 사건은 문건송달만(2번 → 1번)
         if not has_status:
             out["status_report"] = status()
+        # 12/17: 물건상세를 이미 받은 사건은 감정평가서 정보를 한 번도 안 물어 입찰 7일 안 1,843사건 중 1,048건이
+        #   감정서 번호가 없어 감정평가서를 못 받았음 → 아직 없으면 여기서 함께(요청 1번 더)
+        if need_appraisal:
+            out["appraisal"] = fetch_appraisal_info(post, court, cs, out, sale_ymd)
         return out
     if light_seqs:
         _details(post, court, cs, light_seqs, out)
@@ -433,7 +439,7 @@ def _details(
 
 
 def fetch_appraisal_info(
-    post: Any, court: str, cs: str, out: dict[str, dict[str, Any]]
+    post: Any, court: str, cs: str, out: dict[str, dict[str, Any]], sale_ymd: str = ""
 ) -> dict[str, Any]:
     """감정평가서 정보(11/4 — KAPA 허락): 감정서 번호 · 가격시점 · 작성일. 화면 「감정평가서 보기」 팝업(PGJ15BP03)과 같은 요청.
 
@@ -441,7 +447,7 @@ def fetch_appraisal_info(
     info = next((d.get("dma_result", {}).get("dspslGdsDxdyInfo") or {} for k, d in out.items()
                  if k.startswith("item_detail_") and d), {})  # fmt: skip
     body = {"dma_srchAeeWevl": {"cortOfcCd": court, "cortSptNm": COURTS.get(court, ""), "csNo": cs,
-                                "auctnInfOriginDvsCd": "4", "dspslDxdyYmd": info.get("dspslDxdyYmd") or "",
+                                "auctnInfOriginDvsCd": "4", "dspslDxdyYmd": info.get("dspslDxdyYmd") or sale_ymd,
                                 "pgmId": "PGJ15BP03"}}  # fmt: skip
     try:
         d = post("/pgj/pgj15B/selectAeeWevlInfo.on", body, "감정평가서 정보")
@@ -521,6 +527,15 @@ def _fresh_detail(conn: psycopg.Connection, court: str, case_no: str) -> bool:
            limit 1""",
         (f"{court}-{case_no}",),
     ).fetchone())  # fmt: skip
+
+
+def _sale_ymd(conn: psycopg.Connection, court: str, case_no: str) -> str:
+    """다음 매각기일(YYYYMMDD) — 물건상세 없이 감정평가서 정보를 물을 때 화면과 같은 값을 넣으려고(12/17)."""
+    r = conn.execute(
+        "select to_char(min(sale_date), 'YYYYMMDD') from core.items where case_id = %s and sale_date >= current_date",
+        (f"{court}-{case_no}",),
+    ).fetchone()
+    return (r and r[0]) or ""
 
 
 def _known(conn: psycopg.Connection, court: str, case_no: str) -> tuple[list[int], bool]:
@@ -617,12 +632,14 @@ def _run(a: argparse.Namespace, polite: Polite, req_ids: list[int]) -> None:
                         # 서류 보관: 물건상세를 일주일 안에 받았으면 문건송달·현황조사만(11/12)
                         only = not light and _fresh_detail(conn, court, case_no)
                         has_st = only and _has_status(conn, court, case_no)
+                        if only:  # 12/17: 물건상세만 있고 감정평가서 정보가 없으면 함께 물음
+                            has_apr = _known(conn, court, case_no)[1]
                         # 첫 바퀴(--details)는 물건상세만 — 감정평가서 정보(가격시점)는 홈 사진·서류 보관 때 받음
                         docs = fetch_case(
                             page, polite, court, case_no, seqs or None,
                             not (has_apr or a.details), docs_only=only,
                             # 11/24 밤: 새 사건 때 현황조사서도 묻던 것은 224건 중 40건만 받아져(법원에 아직 없음) 되돌림
-                            has_status=has_st,
+                            has_status=has_st, sale_ymd=_sale_ymd(conn, court, case_no) if only and not has_apr else "",
                         )  # fmt: skip
                     except DailyLimitReached:
                         print("요청 한도(이번 시간 몫 또는 하루) — 다음 시간에 이어서")
