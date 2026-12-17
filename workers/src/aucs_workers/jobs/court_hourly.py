@@ -440,6 +440,13 @@ def kapa_main() -> None:
 
 
 def main() -> None:
+    # 12/17 대표님: PC 설정은 DB(ops.pc_settings)에서 — 역할 · 감정평가서 켬/끔 · 시각. 하위 작업은 이 환경을 물려받음
+    from aucs_workers import pc_settings
+
+    pc_settings.apply()
+    if os.environ.get("AUCS_OFF") == "1":
+        print(f"이 PC({pc_settings.hostname()})는 수집 쉼(설정 off)")
+        return
     if datetime.now().hour not in SERVICE:
         print("법원 서비스 시간이 아니에요 — 쉼")
         return

@@ -1,0 +1,112 @@
+"""수집 PC 설정을 DB(ops.pc_settings)에서 읽어 이 프로세스 환경변수로 씁니다(12/17 대표님 — PC 앞에서 명령 치지 않게).
+
+PC 는 자기 이름(hostname)으로 한 줄을 찾습니다. 줄이 없으면 한 줄을 만들어 두고(대표님이 번호 · 역할을 정할 수 있게)
+예전처럼 .env · setx 값대로 돕니다. 한 번 읽으면 AUCS_SETTINGS_DONE 을 남겨, 이 프로세스가 띄우는 하위 작업은 다시 묻지 않습니다.
+
+    python -m aucs_workers.pc_settings gate <작업>   # run-job.ps1 이 부름 — 이 PC 가 그 작업을 하면 0, 쉬면 3
+    python -m aucs_workers.pc_settings show          # 이 PC 이름과 읽은 설정
+"""
+
+import os
+import socket
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[3]
+ROLE_JOBS_ONLY_HOURLY = {"docs", "kapa"}  # 이 역할은 매시 차례(court_hourly)만 — 아침 묶음 · 분석 · 알림 등은 main 몫
+
+
+def hostname() -> str:
+    """이 PC 이름(소문자)."""
+    return socket.gethostname().strip().lower()
+
+
+def _rev() -> str:
+    """지금 코드의 git 커밋(짧게) — 못 알면 빈 글."""
+    try:
+        return subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=10
+        ).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def load() -> dict[str, Any] | None:
+    """DB 에서 이 PC 의 설정 한 줄(없으면 만들고 None). DB 를 못 읽으면 None — 그때는 예전 값대로."""
+    from aucs_workers.db import connect
+
+    host = hostname()
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                """update ops.pc_settings set last_seen_at = now(), last_rev = %s where hostname = %s
+                   returning pc, role, kapa_on, kapa_cap, kapa_start, kapa_end""",
+                (_rev(), host),
+            ).fetchone()
+            if row is None:
+                conn.execute(
+                    "insert into ops.pc_settings (hostname, last_seen_at, last_rev) values (%s, now(), %s) on conflict do nothing",
+                    (host, _rev()),
+                )
+            conn.commit()
+    except Exception as e:  # noqa: BLE001
+        print(f"   PC 설정을 못 읽음({type(e).__name__}) — 예전 값대로", flush=True)
+        return None
+    if row is None:
+        return None
+    keys = ("pc", "role", "kapa_on", "kapa_cap", "kapa_start", "kapa_end")
+    return dict(zip(keys, row, strict=True))
+
+
+def apply() -> dict[str, Any] | None:
+    """읽은 설정을 환경변수로 — 역할이 정해진 줄만(role 이 비어 있으면 예전 값대로)."""
+    if os.environ.get("AUCS_SETTINGS_DONE"):
+        return None
+    s = load()
+    os.environ["AUCS_SETTINGS_DONE"] = "1"
+    if not s or not s.get("role"):
+        return s
+    role = str(s["role"])
+    if s.get("pc"):
+        os.environ["AUCS_PC"] = str(s["pc"])
+    if role in ("docs", "kapa"):
+        os.environ["AUCS_ROLE"] = role
+    else:
+        os.environ["AUCS_ROLE"] = "main"  # .env 에 docs · kapa 가 남아 있어도 덮음
+    os.environ["AUCS_OFF"] = "1" if role == "off" else ""
+    if s.get("kapa_cap"):
+        os.environ["AUCS_KAPA_CAP"] = str(s["kapa_cap"])
+    else:
+        os.environ.pop("AUCS_KAPA_CAP", None)
+    os.environ["AUCS_KAPA_START"] = str(s.get("kapa_start") or "")
+    # 감정평가서 끔 = 끝 시각 00:00(하루 종일 창을 띄우지 않음). 2번(docs)은 AUCS_KAPA_ON 날짜도 맞춰 줌
+    os.environ["AUCS_KAPA_END"] = str(s.get("kapa_end") or "") if s.get("kapa_on") else "00:00"
+    if role == "docs":
+        from datetime import date
+
+        os.environ["AUCS_KAPA_ON"] = date.today().isoformat() if s.get("kapa_on") else ""
+    return s
+
+
+def gate(job: str) -> int:
+    """run-job.ps1 용 — 이 PC 가 이 작업을 하면 0, 쉬면 3."""
+    s = apply()
+    role = (os.environ.get("AUCS_ROLE") or "").strip().lower() if s and s.get("role") else None
+    if s and s.get("role") == "off":
+        print(f"이 PC({hostname()})는 수집 쉼(설정 off) — {job} 건너뜀")
+        return 3
+    if role in ROLE_JOBS_ONLY_HOURLY and job != "court_hourly":
+        print(f"이 PC({hostname()})는 {role} 역할 — {job} 건너뜀")
+        return 3
+    return 0
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "show"
+    if cmd == "gate":
+        sys.exit(gate(sys.argv[2] if len(sys.argv) > 2 else ""))
+    s = apply()
+    print(f"PC 이름 {hostname()} · 설정 {s}")
+    print({k: os.environ.get(k) for k in ("AUCS_PC", "AUCS_ROLE", "AUCS_OFF", "AUCS_KAPA_CAP", "AUCS_KAPA_START", "AUCS_KAPA_END", "AUCS_KAPA_ON")})

@@ -11,6 +11,21 @@ $uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
 if (-not $uv) { $uv = "$env:USERPROFILE\.local\bin\uv.exe" }
 $mod = @{ items = 'aucs_workers.collectors.court_items'; results = 'aucs_workers.collectors.court_results';
           docs = 'aucs_workers.collectors.court_docs --archive'; analyze = 'aucs_workers.jobs.analyze'; notify = 'aucs_workers.jobs.notify'; morning = 'aucs_workers.jobs.notify --morning'; daily = 'aucs_workers.jobs.daily'; trades = 'aucs_workers.collectors.trades --months 3'; redev = 'aucs_workers.collectors.redev'; buildings = 'aucs_workers.collectors.buildings --cap 3000'; buildings_retry = 'aucs_workers.collectors.buildings --retry-none --cap 3000'; onbid = 'aucs_workers.collectors.onbid'; onbid_first = 'aucs_workers.collectors.onbid --result-days 60'; watched = 'aucs_workers.jobs.watched'; regions = 'aucs_workers.collectors.regions'; slim = 'aucs_workers.jobs.slim'; purge = 'aucs_workers.jobs.purge'; photos = 'aucs_workers.collectors.court_docs --photos'; court_hourly = 'aucs_workers.jobs.court_hourly' }[$Job]
+# 12/17 대표님 「PC 앞에서 명령 치지 않게」: 매시 차례 때 GitHub 새 코드를 스스로 받음(빨리 감기만 · 받은 코드가 안 읽히면 되돌림)
+if ($Job -eq 'court_hourly') {
+  $env:GIT_TERMINAL_PROMPT = '0'
+  $before = (git rev-parse HEAD 2>$null)
+  git pull --ff-only -q 2>$null | Out-Null
+  $after = (git rev-parse HEAD 2>$null)
+  if ($before -and $after -and $before -ne $after) {
+    & $uv run python -c "import aucs_workers.jobs.court_hourly, aucs_workers.collectors.kapa_pdf, aucs_workers.pc_settings" *>> $log
+    if ($LASTEXITCODE -ne 0) { git reset -q --hard $before; "새 코드가 안 읽혀 되돌림 ($after → $before)" | Tee-Object -FilePath $log -Append }
+    else { "새 코드 받음 ($before → $after)" | Tee-Object -FilePath $log -Append }
+  }
+}
+# 12/17: 이 PC 가 이 작업을 하는지 DB 설정(ops.pc_settings)으로 — off 면 모두 쉼, docs · kapa 는 매시 차례만
+& $uv run python -m aucs_workers.pc_settings gate $Job *>> $log
+if ($LASTEXITCODE -eq 3) { exit 0 }
 $parts = $mod -split ' '
 # 공매 처음 한 번: 받아 둔 DuckDB 입찰결과(5/4~9/2)를 먼저 옮긴 뒤 수집(10/28)
 if ($Job -eq 'onbid_first') { & $uv run --with duckdb python tools/duckdb_export/export_onbid_results.py *>&1 | Tee-Object -FilePath $log }
