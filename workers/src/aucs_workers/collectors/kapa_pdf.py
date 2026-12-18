@@ -746,6 +746,27 @@ def log_assist(on: bool, line: str) -> None:
 _budget: dict[str, Any] | None = None  # 12/13: 하루 고르게 받을 때 남은 건수를 보는 장부(main 이 채움)
 
 
+LOCK_FRESH_SEC = 1800
+
+
+def window_alive() -> bool:
+    """12/19: 이 PC 에 다른 감정평가서 창이 받는 중인지 — 잠금(kapa_assist.lock)이 30분 안에 새로 적혔고 내 것이 아님."""
+    try:
+        return (time.time() - ASSIST_LOCK.stat().st_mtime < LOCK_FRESH_SEC
+                and ASSIST_LOCK.read_text(encoding="utf-8").strip() != str(os.getpid()))  # fmt: skip
+    except OSError:
+        return False
+
+
+def touch_lock() -> None:
+    """내 창의 「받는 중」 표시를 새로(내 것일 때만 — 남의 표시는 건드리지 않음)."""
+    try:
+        if ASSIST_LOCK.read_text(encoding="utf-8").strip() == str(os.getpid()):
+            ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def pause(hourly: bool, polite: Polite) -> None:
     """사건 사이 1~2분(12/14), 이번 시간 HOUR_MAX 건을 받았으면 다음 시간까지.
     다음 차례 전(AUCS_DEADLINE)까지만 기다림 — 그다음은 다음 차례 창이 이어 받음."""
@@ -760,7 +781,11 @@ def pause(hourly: bool, polite: Polite) -> None:
     dl = os.environ.get("AUCS_DEADLINE")
     if dl:
         gap = min(gap, max(1.0, float(dl) - time.time()))
-    time.sleep(gap)
+    # 12/19: 오래 기다려도(다음 시간까지 등) 「받는 중」 표시를 1분마다 새로 — 30분 넘게 묵으면 다른 창이 떠 겹쳤음
+    t_end = time.time() + gap
+    while time.time() < t_end:
+        touch_lock()
+        time.sleep(min(60.0, max(0.0, t_end - time.time())))
 
 
 def no_quick_edit() -> None:
@@ -804,11 +829,7 @@ def main() -> None:
     from playwright.sync_api import sync_playwright
 
     today = date.today()
-    def other_window() -> bool:
-        try:
-            return time.time() - ASSIST_LOCK.stat().st_mtime < 1800 and ASSIST_LOCK.read_text(encoding="utf-8").strip() != str(os.getpid())
-        except OSError:
-            return False
+    other_window = window_alive
 
     by_hourly = bool(os.environ.get("AUCS_DEADLINE"))  # 매시 차례가 띄운 것(대표님이 파워쉘에서 띄운 창에는 없음)
     if (a.hourly or by_hourly) and other_window():
@@ -825,11 +846,12 @@ def main() -> None:
         print(f"1번 PC 는 {NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시 감정평가서를 쉼 — 아침에 다시")
         log_assist(a.assist, f"밤 쉼({NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시) — 시작 안 함")
         return
-    # 12/13 대표님: 1번 PC 는 아침 묶음이 법원 목록을 받는 동안 기다렸다 시작(꺼졌다 켜져도 법원에 몰리지 않게)
-    if not (a.case or a.probe):
-        from aucs_workers.daily_gate import wait_daily
-
-        wait_daily("감정평가서")
+    # 12/19: 창을 띄우자마자 「받는 중」 표시(잠금)를 함 — 아침 묶음을 기다리는 동안 표시가 없어 1번에 창 두 개가 떠 같은 사건을 겹쳐 받았음
+    if a.assist:
+        ASSIST_LOCK.parent.mkdir(exist_ok=True)
+        ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
+    # 12/19 대표님 「1번 감평서 바로」: 아침 묶음을 기다리지 않음 — 감정평가서는 1~2분에 1건이라 법원에 몰리지 않음
+    #   (12/13 에는 1번 PC 가 아침 묶음이 끝날 때까지 기다렸다 시작했음)
     # 12/11 대표님: 감정평가서는 아침 7:10부터(두 PC 모두) — 7시 차례와 같이 · 손으로 일찍 띄운 창은 7:10까지 기다렸다 시작
     start_at = datetime.now().replace(hour=KAPA_START[0], minute=KAPA_START[1], second=0, microsecond=0)
     if datetime.now() < start_at and not (a.case or a.probe):

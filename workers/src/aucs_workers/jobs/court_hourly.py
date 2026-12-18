@@ -298,7 +298,15 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
         if datetime.now() >= stop:
             print(f"── 감정평가서: {KAPA_END[0]:02d}:{KAPA_END[1]:02d} 뒤라 쉼(AUCS_KAPA_END)", flush=True)
             return None, end
-        end = min(end, stop)
+    # 12/19 대표님 「캡차 풀었더니 창이 닫히고 새로 떴다」 · 1번에 창 두 개가 같은 사건을 겹쳐 받음 →
+    #   한 PC 에 창 하나, 매시 닫지 않고 끝 시각(없으면 23:59)까지 한 창으로 계속. 떠 있으면 새로 띄우지 않음
+    from aucs_workers.collectors.kapa_pdf import window_alive
+
+    if window_alive():
+        print("── 감정평가서: 창이 이미 받는 중 — 새로 띄우지 않음", flush=True)
+        return None, end
+    hh, mm = KAPA_END if KAPA_END is not None else (23, 59)
+    end = datetime.now().replace(hour=hh, minute=mm, second=0, microsecond=0)
     print("── 감정평가서 원본(뒤에서, KAPA)", flush=True)
     # 12/1 대표님 「파워쉘도 띄워줘 — 받는 것 좀 보게」: 윈도에서는 감정평가서를 따로 보이는 명령 창에서 돌림(끝나면 창도 닫힘)
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0
@@ -310,9 +318,13 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     return proc, end
 
 
+KAPA_DAY_WINDOW = True  # 12/19: 감정평가서 창 하나가 끝 시각까지(매시 닫았다 다시 띄우지 않음)
+
+
 def finish_kapa(proc: subprocess.Popen[bytes] | None, end: datetime) -> None:
-    """감정평가서가 끝날 때까지(늦어도 다음 차례 5분 전 + 3분) — 잠금이 먼저 풀려 겹치지 않게."""
-    if proc is None:
+    """12/19: 감정평가서 창은 끝 시각까지 따로 돌므로 매시 차례는 기다리지 않음(겹침은 창 잠금 kapa_assist.lock 이 막음).
+    예전: 끝날 때까지(늦어도 다음 차례 5분 전 + 3분) 기다리고 넘으면 닫았음."""
+    if proc is None or KAPA_DAY_WINDOW:
         return
     try:
         proc.wait(timeout=max(60.0, end.timestamp() - time.time() + 180))
