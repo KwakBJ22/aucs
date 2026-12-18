@@ -380,7 +380,8 @@ def nationwide_slice(end: datetime) -> None:
         print("   전국 보관 멈춤 — 막혔으면 오늘은 쉬고 내일 쪽 수 절반", flush=True)
 
 
-DOCS_EXTRA = ("--soon", "--gaps", "--new", "--details")  # 12/18: 서류 보관 뒤 남는 시간
+DOCS_URGENT = ("--soon", "--gaps")  # 12/19: 급한 명세서 바로 다음
+DOCS_EXTRA = ("--archive", "--new", "--details")  # 12/19: 전국 목록 다음, 지난 명세서 앞
 
 
 def docs_main() -> None:
@@ -414,31 +415,36 @@ def docs_main() -> None:
     # 12/4 대표님: 2번 PC 가 감정평가서를 쉬는 동안은 지난 60일 명세서(오래된 것부터)를 남은 시간 내내 —
     #   다 받고 시간이 남으면 전국 보관 · 서류 보관
     spec_end = end if DOCS_PC_KAPA_ONLY else min(end, start + timedelta(minutes=SPEC_MINUTES))
-    for extra, label in (([], "급한 것"), (["--old"], "지난 것")):
-        if label == "지난 것":
-            # 12/4 대표님: 전국 목록을 빠짐없이 — 급한 명세서 다음, 지난 명세서 앞에 전국 보관(매시 15분 확보)
-            nationwide_slice(end)
-            if not SPEC_OLD_ON or datetime.now() >= spec_end - timedelta(minutes=1):
-                break
-            print("── 명세서 원본 · 지난 것(2번 PC)", flush=True)
-        env = dict(os.environ, AUCS_DEADLINE=str(spec_end.timestamp()))
-        cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", *extra]
-        code = _call(cmd, env, spec_end)
-        if code != 0:
-            print(f"   명세서 원본({label}) 멈춤({code}) — 다음 차례에 이어서", flush=True)
-    print("── 서류 보관(2번 PC)", flush=True)
-    env = dict(os.environ, AUCS_DEADLINE=str(end.timestamp()))
-    cmd = [sys.executable, "-m", "aucs_workers.collectors.court_docs", "--archive"]
-    code = _call(cmd, env, end)
-    if code != 0:
-        print(f"   서류 보관 멈춤({code}) — 한도·막힘이면 다음 시간에 이어서", flush=True)
-    # 12/18: 서류 보관(21일 창)은 다 받아 08시부터 대상 0건 — 2 · 3번이 하루 종일 쉬었음(1번만 하던 급한 목록이 비었음:
-    #   입찰 7일 안 서류 빈 사건 300 · 감정서 번호 없음 1,048) → 남는 시간에 1번 목록을 같은 차례로(입찰 7일 안 → 14일 안 → 새 사건 → 물건상세)
+    # 12/19 대표님 「급하고 필요한 서류 계속」: 지난 명세서가 받는 것 없이 매시 약 50분을 써서 서류는 5분만 돌았음(12/18 밤) →
+    #   급한 명세서 → 급한 서류(입찰 7일 안 · 14일 안) → 전국 목록 5분 → 서류 보관 → 새 사건 → 물건상세 → 남는 시간에 지난 명세서
+    def docs(flag: str) -> int:
+        if datetime.now() >= end - timedelta(minutes=2):
+            return 0
+        print(f"── 서류 {flag}(2번 PC)", flush=True)
+        env = dict(os.environ, AUCS_DEADLINE=str(end.timestamp()))
+        rc = _call([sys.executable, "-m", "aucs_workers.collectors.court_docs", flag], env, end)
+        if rc != 0:
+            print(f"   서류 {flag} 멈춤({rc}) — 한도·막힘이면 다음 시간에 이어서", flush=True)
+        return rc
+
+    def spec(extra: list[str], until: datetime, label: str) -> None:
+        if datetime.now() >= until - timedelta(minutes=1):
+            return
+        print(f"── 명세서 원본 · {label}(2번 PC)", flush=True)
+        env = dict(os.environ, AUCS_DEADLINE=str(until.timestamp()))
+        rc = _call([sys.executable, "-m", "aucs_workers.collectors.court_spec", *extra], env, until)
+        if rc != 0:
+            print(f"   명세서 원본({label}) 멈춤({rc}) — 다음 차례에 이어서", flush=True)
+
+    spec([], spec_end, "급한 것")
+    code = 0
+    for flag in DOCS_URGENT:
+        code = code or docs(flag)
+    nationwide_slice(end)
     for flag in DOCS_EXTRA:
-        if code != 0 or datetime.now() >= end - timedelta(minutes=2):
-            break
-        print(f"── 서류 {flag}(남는 시간)", flush=True)
-        code = _call([sys.executable, "-m", "aucs_workers.collectors.court_docs", flag], env, end)
+        code = code or docs(flag)
+    if SPEC_OLD_ON and code == 0:
+        spec(["--old"], end, "지난 것")
     finish_kapa(kapa, kapa_end)
 
 
