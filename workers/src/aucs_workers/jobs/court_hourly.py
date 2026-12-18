@@ -380,6 +380,9 @@ def nationwide_slice(end: datetime) -> None:
         print("   전국 보관 멈춤 — 막혔으면 오늘은 쉬고 내일 쪽 수 절반", flush=True)
 
 
+DOCS_EXTRA = ("--soon", "--gaps", "--new", "--details")  # 12/18: 서류 보관 뒤 남는 시간
+
+
 def docs_main() -> None:
     """2번 PC: 감정평가서 원본(뒤에서) · 명세서 원본(입찰 7일 안) → 서류 보관."""
     heartbeat()
@@ -429,6 +432,13 @@ def docs_main() -> None:
     code = _call(cmd, env, end)
     if code != 0:
         print(f"   서류 보관 멈춤({code}) — 한도·막힘이면 다음 시간에 이어서", flush=True)
+    # 12/18: 서류 보관(21일 창)은 다 받아 08시부터 대상 0건 — 2 · 3번이 하루 종일 쉬었음(1번만 하던 급한 목록이 비었음:
+    #   입찰 7일 안 서류 빈 사건 300 · 감정서 번호 없음 1,048) → 남는 시간에 1번 목록을 같은 차례로(입찰 7일 안 → 14일 안 → 새 사건 → 물건상세)
+    for flag in DOCS_EXTRA:
+        if code != 0 or datetime.now() >= end - timedelta(minutes=2):
+            break
+        print(f"── 서류 {flag}(남는 시간)", flush=True)
+        code = _call([sys.executable, "-m", "aucs_workers.collectors.court_docs", flag], env, end)
     finish_kapa(kapa, kapa_end)
 
 

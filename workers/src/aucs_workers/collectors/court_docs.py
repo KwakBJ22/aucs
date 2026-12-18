@@ -538,6 +538,23 @@ def _sale_ymd(conn: psycopg.Connection, court: str, case_no: str) -> str:
     return (r and r[0]) or ""
 
 
+def _split(targets: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """12/18: 서류 PC 가 둘(2 · 3번)이면 같은 목록을 엇갈려 받음 — 내 몫(짝 · 홀)을 먼저, 남는 시간에 나머지."""
+    pc = (os.environ.get("AUCS_PC") or "").strip()
+    if (os.environ.get("AUCS_ROLE") or "").strip().lower() != "docs" or pc not in ("2", "3"):
+        return targets
+    mine = targets[int(pc) % 2 :: 2]
+    return mine + [t for t in targets if t not in set(mine)]
+
+
+def _taken(conn: psycopg.Connection, court: str, case_no: str) -> bool:
+    """다른 PC 가 1시간 안에 이 사건 서류를 받았는지 — 겹쳐 묻지 않으려고(12/18)."""
+    return bool(conn.execute(
+        "select 1 from core.cases where case_id = %s and docs_checked_at > now() - interval '1 hour'",
+        (f"{court}-{case_no}",),
+    ).fetchone())  # fmt: skip
+
+
 def _known(conn: psycopg.Connection, court: str, case_no: str) -> tuple[list[int], bool]:
     """우리 목록에 있는 물건 번호들과 감정평가서 정보를 이미 받았는지 — 가볍게 받을 때 법원에 다시 묻지 않으려고."""
     case_id = f"{court}-{case_no}"
@@ -617,6 +634,7 @@ def _run(a: argparse.Namespace, polite: Polite, req_ids: list[int]) -> None:
             targets = gaps_targets(conn, date.today())
         else:
             targets = archive_targets(conn, date.today())
+        targets = _split(targets)
         print(f"대상 {len(targets)}건")
         if not targets:
             return
@@ -627,6 +645,8 @@ def _run(a: argparse.Namespace, polite: Polite, req_ids: list[int]) -> None:
             page.goto(CASE_PAGE, wait_until="networkidle", timeout=60000)
             try:
                 for court, case_no in targets:
+                    if _taken(conn, court, case_no):  # 12/18: 다른 PC 가 방금 받은 사건은 건너뜀
+                        continue
                     try:
                         seqs, has_apr = _known(conn, court, case_no) if light else ([], False)
                         # 서류 보관: 물건상세를 일주일 안에 받았으면 문건송달·현황조사만(11/12)
