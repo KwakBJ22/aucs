@@ -479,6 +479,9 @@ def main() -> None:
     # 12/13 대표님 「꺼졌다 켜져도 법원으로 몰리지 않게」: 1번 PC 는 아침 묶음 법원 단계가 끝난 뒤에 시작
     from aucs_workers.daily_gate import wait_daily
 
+    # 12/19 대표님 「1번은 왜 감평서 안 띄워」: 1번은 아침 묶음을 기다리는 동안(최대 55분) 감정평가서 창도 안 떴음 →
+    #   감정평가서는 사람 속도(1~2분에 1건)라 몰림과 상관없으니 기다리기 전에 먼저 띄움
+    early = start_kapa() if role() not in ("docs", "kapa") else None
     wait_daily("매시 차례")
     started = datetime.now()
     try:
@@ -490,7 +493,7 @@ def main() -> None:
             return
         print("서류 보관 · 전국 보관은 2번 PC 몫 — 건너뜀", flush=True)
         # 12/16 대표님 「1 · 2 · 3번 모두 정상 수집 · 감평서 3번 120 · 1번 80」 — 12/15 「1번은 감평서 받지 않음」을 되돌림
-        kapa, kapa_end = start_kapa()
+        kapa, kapa_end = early if early is not None else start_kapa()
         # 12/14: 한 시간에 실제로 묻는 수는 300~450번 — 시간 몫(하루 한도 ÷ 18 = 885)을 다 쓰려다 2시간 넘게 돌아
         #   다음 차례가 건너뛰었음(12/12 · 12/14). 한 시간 안에 끝나게 PC1_HOUR_SHARE 까지만
         share = min(hour_share(_cap()), PC1_HOUR_SHARE)
