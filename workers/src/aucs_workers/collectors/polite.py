@@ -51,8 +51,10 @@ BLOCK_MSG = ("차단되었습니다", "차단 되었습니다", "비정상적인
 # 12/20 대표님 「어제 수집 프로그램을 잘못 고쳤네」: 12/19 서류 PC(2 · 3번)가 서류를 한 시간 내내 물어 시간당 550~640번 ·
 #   하루 2,900~6,000번에서 6번 막힘(12:15 · 14:14 · 15:25 · 22:15 · 23:10 · 12/20 06:10). 전에는 지난 명세서가 시간을 써서 저절로 느렸음.
 #   → 서류 PC 도 시간당 DOCS_HOUR_MAX 번에서 이번 차례를 끝내고(다음 시간에 이어서), 1분 몫은 DOCS_MIN_MAX(몰아 묻지 않게 고르게)
-DOCS_HOUR_MAX = 400
-DOCS_MIN_MAX = 10
+# 12/20 08:37 대표님 「숫자만 낮춘다고 안정적인 게 아니다 — 과도하게 요청한 게 문제. 안정적으로 돌았던 수준까지만」:
+#   1번이 몇 주 막힘 없이 돈 값(시간 450 · 1분 20 · 하루 한도 10,000 하한)과 같게. 12/19 는 이 상한이 없어 시간 550~640번을 종일 냄
+DOCS_HOUR_MAX = 450
+DOCS_MIN_MAX = 20
 
 
 def uncapped() -> bool:
@@ -326,7 +328,7 @@ class Polite:
         b["min_n"] = int(b.get("min_n") or 0) + 1
         cap = int(b["cap"])
         free = uncapped()
-        if b["count"] >= cap and not free:
+        if b["count"] >= cap:  # 12/20: 서류 PC 도 하루 한도(10,000 하한)를 넘지 않음 — 12/19 는 한도 없이 돌았음
             raise DailyLimitReached(f"{self.site} 하루 전체 한도 {cap}번")
         hh = f"{now_kst():%H}"
         while not self.hourly and not free and b["hours"].get(hh, 0) >= HOUR_MAX_ALL:

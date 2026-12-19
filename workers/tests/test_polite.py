@@ -306,6 +306,7 @@ def test_docs_pc_hour_and_minute_cap(tmp_path, monkeypatch) -> None:  # type: ig
     monkeypatch.setattr(m, "LOGS", tmp_path)
     monkeypatch.setenv("AUCS_ROLE", "docs")
     monkeypatch.setattr(m, "DOCS_HOUR_MAX", 25)
+    monkeypatch.setattr(m, "DOCS_MIN_MAX", 5)
     slept: list[float] = []
     p = Polite(sleep=lambda s: slept.append(s), jitter=False, hourly=False)
     p.gap = 0
@@ -315,4 +316,4 @@ def test_docs_pc_hour_and_minute_cap(tmp_path, monkeypatch) -> None:  # type: ig
             p.call(lambda: {"ok": True}, "시험 문건송달")
             n += 1
     assert n == 25
-    assert any(s > 50 for s in slept)  # 1분에 10번을 넘기면 다음 분까지 기다림
+    assert any(s >= 1 for s in slept)  # 1분 몫을 넘기면 다음 분까지 기다림(간격 0 · 흔들림 없음이라 다른 기다림은 0)
