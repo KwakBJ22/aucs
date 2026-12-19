@@ -6,6 +6,7 @@
     uv run python -m aucs_workers.jobs.requests
 """
 
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -179,6 +180,13 @@ def main() -> None:
         print(ops_watch.run_once(), flush=True)
     except Exception as e:  # noqa: BLE001
         print(f"운영 알림 실패: {e}", flush=True)
+    # 12/20: 관리자 요청(아침 묶음 · 매각결과 등)은 main PC 만 받음 — 2 · 3번(docs)의 5분 차례가 먼저 가져가
+    #   그 PC 의 설정(docs)으로 건너뛰고 「끝」으로 적어, 오늘 아침 묶음 다시 돌리기(요청 215)가 실제로는 안 돌았음
+    from aucs_workers import pc_settings
+
+    pc_settings.apply()
+    if os.environ.get("AUCS_OFF") == "1" or (os.environ.get("AUCS_ROLE") or "main").strip().lower() != "main":
+        return
     with connect() as c:
         busy = c.execute(
             "select 1 from ops.job_requests where status = 'running' and started_at > now() - interval '6 hours'"
