@@ -297,3 +297,22 @@ def test_req_kind() -> None:
     assert req_kind("서산지원 1쪽") == "목록"
     assert req_kind("2026타경50147 물건상세1") == "물건상세"
     assert req_kind("2026타경50147 현황조사") == "서류"
+
+
+def test_docs_pc_hour_and_minute_cap(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 12/20: 서류 PC(docs)도 시간당 DOCS_HOUR_MAX 번에서 멈추고, 1분에 DOCS_MIN_MAX 번까지만
+    from aucs_workers.collectors import polite as m
+
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    monkeypatch.setenv("AUCS_ROLE", "docs")
+    monkeypatch.setattr(m, "DOCS_HOUR_MAX", 25)
+    slept: list[float] = []
+    p = Polite(sleep=lambda s: slept.append(s), jitter=False, hourly=False)
+    p.gap = 0
+    n = 0
+    with pytest.raises(DailyLimitReached):
+        for _ in range(100):
+            p.call(lambda: {"ok": True}, "시험 문건송달")
+            n += 1
+    assert n == 25
+    assert any(s > 50 for s in slept)  # 1분에 10번을 넘기면 다음 분까지 기다림

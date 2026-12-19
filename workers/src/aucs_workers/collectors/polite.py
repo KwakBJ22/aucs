@@ -48,6 +48,13 @@ BLOCK_MSG = ("차단되었습니다", "차단 되었습니다", "비정상적인
 # 11/26 대표님: 2번 PC(AUCS_ROLE=docs)는 하루 한도 · 시간 몫에 닿아도 멈추지 않음 — 언제 막히는지 재 보려고.
 #   요청 간격(2.5초 + 흔들림 · 사건 사이 6초)은 그대로. 막히면 지금처럼 멈추고 차단 기록 줄에 그날 센 수를 남김.
 #   한 차례가 다음 차례(매시 10분)를 넘지 않게 AUCS_DEADLINE(epoch 초)까지만 돎 — court_hourly.docs_main.
+# 12/20 대표님 「어제 수집 프로그램을 잘못 고쳤네」: 12/19 서류 PC(2 · 3번)가 서류를 한 시간 내내 물어 시간당 550~640번 ·
+#   하루 2,900~6,000번에서 6번 막힘(12:15 · 14:14 · 15:25 · 22:15 · 23:10 · 12/20 06:10). 전에는 지난 명세서가 시간을 써서 저절로 느렸음.
+#   → 서류 PC 도 시간당 DOCS_HOUR_MAX 번에서 이번 차례를 끝내고(다음 시간에 이어서), 1분 몫은 DOCS_MIN_MAX(몰아 묻지 않게 고르게)
+DOCS_HOUR_MAX = 400
+DOCS_MIN_MAX = 10
+
+
 def uncapped() -> bool:
     return (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs"
 
@@ -308,6 +315,8 @@ class Polite:
             f, b = self._load()
         # 12/13: 1분 몫(두 PC 모두 — 2번 PC 도 하루 · 시간 한도는 없지만 몰아 묻지는 않음)
         lim = MIN_MAX_AFTER_BLOCK if b.get("blocked") else MIN_MAX_ALL
+        if uncapped():
+            lim = min(lim, DOCS_MIN_MAX)
         while b.get("min_k") == f"{now_kst():%H%M}" and int(b.get("min_n") or 0) >= lim:
             self._sleep(61 - now_kst().second + self._j(2.0))
             f, b = self._load()
@@ -330,6 +339,8 @@ class Polite:
             self._sleep(left)
             f, b = self._load()
             hh = f"{now_kst():%H}"
+        if free and b["hours"].get(hh, 0) >= DOCS_HOUR_MAX:
+            raise DailyLimitReached(f"{self.site} 서류 PC 이번 시간 {DOCS_HOUR_MAX}번 — 다음 시간에 이어서")
         if self.hourly and not free and b["hours"].get(hh, 0) >= hour_share(cap):
             raise DailyLimitReached(
                 f"{self.site} 이번 시간 몫 {hour_share(cap)}번 — 다음 시간에 이어서"
