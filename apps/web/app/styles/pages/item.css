@@ -656,14 +656,22 @@
   gap: 6px;
   margin-top: 12px;
 }
-/* 서류 원본 창의 PDF(11/30) — 화면 높이의 70% · 휴대폰은 「새 창으로 크게 보기」 */
-.doc-frame {
-  display: block;
+/* 서류 원본 창의 PDF(12/20) — pdf.js 로 모든 쪽을 세로로 이어 창 너비에 맞춤 */
+.doc-pdf {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.doc-pdf-page {
   width: 100%;
-  height: 70vh;
-  border: 0;
   border-radius: var(--r-sm);
   background: var(--panel);
+  overflow: hidden;
+}
+.doc-pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .q-jump-m {
   margin-top: 12px;

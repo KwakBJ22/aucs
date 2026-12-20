@@ -12,6 +12,7 @@ import {
 } from "@/lib/api/items";
 import { BuildingRows } from "@/components/item/building";
 import { OriginalLink } from "@/components/item/appraisal";
+import { PdfView } from "@/components/item/pdf-view";
 import { RegistryBox } from "@/components/item/registry";
 import { iros } from "@/lib/go-links";
 import { meApi } from "@/lib/api/me";
@@ -76,31 +77,18 @@ export function ReportBox({ id, section }: { id: string; section: string }) {
   );
 }
 
-// 원본 PDF 한 장(11/30): 창 안에 바로 보이고, 휴대폰에서 작게 보이면 새 창으로 크게
-function PdfView({ url }: { url: string }) {
-  return (
-    <>
-      <iframe className="doc-frame" src={url} title={t.doc.title} />
-      <a className="btn soft sm mt-8" href={url} target="_blank" rel="noreferrer">
-        {t.doc.openNew}
-      </a>
-    </>
-  );
-}
-
-// 서류 원본 창(11/30 대표님): 상세 서류 단추를 누르면 한 창에서 탭으로 — 법원에서 나오는 차례, 등기부는 맨 끝
+// 서류 원본 창 본문(11/30 대표님 → 12/20 새 창으로): /item/[id]/docs 에서 탭으로 — 법원에서 나오는 차례, 등기부는 맨 끝
 export function DocSheet({
   d,
-  kind: start,
-  onClose,
+  kind,
+  onKind,
 }: {
   d: ItemDetail;
   kind: SheetTab;
-  onClose: () => void;
+  onKind: (k: SheetTab) => void;
 }) {
   const c = t.doc;
   const id = d.item_id;
-  const [kind, setKind] = useState<SheetTab>(start);
   const [docs, setDocs] = useState<ItemDocs | null | undefined>(undefined);
   const [all, setAll] = useState(false);
   const fresh = useFresh(); // 지난번 값을 먼저 그린 뒤 새 값이 오면 다시 그림(11/29)
@@ -118,19 +106,8 @@ export function DocSheet({
   const pdf = kind === "status_report" || kind === "spec_sheet" ? docs?.files?.[kind] : null;
   const bldg = d.questions.map((q) => q.body).find((b) => b?.building)?.building;
   return (
-    <div
-      role="dialog"
-      aria-label={c.title}
-      className="bg-bg oy-auto pt-0 pb-32 px-16"
-      style={{ position: "fixed", inset: 0, zIndex: 50 }}
-    >
+    <div className="kv-left">
       <div className="pos-sticky bg-bg" style={{ top: 0, zIndex: 1 }}>
-        <div className="topbar">
-          <b className="fs-lg">{c.title}</b>
-          <button onClick={onClose} className="btn secondary sm">
-            {c.close}
-          </button>
-        </div>
         <div className="m-chips quiet-scroll pb-10" role="tablist">
           {SHEET_TABS.map((k) => (
             <button
@@ -138,7 +115,7 @@ export function DocSheet({
               role="tab"
               aria-selected={k === kind}
               className={`fc-chip ${k === kind ? "on" : ""}`}
-              onClick={() => setKind(k)}
+              onClick={() => onKind(k)}
             >
               {c.tabs[k]}
             </button>

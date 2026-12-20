@@ -13,7 +13,6 @@ import {
   requestDocs,
   fetchItem,
   isOnbid,
-  type SheetTab,
   type ItemDetail,
   type OnbidDetail,
 } from "@/lib/api/items";
@@ -21,7 +20,6 @@ import { rememberItem } from "@/lib/recent";
 import { track } from "@/lib/track";
 import { useIsPc } from "@/lib/use-pc";
 import { useParams } from "next/navigation";
-import { DocSheet } from "@/components/item/doc-sheet";
 import { OnbidItem } from "@/components/item/onbid-detail";
 import { ItemView } from "@/components/item/item-view";
 import { RegCtx, useMyRegistry } from "@/components/item/registry";
@@ -31,7 +29,6 @@ export default function Item() {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<ItemDetail | null | undefined>(undefined);
   const reg = useMyRegistry(decodeURIComponent(id));
-  const [doc, setDoc] = useState<SheetTab | null>(null);
   const pc = useIsPc();
 
   const [failed, setFailed] = useState(false);
@@ -101,9 +98,12 @@ export default function Item() {
   // 휴대폰·PC 한 벌(11/8) — 배치만 pc 로 나눔
   return (
     <RegCtx.Provider value={reg}>
-      <DocCtx.Provider value={setDoc}>
+      <DocCtx.Provider
+        value={(k) =>
+          window.open(`/item/${encodeURIComponent(d.item_id)}/docs?kind=${k}`, "_blank")
+        }
+      >
         <ItemView d={d} reg={reg} pc={pc} />
-        {doc && <DocSheet d={d} kind={doc} onClose={() => setDoc(null)} />}
       </DocCtx.Provider>
     </RegCtx.Provider>
   );
