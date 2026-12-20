@@ -485,7 +485,7 @@ def blocked_now(page: Any) -> bool:
 COURT_BLOCKED = Path(__file__).resolve().parents[4] / "logs" / "court_blocked.txt"
 
 
-_NOW_IP: str | None = None
+_NOW_IP: str | None = None  # 12/20: 쓰지 않음(막힌 날은 주소와 상관없이 쉼) — 남은 참조 대비
 
 
 def court_blocked_today() -> bool:
@@ -493,25 +493,8 @@ def court_blocked_today() -> bool:
     막힌 화면을 「없음」으로 읽으며 2분마다 법원을 두드렸음."""
     if not (COURT_BLOCKED.exists() and date.fromtimestamp(COURT_BLOCKED.stat().st_mtime) == date.today()):
         return False
-    # 12/16 대표님: 막힌 뒤 PC 를 옮겨(집 → 회사) 주소가 바뀌었으면 그날도 받음 — 06:54 집에서 막힌 1번이 회사에서 하루 종일 쉬었음.
-    #   막힌 때 주소가 적혀 있고 지금 주소와 다를 때만. 주소를 모르면 지금처럼 쉼.
-    #   (막힌 뒤 일부러 회선을 바꿔 다시 받지는 않음 — 12/6 대표님. 이것은 PC 를 들고 다녀 저절로 바뀐 때)
-    try:
-        ip_line = next((x for x in COURT_BLOCKED.read_text(encoding="utf-8").splitlines() if x.startswith("ip ")), "")
-    except OSError:
-        ip_line = ""
-    then = ip_line[3:].strip()
-    if not then:
-        return True
-    global _NOW_IP
-    if _NOW_IP is None:  # 한 창에서 한 번만 물음(사건마다 묻지 않게)
-        from aucs_workers.collectors.polite import public_ip
-
-        _NOW_IP = public_ip() or ""
-    now = _NOW_IP
-    if now and now != then:
-        print(f"   법원이 오늘 막은 주소({then})와 지금 주소({now})가 달라 감정평가서를 받음", flush=True)
-        return False
+    # 12/20 15:00 대표님 「같은 PC 라서 감평서 오늘은 받지 마 — 앞으로 실수하지 마」: 막힌 PC 는 주소(인터넷)가 바뀌어도
+    #   그날 감정평가서를 받지 않음. 12/16 의 「주소가 바뀌면 그날도 받음」(f06cda7)을 바꿈 — 막히는 것은 주소만이 아니라 PC 단위로 봄.
     return True
 
 

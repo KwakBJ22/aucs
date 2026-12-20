@@ -76,3 +76,14 @@ def test_requests_only_on_main_pc(monkeypatch) -> None:  # type: ignore[no-untyp
     monkeypatch.setenv("AUCS_ROLE", "docs")
     r.main()
     assert claimed == []
+
+
+def test_blocked_pc_no_kapa_same_day_even_on_other_internet(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 12/20 대표님 「같은 PC 라서 감평서 오늘은 받지 마」: 법원에 막힌 PC 는 인터넷(주소)을 바꿔도 그날 감정평가서를 받지 않음
+    from aucs_workers.collectors import kapa_pdf
+
+    blocked = tmp_path / "court_blocked.txt"
+    blocked.write_text("2026-12-20 06:21 문건송달\nip 1.1.1.1\n", encoding="utf-8")
+    monkeypatch.setattr(kapa_pdf, "COURT_BLOCKED", blocked)
+    monkeypatch.setattr(kapa_pdf, "_NOW_IP", "2.2.2.2")  # 지금은 다른 인터넷
+    assert kapa_pdf.court_blocked_today()
