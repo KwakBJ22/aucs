@@ -24,6 +24,8 @@ COLS = [
 ]  # fmt: skip
 MONEY = re.compile(r"^\d{1,3}(,\d{3})+$|^\d+$")
 DATE = re.compile(r"\d{4}\.\d{1,2}\.\d{1,2}")
+HEAD_WORDS = {"성", "명", "부분", "구", "분", "권", "원", "(점유기간)", "보", "증", "금", "차", "임", "록", "신청일자", "배당",
+              "(배당요구일자)", "확정일자", "요구여부"}  # fmt: skip
 SOURCES = ("현황조사", "권리신고", "등기사항", "임차권", "부증명서", "전입세대", "주민등록")
 
 
@@ -79,9 +81,25 @@ def _col(x: float, cols: list[tuple[str, float]]) -> str:
     return name
 
 
-def _header_cols(lines: list[list[Word]]) -> list[tuple[str, float]]:
-    """머리 줄(「보 증 금 차 임 … 확정일자 요구여부」)에서 칸 왼쪽을 고침 — 못 찾으면 기본값."""
+def _header_cols(lines: list[list[Word]], shifted: bool = False) -> list[tuple[str, float]]:
+    """머리 줄(「성 명 · 부분 · 구 분 · 권 원 · (점유기간)」 · 「보 증 금 차 임 … 확정일자 요구여부」)에서 칸 왼쪽을 고침 — 못 찾으면 기본값.
+
+    12/20: 앞 칸이 오른쪽으로 밀린 양식(서울북부 2025타경5735 — 성명 63 · 부분 131)이 있어 앞 다섯 칸도 머리에서 읽음.
+    빼는 값은 기본 양식(성명 36 · 부분 78 · 구 120 · 권 169 · (점유기간) 212)에서 기본값이 그대로 나오게 맞춤.
+    """
     cols = dict(COLS)
+    for ln in lines:
+        t = {w[4]: w for w in ln}
+        # 다시 읽기(shifted)에서만, 성명 머리가 오른쪽(55 넘게)으로 밀린 양식만 — 다른 양식은 기본값이 더 잘 맞음
+        #   (12/20 저장된 명세서 1,892장으로 견줌: 늘 쓰면 잘 읽던 9장이 나빠짐)
+        if shifted and "부분" in t and "권" in t and "성" in t and t["성"][2] >= 55:
+            cols["part"] = t["부분"][2] - 16
+            if "구" in t:
+                cols["source"] = t["구"][2] - 12
+            cols["title"] = t["권"][2] - 9
+            if "(점유기간)" in t:
+                cols["period"] = t["(점유기간)"][2] - 20
+            break
     for ln in lines:
         t = {w[4]: w for w in ln}
         if "확정일자" in t and "요구여부" in t:
@@ -95,7 +113,7 @@ def _header_cols(lines: list[list[Word]]) -> list[tuple[str, float]]:
     return sorted(cols.items(), key=lambda c: c[1])
 
 
-def _is_main(ln: list[Word], cols: list[tuple[str, float]]) -> bool:
+def _is_main(ln: list[Word], cols: list[tuple[str, float]], loose: bool = False) -> bool:
     for w in ln:
         c = _col((w[2] + min(w[3], w[2] + 40)) / 2, cols)
         if c in ("deposit", "rent") and MONEY.match(w[4]):
@@ -103,6 +121,10 @@ def _is_main(ln: list[Word], cols: list[tuple[str, float]]) -> bool:
         if c == "claim":
             return True
         if c == "source" and any(w[4].startswith(s) for s in ("현황조사", "권리신고")):
+            return True
+        # 12/20 다시 읽기(loose)에서만: 출처 칸 글자가 「현황 / 조사」 · 「현 / 황 / 조 / 사」로 끊긴 양식
+        #   (평택 2025타경72629 · 안산 2026타경50044) — 늘 쓰면 잘 읽던 55장의 이름이 갈라짐
+        if loose and c == "source" and w[4] in ("현황", "현"):
             return True
     return False
 
@@ -147,8 +169,12 @@ def table_words(ws: list[Word]) -> tuple[list[Word], bool]:
         text = " ".join(w[4] for w in ln)
         if "임차내역없음" in text.replace(" ", ""):
             none = True
-        if re.search(r"신청일자$", text) and ln[0][2] > 300:  # 머리 끝 줄 「록 신청일자」
+        # 머리 끝 줄 「록 신청일자」 — 12/20: 그 줄 없이 「(배당요구일자)」로 끝나는 양식도 있음(안산 2024타경71202)
+        #   「(배당요구일 / 자)」로 끊긴 양식도(인천 2026타경100942)
+        if (re.search(r"신청일자(\s*자\))?$", text) or text.endswith("(배당요구일자)")) and ln[0][2] > 300:
             on = True
+            continue
+        if on and all(w[4] in HEAD_WORDS for w in ln):  # 그 뒤 남은 머리 조각
             continue
         if on and (
             text.startswith("<비고>") or text.startswith("※") or text.startswith("등기된 부동산")
@@ -163,12 +189,24 @@ def table_words(ws: list[Word]) -> tuple[list[Word], bool]:
 
 
 def parse_tenants(ws: list[Word]) -> dict[str, Any]:
-    """낱말 → {"none": 임차내역 없음, "rows": [임차인 줄]}."""
+    """낱말 → {"none": 임차내역 없음, "rows": [임차인 줄]}.
+
+    12/20: 한 줄도 못 읽었고 「임차내역 없음」도 아니면, 칸이 밀린 양식 · 끊긴 출처 글자로 한 번 더 읽음
+    (진행 사건 17건이 현황조사서엔 임차인이 있는데 명세서에서 못 읽어 0명이었음). 잘 읽던 것은 그대로.
+    """
+    res = _parse_tenants(ws, retry=False)
+    if res["rows"] or res["none"]:
+        return res
+    again = _parse_tenants(ws, retry=True)
+    return again if again["rows"] else res
+
+
+def _parse_tenants(ws: list[Word], retry: bool) -> dict[str, Any]:
     tws, none = table_words(ws)
     all_lines = _lines(ws)
-    cols = _header_cols(all_lines)
+    cols = _header_cols(all_lines, shifted=retry)
     lines = _lines(tws)
-    mains = [i for i, ln in enumerate(lines) if _is_main(ln, cols)]
+    mains = [i for i, ln in enumerate(lines) if _is_main(ln, cols, loose=retry)]
     if not mains:
         return {"none": none, "rows": []}
     recs: list[dict[str, list[str]]] = [{} for _ in mains]
