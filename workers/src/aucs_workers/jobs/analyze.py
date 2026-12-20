@@ -976,7 +976,10 @@ def analyze_item(
                "rules": rules_used,
                # 11/29: 감정평가서 원본(회사 · 요항)만 새로 들어오면 값이 같다고 보고 결과를 안 바꿨음(회사 이름 1/124)
                #   → 원본이 있을 때만 넣음(원본 없는 물건은 지금 값 그대로 — 모두 다시 쓰지 않게)
-               **({"appr_pdf": [apr["firm"], apr["points"]]} if (apr["firm"] or apr["points"]) else {})})  # fmt: skip
+               **({"appr_pdf": [apr["firm"], apr["points"]]} if (apr["firm"] or apr["points"]) else {}),
+               # 12/20: 현황조사서가 새로 들어와도 임차인 · 신호가 같으면 「같다」고 보고 옛 결과(「못 받음」 · 점유 글)를 두었음
+               #   (의정부 2026타경70030 등 4건이 추천에서 빠져 있었음) → 받았는지 · 점유 글도 넣음
+               **({"sr": [True, poss]} if has_sr else {})})  # fmt: skip
     last = cur.execute(
         "select version, input_hash from analysis.item_analysis where item_id = %s order by version desc limit 1",
         (item_id,),
