@@ -28,6 +28,10 @@
     {
       "path": "/cron/renew",
       "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/cron/analyze",
+      "schedule": "*/5 * * * *"
     }
   ],
   "git": {

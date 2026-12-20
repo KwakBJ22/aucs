@@ -10,9 +10,12 @@
 import argparse
 import hashlib
 import json
+import os
 import re
+import time
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from datetime import time as dtime
 from typing import Any
 
 import psycopg
@@ -1185,6 +1188,53 @@ def sigungu_from_address(address: str | None) -> str | None:
     return None
 
 
+KST = timezone(timedelta(hours=9))
+SERVER_MARK = "서버"  # 서버(Vercel 예약 실행)가 돈 분석 — ops.job_runs.message 맨 앞
+SERVER_FRESH_MIN = 90  # 서버 분석이 이 안에 제대로 돌았으면 PC 는 분석하지 않음(12/20 대표님 「1번 분석 중단 · 모두 서버」)
+
+# 하루 한 번 전체: 아침 물건 목록(court_items)이 끝난 뒤, 그보다 먼저 분석된 진행 물건(새 실거래 · 낙찰 사례를 그날 넣으려고 — 11/24)
+DAILY_DUE_SQL = """
+select i.item_id from core.items i join analysis.item_latest a on a.item_id = i.item_id
+where i.sale_date >= %s and a.computed_at < %s
+order by i.sale_date
+"""
+
+
+def server_active(conn: psycopg.Connection) -> bool:
+    """서버 분석이 최근(90분 안)에 제대로 돌았나 — 그러면 PC 는 분석을 건너뜀. 서버가 멈추면 PC 가 저절로 이어 받음."""
+    row = conn.execute(
+        "select 1 from ops.job_runs where job_id = 'analyze' and status = 'ok' and message like %s"
+        " and finished_at > now() - make_interval(mins => %s) limit 1",
+        (SERVER_MARK + "%", SERVER_FRESH_MIN),
+    ).fetchone()
+    return row is not None
+
+
+def daily_anchor(conn: psycopg.Connection, now: datetime) -> datetime | None:
+    """오늘 전체 분석의 기준 시각: 오늘 아침 물건 목록이 끝난 때. 목록이 안 돌았으면 10시부터는 10시(빠뜨리지 않게)."""
+    day = datetime.combine(now.date(), dtime(0), KST)
+    row = conn.execute(
+        "select max(finished_at) from ops.job_runs where job_id = 'court_items' and status = 'ok' and finished_at >= %s",
+        (day,),
+    ).fetchone()
+    if row and row[0]:
+        return row[0]
+    ten = day + timedelta(hours=10)
+    return ten if now >= ten else None
+
+
+def run_server(budget_s: float = 230) -> dict[str, Any]:
+    """서버(Vercel 예약 실행) 한 번: 바뀐 물건 → 오늘 전체 분석 몫을 정해진 시간 안에서만. 남은 것은 다음 차례가 이어 함."""
+    t0 = time.monotonic()
+    os.environ["AUCS_DB_SESSION"] = "1"
+    now = datetime.now(KST)
+    with connect() as lock:
+        if not lock.execute("select pg_try_advisory_lock(7421001)").fetchone()[0]:  # type: ignore[index]
+            return {"skipped": "다른 분석이 도는 중"}
+        a = argparse.Namespace(item=None, stale=True)
+        return _analyze(a, now.date(), deadline=t0 + budget_s, server_now=now)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--item")
@@ -1193,13 +1243,20 @@ def main() -> None:
     today = date.today()
     with connect() as lock:
         # 아침 묶음과 「관심 바로 준비」가 같은 때 분석을 돌리면 서로 겹침(11/2) → 하나만 돌고 나머지는 건너뜀
+        if not a.item and server_active(lock):
+            print("분석은 서버가 함 — 건너뜀(12/20)")
+            return
         if not a.item and not lock.execute("select pg_try_advisory_lock(7421001)").fetchone()[0]:  # type: ignore[index]
             print("다른 분석이 도는 중이라 건너뜀")
             return
         _analyze(a, today)
 
 
-def _analyze(a: argparse.Namespace, today: date) -> None:
+def _analyze(
+    a: argparse.Namespace, today: date, deadline: float | None = None, server_now: datetime | None = None
+) -> dict[str, Any]:
+    t0 = time.monotonic()
+    done = 0
     with connect() as conn, run(conn, "analyze", "물건 분석") as job:
         sales = load_sales(conn, today)
         row = conn.execute(
@@ -1229,12 +1286,20 @@ def _analyze(a: argparse.Namespace, today: date) -> None:
             ]
             # 기준표가 바뀌었거나 잔금 기간에 시행일이 새로 끼게 된 물건만(11/25 — 전체 다시 돌리지 않음)
             ids += rules_stale(conn, cash_rows, today, set(ids))
+            if server_now is not None:  # 서버: 바뀐 것 다음에 오늘 전체 몫
+                anchor = daily_anchor(conn, server_now)
+                if anchor is not None:
+                    seen = set(ids)
+                    ids += [r[0] for r in conn.execute(DAILY_DUE_SQL, (today - timedelta(days=7), anchor)).fetchall()
+                            if r[0] not in seen]  # fmt: skip
         else:
             ids = [r[0] for r in conn.execute(
                 "select item_id from core.items where sale_date >= %s", (today - timedelta(days=7),)).fetchall()]  # fmt: skip
         conn.commit()
         zones = None
         for k in range(0, len(ids), CHUNK):
+            if deadline is not None and time.monotonic() > deadline:
+                break
             part = ids[k : k + CHUNK]
             pre = None
             if len(part) > 1:  # 한 건(--item)은 예전 길 그대로
@@ -1247,6 +1312,9 @@ def _analyze(a: argparse.Namespace, today: date) -> None:
                     conn.rollback()
                     print(f"묶어 받기 실패 → 물건마다 받음: {type(e).__name__} {str(e)[:120]}")
             for n, item_id in enumerate(part):
+                if deadline is not None and time.monotonic() > deadline:
+                    break
+                done += 1
                 if analyze_item(
                     conn, item_id, sales, today, commercial_table, cash_tables, land_table, pre, cash_rows
                 ):
@@ -1254,9 +1322,10 @@ def _analyze(a: argparse.Namespace, today: date) -> None:
                 if pre is None or n % COMMIT_EVERY == COMMIT_EVERY - 1:
                     conn.commit()
             conn.commit()
-        if (
-            not a.item
-        ):  # 추천 점수를 미리 매겨 둠 — 홈은 읽기만(11/14). 여기서 탈이 나도 분석은 끝난 것
+        left = len(ids) - done
+        # 서버는 다 끝낸 차례에만, 150초 넘게 남을 때(한 번에 300초까지라 — 추천 점수 걸리는 시간은 아직 안 잼)
+        picks = not a.item and (deadline is None or (left == 0 and done > 0 and time.monotonic() < deadline - 80))
+        if picks:  # 추천 점수를 미리 매겨 둠 — 홈은 읽기만(11/14). 여기서 탈이 나도 분석은 끝난 것
             try:
                 from aucs_workers.jobs.pick_scores import refresh
 
@@ -1264,7 +1333,16 @@ def _analyze(a: argparse.Namespace, today: date) -> None:
             except Exception as e:  # noqa: BLE001
                 conn.rollback()
                 print(f"추천 점수 매기기 실패(홈은 그때 셈으로): {type(e).__name__} {str(e)[:160]}")
+        sec = round(time.monotonic() - t0)
+        if server_now is not None:
+            conn.execute(
+                "update ops.job_runs set message = %s where run_id = %s",
+                (f"{SERVER_MARK} · 대상 {len(ids):,} · 본 {done:,} · 남음 {left:,} · {sec}초"
+                 + (" · 추천 점수" if picks else ""), job.run_id),
+            )  # fmt: skip
+            conn.commit()
     print(f"분석 {job.count:,}건 (대상 {len(ids):,})")
+    return {"target": len(ids), "seen": done, "saved": job.count, "left": left, "sec": sec, "picks": picks}
 
 
 if __name__ == "__main__":

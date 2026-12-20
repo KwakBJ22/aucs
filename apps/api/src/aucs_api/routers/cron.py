@@ -35,3 +35,12 @@ def cron_renew(authorization: str = Header(default="")) -> dict[str, Any]:
     from aucs_api.services.pay import renew_due
 
     return {"ok": True, "result": renew_due()}
+
+
+@router.get("/analyze")
+def cron_analyze(authorization: str = Header(default="")) -> dict[str, Any]:
+    """물건 분석(12/20 대표님 「1번 PC 분석 중단 · 모두 서버」): 5분마다, 한 번에 230초까지 — 남은 것은 다음 차례."""
+    _check(authorization)
+    from aucs_workers.jobs.analyze import run_server
+
+    return {"ok": True, "result": run_server()}

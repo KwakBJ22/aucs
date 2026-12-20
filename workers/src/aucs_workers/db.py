@@ -14,6 +14,9 @@ def connect() -> psycopg.Connection:
     url = os.getenv("DATABASE_URL", "").strip()
     if not url:
         raise RuntimeError("DATABASE_URL 이 비어 있습니다 (.env)")
+    # 12/20 서버 분석(Vercel): 나눔 연결(6543)은 세션 잠금 · 미리 준비한 쿼리를 못 씀 → 같은 주소의 세션 연결(5432)로
+    if os.getenv("AUCS_DB_SESSION") == "1":
+        url = url.replace(":6543/", ":5432/")
     # 연결이 중간에 끊겨도 영원히 기다리지 않게(11/2 분석이 아무 쿼리 없이 50분 멈춤): 30초 조용하면 확인, 3번 답 없으면 끊음
     conn = psycopg.connect(
         url,
