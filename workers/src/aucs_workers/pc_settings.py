@@ -16,6 +16,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
 ROLE_JOBS_ONLY_HOURLY = {"docs", "kapa"}  # 이 역할은 매시 차례(court_hourly)만 — 아침 묶음 · 분석 · 알림 등은 main 몫
+COURT_JOBS = {"items", "results", "docs", "photos", "court_hourly"}  # 법원에 묻는 작업 — 같은 주소 겹침을 가리는 대상
+PEER_FRESH_MIN = 90  # 같은 주소의 다른 PC 가 이 분 안에 신호를 보냈으면 지금 묻는 중으로 봄
 
 
 def hostname() -> str:
@@ -35,15 +37,19 @@ def _rev() -> str:
 
 def load() -> dict[str, Any] | None:
     """DB 에서 이 PC 의 설정 한 줄(없으면 만들고 None). DB 를 못 읽으면 None — 그때는 예전 값대로."""
+    from aucs_workers.collectors.polite import public_ip
     from aucs_workers.db import connect
 
     host = hostname()
+    ip = public_ip()  # 못 알아내면 None → 주소 칸은 그대로 둠
     try:
         with connect() as conn:
             row = conn.execute(
-                """update ops.pc_settings set last_seen_at = now(), last_rev = %s where hostname = %s
+                """update ops.pc_settings set last_seen_at = now(), last_rev = %s,
+                          last_ip = coalesce(%s::text, last_ip), last_ip_at = case when %s::text is null then last_ip_at else now() end
+                   where hostname = %s
                    returning pc, role, kapa_on, kapa_cap, kapa_start, kapa_end""",
-                (_rev(), host),
+                (_rev(), ip, ip, host),
             ).fetchone()
             if row is None:
                 conn.execute(
@@ -57,7 +63,7 @@ def load() -> dict[str, Any] | None:
     if row is None:
         return None
     keys = ("pc", "role", "kapa_on", "kapa_cap", "kapa_start", "kapa_end")
-    return dict(zip(keys, row, strict=True))
+    return {**dict(zip(keys, row, strict=True)), "ip": ip}
 
 
 def apply() -> dict[str, Any] | None:
@@ -90,6 +96,24 @@ def apply() -> dict[str, Any] | None:
     return s
 
 
+def _peers(ip: str, host: str) -> list[tuple[str, int | None, str | None]]:
+    """같은 바깥 주소에서 최근 신호가 있는 다른 PC (hostname, 번호, 역할)."""
+    from aucs_workers.db import connect
+
+    with connect() as conn:
+        return conn.execute(
+            """select hostname, pc, role from ops.pc_settings
+               where last_ip = %s and hostname <> %s and last_seen_at > now() - make_interval(mins => %s)""",
+            (ip, host, PEER_FRESH_MIN),
+        ).fetchall()
+
+
+def _yield_to(me: int | None, peers: list[tuple[str, int | None, str | None]]) -> int | None:
+    """나보다 우선순위가 높은(번호가 큰) 켜진 PC 의 번호 — 없으면 None. 3번 > 2번 > 1번(번호 없으면 가장 낮음)."""
+    higher = [p[1] or 0 for p in peers if p[2] != "off" and (p[1] or 0) > (me or 0)]
+    return max(higher) if higher else None
+
+
 def gate(job: str) -> int:
     """run-job.ps1 용 — 이 PC 가 이 작업을 하면 0, 쉬면 3."""
     s = apply()
@@ -100,6 +124,15 @@ def gate(job: str) -> int:
     if role in ROLE_JOBS_ONLY_HOURLY and job != "court_hourly":
         print(f"이 PC({hostname()})는 {role} 역할 — {job} 건너뜀")
         return 3
+    if s and s.get("ip") and job in COURT_JOBS:
+        try:
+            other = _yield_to(s.get("pc"), _peers(s["ip"], hostname()))
+        except Exception as e:  # noqa: BLE001
+            print(f"   같은 주소 PC 를 못 찾음({type(e).__name__}) — 그대로 돎", flush=True)
+            return 0
+        if other:
+            print(f"같은 주소({s['ip']})에서 {other}번 PC가 묻는 중 — 쉼 ({job})")
+            return 3
     return 0
 
 

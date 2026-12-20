@@ -87,3 +87,37 @@ def test_blocked_pc_no_kapa_same_day_even_on_other_internet(tmp_path, monkeypatc
     monkeypatch.setattr(kapa_pdf, "COURT_BLOCKED", blocked)
     monkeypatch.setattr(kapa_pdf, "_NOW_IP", "2.2.2.2")  # 지금은 다른 인터넷
     assert kapa_pdf.court_blocked_today()
+
+
+def _gate_with(monkeypatch, me_pc: int, peers: list) -> tuple[int, str]:  # type: ignore[no-untyped-def,type-arg]
+    # DB · 법원 없이 가짜 값으로 gate 를 돌림 — peers 는 같은 주소에서 90분 안에 신호가 있는 다른 PC (hostname, 번호, 역할)
+    import aucs_workers.pc_settings as ps
+
+    monkeypatch.setattr(ps, "apply", lambda: {"pc": me_pc, "role": "main", "ip": "1.2.3.4"})
+    monkeypatch.setenv("AUCS_ROLE", "main")
+    monkeypatch.setattr(ps, "_peers", lambda ip, host: peers)
+    return ps.gate("court_hourly"), ""
+
+
+def test_same_ip_lower_pc_rests(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]
+    # 12/20 13:23 1번 · 2번이 같은 주소에서 함께 물어 둘 다 막힘 — 같은 주소 · 둘 다 켜짐이면 1번이 쉼
+    code, _ = _gate_with(monkeypatch, 1, [("jieun", 2, "docs")])
+    assert code == 3
+    assert "같은 주소(1.2.3.4)에서 2번 PC가 묻는 중 — 쉼" in capsys.readouterr().out
+    assert _gate_with(monkeypatch, 2, [("desktop-a9u3gt4", 1, "main")])[0] == 0  # 우선순위 높은 쪽은 돎
+
+
+def test_other_ip_or_peer_off_both_run(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 다른 주소면 peers 가 비어 둘 다 돎 · 같은 주소라도 상대 역할이 off 면 돎
+    assert _gate_with(monkeypatch, 1, [])[0] == 0
+    assert _gate_with(monkeypatch, 1, [("jieun", 2, "off")])[0] == 0
+
+
+def test_same_ip_peer_silent_over_90min_runs(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 상대가 90분 넘게 신호 없음 → _peers 조회(last_seen_at > now() - 90분)가 걸러 비어 옴 → 돎. 조회의 90분 기준도 못박음
+    import inspect
+
+    import aucs_workers.pc_settings as ps
+
+    assert ps.PEER_FRESH_MIN == 90 and "last_seen_at > now()" in inspect.getsource(ps._peers)
+    assert _gate_with(monkeypatch, 1, [])[0] == 0
