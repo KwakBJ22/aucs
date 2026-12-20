@@ -14,8 +14,13 @@ from aucs_api.db import connect
 
 router = APIRouter()
 # auth_lost · auth_boot(11/29): 브라우저가 로그인을 잃은 순간 — item_id 칸에 까닭(사건:화면:칸 남음) 짧게
-KINDS = {"view", "start_done", "item_view", "watch_add", "calc", "bid_sheet", "login", "alert_on",
+KINDS = {"view", "start_done", "item_view", "watch_add", "calc", "bid_sheet", "login", "logout", "alert_on",
          "auth_lost", "auth_boot"}  # fmt: skip
+# 12/20: 로그인은 실제 로그인(auth.users.last_sign_in_at) 한 번에 한 줄 — 화면이 SIGNED_IN 을 여러 번 보내도(다시 열기 · 창 돌아오기) 한 번만
+LOGIN_SQL = """insert into app.events (anon_id, user_id, kind, path, item_id)
+select %s, %s, 'login', %s, %s
+where not exists (select 1 from app.events e join auth.users u on u.id = e.user_id
+                  where e.user_id = %s and e.kind = 'login' and e.at >= u.last_sign_in_at - interval '1 minute')"""
 _ANON = re.compile(r"^[A-Za-z0-9-]{8,40}$")
 
 
@@ -39,9 +44,14 @@ async def post_event(request: Request) -> Response:
             uid = None
     path = str(d.get("p") or "")[:200] or None
     item = str(d.get("i") or "")[:80] or None
+    if kind in ("login", "logout") and not uid:  # 누구인지 모르는 로그인 · 로그아웃은 회원 기록에 못 붙임
+        return Response(status_code=204)
     with connect() as c:
-        c.execute(
-            "insert into app.events (anon_id, user_id, kind, path, item_id) values (%s, %s, %s, %s, %s)",
-            (anon, uid, kind, path, item),
-        )
+        if kind == "login":
+            c.execute(LOGIN_SQL, (anon, uid, path, item, uid))
+        else:
+            c.execute(
+                "insert into app.events (anon_id, user_id, kind, path, item_id) values (%s, %s, %s, %s, %s)",
+                (anon, uid, kind, path, item),
+            )
     return Response(status_code=204)

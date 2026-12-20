@@ -92,6 +92,13 @@ export function userLabel(s: Session): string {
 }
 
 export async function signOut(): Promise<void> {
+  // 12/20 대표님: 로그아웃을 관리자 회원 기록에 — 로그인 정보를 지우기 전에 회원 이름으로 남김
+  //   (track 이 이 파일을 불러서 맨 위에서 부르면 서로 기다림 — 여기서만 불러옴)
+  try {
+    (await import("@/lib/track")).track("logout");
+  } catch {
+    /* 기록 못 해도 로그아웃은 그대로 */
+  }
   clearMeCache();
   try {
     localStorage.removeItem("aucs_had_login"); // 스스로 로그아웃 — 「잃음」 기록과 가름(track.ts HAD_LOGIN)

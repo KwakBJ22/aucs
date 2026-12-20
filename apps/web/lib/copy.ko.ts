@@ -2659,6 +2659,9 @@ export const copy = {
     autoRenew: (fails: number) => (fails ? `자동결제 실패 ${fails}번` : "매달 자동결제"),
     eventName: {
       login: "로그인",
+      logout: "로그아웃",
+      auth_lost: "로그인 풀림",
+      auth_boot: "열 때 로그인 없음",
       view: "화면",
       item_view: "물건 상세",
       calc: "입찰가 계산",

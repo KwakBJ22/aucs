@@ -14,6 +14,7 @@ export type TrackKind =
   | "calc"
   | "bid_sheet"
   | "login"
+  | "logout"
   | "alert_on"
   | "auth_lost"
   | "auth_boot";
@@ -34,9 +35,8 @@ function anonId(): string {
 }
 
 let token: string | null = null;
-// 로그인 기록은 메일 링크로 막 들어온 때만(세션을 다시 읽을 때도 SIGNED_IN 이 와서 매번 세지 않게)
-const fromLink =
-  typeof window !== "undefined" && /access_token=|[?&]code=/.test(window.location.href);
+// 로그인 기록: 로그인될 때마다 보내고, 서버가 실제 로그인 한 번에 한 줄만 남김(12/20 대표님 「로그인 · 방문 기록이 맞냐」 —
+//   전엔 돌아온 주소(?code=)를 다시 열 때마다 더 세고, 이메일 + OTP 로그인은 안 셌음). routers/events.py
 // 로그인을 잃은 순간 기록(11/29 대표님 「자꾸 로그아웃」 — 서버는 로그인을 지우지 않는데 브라우저가 잃음, 원인 잡기용).
 // 무엇을 남기나: 사건 이름 · 화면이 보였는지 · 브라우저에 로그인 칸(sb-…-auth-token)이 남았는지 · 스스로 로그아웃했는지.
 // 브라우저마다 다른 aucs_anon 으로 「다른 창에서 로그인한 것」과 「같은 창에서 잃은 것」을 가름. 이름 · 이메일은 없음.
@@ -62,7 +62,7 @@ const hadMark = (): boolean => {
 let had = false;
 supabase?.auth.onAuthStateChange((e, s) => {
   token = s?.access_token ?? null;
-  if (e === "SIGNED_IN" && fromLink && token) track("login");
+  if (e === "SIGNED_IN" && token) track("login");
   if (typeof window === "undefined") return; // 서버에서 그릴 때는 기록 안 함
   if (s) {
     had = true;
