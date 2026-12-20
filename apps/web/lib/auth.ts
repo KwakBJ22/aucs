@@ -80,7 +80,12 @@ export async function signInWithKakao(next?: string): Promise<string | null> {
   const back = next && next.startsWith("/") && !next.startsWith("//") ? next : nextPath();
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "kakao",
-    options: { redirectTo: `${window.location.origin}${back}` },
+    // 12/20 대표님: 로그아웃해도 카카오 단추를 누르면 브라우저에 남은 카카오 계정으로 바로 들어갔음 →
+    //   카카오에 저장된 계정이 있으면 고르는 화면(간편로그인 — 비밀번호 없이 고름), 없으면 평소 로그인 화면
+    options: {
+      redirectTo: `${window.location.origin}${back}`,
+      queryParams: { prompt: "select_account" },
+    },
   });
   return error ? error.message : null;
 }
