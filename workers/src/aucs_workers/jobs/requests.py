@@ -30,6 +30,8 @@ def command(key: str) -> list[str] | None:
         if len(found) != 1 or not key.split(":", 1)[1].isdigit():
             return None
         return [sys.executable, str(ROOT / "tools" / "apply_sql.py"), str(found[0])]
+    if key == "appraisal_recheck":  # 글자 인식 회사 이름 다시 거르기(12/20 한 번)
+        return [sys.executable, "-m", "aucs_workers.jobs.appraisal_reread", "--recheck"]
     if key == "appraisal_reread" or key.startswith("appraisal_reread:"):  # 감정평가서 글자 인식 다시 읽기(12/20) — 「:분」
         mins = key.split(":", 1)[1] if ":" in key else "40"
         return [sys.executable, "-m", "aucs_workers.jobs.appraisal_reread", "--minutes", mins] if mins.isdigit() else None

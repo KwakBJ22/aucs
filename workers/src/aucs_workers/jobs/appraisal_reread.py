@@ -10,6 +10,7 @@
 """
 
 import argparse
+import re
 import time
 from datetime import date
 from typing import Any
@@ -19,6 +20,19 @@ from psycopg.types.json import Jsonb
 from aucs_workers.collectors.parse import checksum
 from aucs_workers.db import connect
 from aucs_workers.jobs.runlog import run
+
+# 글자 인식으로 읽은 회사 이름은 틀릴 수 있어(12/20 첫 30건: 「지감정평가법인」 · 「65감정평가사사무소」) 꼴이 바르고
+# 앞 쪽에 두 번 넘게 나온 것만 씀 — 손님 화면에 회사 이름으로 나감(틀린 정보는 안 주는 것만 못함)
+_OK_FIRM = re.compile(r"(\(주\))?[가-힣]{2,10}(감정평가법인|감정평가사사무소|감정평가사무소)(\(주\))?")
+
+
+def sure_firm(name: str | None, head: str) -> str | None:
+    """글자 인식 회사 이름 → 꼴이 바르고 앞 글에 2번 넘게 나오면 그대로, 아니면 None."""
+    if not name or not _OK_FIRM.fullmatch(name):
+        return None
+    core = re.sub(r"\(주\)", "", name)
+    return name if re.sub(r"\s+", "", head).count(core) >= 2 else None
+
 
 OCR_PAGES = 20  # 요항표가 뒤쪽에 있는 감정서도 있어 앞 20쪽까지
 LOCK = 7421002
@@ -52,7 +66,7 @@ def reread(raw: bytes, old: dict[str, Any]) -> dict[str, Any]:
     head = "\n".join(pages[:HEAD_PAGES]).strip()
     return {
         **{k: old[k] for k in ("no", "pages", "bytes") if k in old},
-        "firm": firm_name(head),
+        "firm": sure_firm(firm_name(head), head),
         "points": points_from_pages(pages),
         "scanned": bool(old.get("scanned")),
         "head": head[:HEAD_CHARS],
@@ -60,10 +74,38 @@ def reread(raw: bytes, old: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def recheck() -> None:
+    """12/20 첫 판(회사 이름 거르기 전)에 넣은 줄 중 거르기에 안 맞는 회사 이름을 빈 값으로 새 줄에(raw 는 고치지 않음)."""
+    with connect() as conn:
+        rows = conn.execute(
+            """select distinct on (case_id) case_id, payload from raw.court_doc_raw
+               where doc_kind = 'appraisal_pdf' order by case_id, fetched_at desc"""
+        ).fetchall()
+        n = 0
+        for case_id, p in rows:
+            if not p.get("ocr") or p.get("recheck") or not p.get("firm"):
+                continue
+            if sure_firm(p["firm"], p.get("head") or "") == p["firm"]:
+                continue
+            data = {**p, "firm": None, "recheck": True}
+            conn.execute(
+                "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,'appraisal_pdf',%s,%s) on conflict do nothing",
+                (case_id, Jsonb(data), checksum(data)),
+            )
+            n += 1
+            print(f"   {case_id} 「{p['firm']}」 → 회사 이름 뺌")
+        conn.commit()
+        print(f"회사 이름 뺀 줄 {n}건")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=float, default=40)
+    ap.add_argument("--recheck", action="store_true", help="이미 글자 인식한 줄의 회사 이름을 다시 거름(12/20)")
     a = ap.parse_args()
+    if a.recheck:
+        recheck()
+        return
     try:
         from aucs_workers.extract.registry_ocr import tesseract_cmd
 
