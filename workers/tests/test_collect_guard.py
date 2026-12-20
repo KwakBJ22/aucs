@@ -121,3 +121,41 @@ def test_same_ip_peer_silent_over_90min_runs(monkeypatch) -> None:  # type: igno
 
     assert ps.PEER_FRESH_MIN == 90 and "last_seen_at > now()" in inspect.getsource(ps._peers)
     assert _gate_with(monkeypatch, 1, [])[0] == 0
+
+
+def _watch(monkeypatch, tmp_path, *, was, now_on, blocked=False, alive=False, t=1000.0):  # type: ignore[no-untyped-def]
+    # 돌고 있는 매시 차례가 설정을 다시 읽을 때 감정평가서 창 띄우기가 몇 번 불리는지 — DB · 법원 없이 가짜 값으로
+    from aucs_workers.collectors import kapa_pdf
+    from aucs_workers.jobs import court_hourly as ch
+
+    calls: list[int] = []
+    blk = tmp_path / "blk.txt"
+    if blocked:
+        blk.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(kapa_pdf, "COURT_BLOCKED", blk)
+    monkeypatch.setattr(kapa_pdf, "window_alive", lambda: alive)
+    monkeypatch.setattr(ch, "kapa_resting", lambda: False)
+    monkeypatch.setattr(ch, "role", lambda: "main")
+    monkeypatch.setattr(kapa_pdf, "KAPA_START", (0, 0))
+    monkeypatch.setattr(kapa_pdf, "KAPA_END", None)
+    monkeypatch.setattr(kapa_pdf, "_kapa_start", lambda: (0, 0))
+    monkeypatch.setattr(kapa_pdf, "_kapa_end", lambda: None)
+    monkeypatch.setattr(ch.subprocess, "Popen", lambda *a, **k: calls.append(1) or object())
+    st = {"at": 0.0, "on": was}
+    s = {"pc": 1, "role": "main", "kapa_on": now_on}
+    ch.kapa_watch(st, t, lambda: s, None)
+    ch.kapa_watch(st, t + 60, lambda: s, None)  # 10분 안 — 다시 읽지 않음
+    ch.kapa_watch(st, t + 700, lambda: s, None)  # 켜져 있는 채로 또 읽어도 다시 띄우지 않음
+    return len(calls)
+
+
+def test_midrun_kapa_on_opens_window_once(monkeypatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # 12/21 07:18 켰는데 돌던 차례가 몰랐음 — 꺼짐 → 켜짐이면 창을 한 번만 띄움
+    assert _watch(monkeypatch, tmp_path, was=False, now_on=True) == 1
+
+
+def test_midrun_kapa_on_not_when_blocked_or_window_alive_or_off(monkeypatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    assert _watch(monkeypatch, tmp_path, was=False, now_on=True, blocked=True) == 0  # 법원이 그날 막은 PC
+    assert _watch(monkeypatch, tmp_path, was=False, now_on=True, alive=True) == 0  # 창이 이미 떠 있음
+    assert _watch(monkeypatch, tmp_path, was=True, now_on=False) == 0  # 켜짐 → 꺼짐은 새로 띄우지 않기만
+    assert _watch(monkeypatch, tmp_path, was=True, now_on=True) == 0  # 처음부터 켜져 있었으면 건드리지 않음

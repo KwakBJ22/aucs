@@ -72,8 +72,14 @@ def apply() -> dict[str, Any] | None:
         return None
     s = load()
     os.environ["AUCS_SETTINGS_DONE"] = "1"
+    to_env(s)
+    return s
+
+
+def to_env(s: dict[str, Any] | None) -> None:
+    """읽은 설정 한 줄을 환경변수로(apply 와, 돌고 있는 매시 차례가 다시 읽을 때 같이 씀)."""
     if not s or not s.get("role"):
-        return s
+        return
     role = str(s["role"])
     if s.get("pc"):
         os.environ["AUCS_PC"] = str(s["pc"])
@@ -93,7 +99,6 @@ def apply() -> dict[str, Any] | None:
         from datetime import date
 
         os.environ["AUCS_KAPA_ON"] = date.today().isoformat() if s.get("kapa_on") else ""
-    return s
 
 
 def _peers(ip: str, host: str) -> list[tuple[str, int | None, str | None]]:

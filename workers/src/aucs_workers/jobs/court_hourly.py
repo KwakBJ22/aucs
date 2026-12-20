@@ -14,8 +14,10 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from aucs_workers.collectors.polite import SITE_DAY_MAX, Polite, hour_share
 
@@ -286,8 +288,11 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     if kapa_resting():
         print("── 감정평가서: 오늘 쉼(막힘 · 한도 · 쉬는 시간) — 창 띄우지 않음", flush=True)
         return None, end
-    from aucs_workers.collectors.kapa_pdf import KAPA_START
+    from aucs_workers.collectors.kapa_pdf import KAPA_START, court_blocked_today
 
+    if court_blocked_today():  # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 그날 감정평가서를 받지 않음
+        print("── 감정평가서: 오늘 법원이 이 PC 를 막음 — 창 띄우지 않음", flush=True)
+        return None, end
     if (datetime.now().hour, datetime.now().minute) < (KAPA_START[0], 0):  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
         print(f"── 감정평가서: {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 띄우지 않음(AUCS_KAPA_START)", flush=True)
         return None, end
@@ -316,6 +321,41 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
         creationflags=flags,
     )
     return proc, end
+
+
+RECHECK_SEC = 600  # 12/21: 돌고 있는 차례가 PC 설정을 다시 읽는 간격(최소 10분에 한 번)
+_WATCH: dict[str, Any] = {"at": 0.0, "on": None}  # on: 차례를 시작할 때(또는 지난번 읽을 때)의 감정평가서 켬 여부
+
+
+def kapa_watch(
+    state: dict[str, Any] | None = None,
+    now: float | None = None,
+    load: Callable[[], dict[str, Any] | None] | None = None,
+    start: Callable[[], Any] | None = None,
+) -> bool:
+    """12/21 대표님(07:18 켰는데 돌던 차례가 몰랐음): 단계 사이에 자기 줄을 다시 읽어 감정평가서가 꺼짐 → 켜짐이 되면
+    창을 띄움. 띄우는 길은 start_kapa 하나뿐이라 PC 마다 창 하나(window_alive) · 시각 창 · 막힌 날 검사를 그대로 거침.
+    켜짐 → 꺼짐은 새로 띄우지 않기만 함. 이번에 띄웠으면 True."""
+    st = _WATCH if state is None else state
+    t = time.time() if now is None else now
+    if t - st["at"] < RECHECK_SEC:
+        return False
+    st["at"] = t
+    from aucs_workers import pc_settings
+
+    s = (load or pc_settings.load)()
+    if not s:
+        return False
+    was, st["on"] = st["on"], bool(s.get("kapa_on"))
+    if was is not False or not st["on"]:
+        return False
+    pc_settings.to_env(s)
+    from aucs_workers.collectors import kapa_pdf
+
+    kapa_pdf.KAPA_START, kapa_pdf.KAPA_END = kapa_pdf._kapa_start(), kapa_pdf._kapa_end()  # 시각도 새 설정으로
+    print("── 감정평가서가 켜짐으로 바뀜(PC 설정) — 이번 차례 중에 창을 띄움", flush=True)
+    (start or start_kapa)()
+    return True
 
 
 KAPA_DAY_WINDOW = True  # 12/19: 감정평가서 창 하나가 끝 시각까지(매시 닫았다 다시 띄우지 않음)
@@ -432,6 +472,7 @@ def docs_main() -> None:
     def docs(flag: str) -> int:
         if datetime.now() >= end - timedelta(minutes=2):
             return 0
+        kapa_watch()
         print(f"── 서류 {flag}(2번 PC)", flush=True)
         env = dict(os.environ, AUCS_DEADLINE=str(end.timestamp()))
         rc = _call([sys.executable, "-m", "aucs_workers.collectors.court_docs", flag], env, end)
@@ -442,6 +483,7 @@ def docs_main() -> None:
     def spec(extra: list[str], until: datetime, label: str) -> None:
         if datetime.now() >= until - timedelta(minutes=1):
             return
+        kapa_watch()
         print(f"── 명세서 원본 · {label}(2번 PC)", flush=True)
         env = dict(os.environ, AUCS_DEADLINE=str(until.timestamp()))
         rc = _call([sys.executable, "-m", "aucs_workers.collectors.court_spec", *extra], env, until)
@@ -471,7 +513,8 @@ def main() -> None:
     # 12/17 대표님: PC 설정은 DB(ops.pc_settings)에서 — 역할 · 감정평가서 켬/끔 · 시각. 하위 작업은 이 환경을 물려받음
     from aucs_workers import pc_settings
 
-    pc_settings.apply()
+    s0 = pc_settings.apply()
+    _WATCH["at"], _WATCH["on"] = time.time(), (bool(s0.get("kapa_on")) if s0 else None)
     if os.environ.get("AUCS_OFF") == "1":
         print(f"이 PC({pc_settings.hostname()})는 수집 쉼(설정 off)")
         return
@@ -529,6 +572,7 @@ def main() -> None:
                 if not details_left:
                     continue
                 pct += new_spare
+            kapa_watch()
             print(f"── {name}", flush=True)
             env = dict(os.environ)
             if pct:
