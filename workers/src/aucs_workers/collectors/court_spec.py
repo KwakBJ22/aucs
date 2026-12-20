@@ -221,7 +221,7 @@ def save(
     return save_tenants(conn, t, words)
 
 
-def reparse(conn: psycopg.Connection, empty_only: bool = False) -> tuple[int, int]:
+def reparse(conn: psycopg.Connection, empty_only: bool = False, case_id: str | None = None) -> tuple[int, int]:
     """받아 둔 명세서 원본 낱말을 법원에 다시 묻지 않고 다시 읽음(11/27 — 읽는 규칙을 고쳤을 때).
 
     empty_only(12/20): 명세서 임차인이 0명인 물건만 — 못 읽던 양식만 다시 읽는 고침이라 그 밖은 바뀌지 않음(22,000장을 다 받지 않게).
@@ -230,13 +230,14 @@ def reparse(conn: psycopg.Connection, empty_only: bool = False) -> tuple[int, in
         " and not exists (select 1 from core.tenants t where t.item_id = i.item_id and t.source = 'spec')"
         if empty_only
         else ""
-    )
+    ) + (" and d.case_id = %(case)s" if case_id else "")  # 12/20: 사건 하나만(법원에 안 물음)
     rows = conn.execute(
         """select distinct on (d.case_id, d.doc_kind) d.case_id, i.item_id, d.payload->'words' as words
            from raw.court_doc_raw d join core.items i on i.case_id = d.case_id and d.doc_kind = 'spec_' || i.item_no
            where d.doc_kind like 'spec\\_%%' and jsonb_array_length(coalesce(d.payload->'words', '[]')) > 0"""
         + extra
-        + " order by d.case_id, d.doc_kind, d.fetched_at desc"
+        + " order by d.case_id, d.doc_kind, d.fetched_at desc",
+        {"case": case_id},
     ).fetchall()
     n = 0
     for case_id, item_id, ws in rows:
@@ -282,10 +283,11 @@ def main() -> None:
     ap.add_argument("--old", action="store_true", help="입찰 지난 60일(없어지기 직전 것부터)")
     ap.add_argument("--reparse", action="store_true", help="받아 둔 원본을 다시 읽기만(법원에 안 물음)")
     ap.add_argument("--empty", action="store_true", help="--reparse 를 명세서 임차인 0명인 물건만(12/20)")
+    ap.add_argument("--only", help="--reparse 를 사건 하나만(사건 id, 12/20)")
     a = ap.parse_args()
     if a.reparse:
         with connect() as conn, run(conn, "court_spec_reparse", "매각물건명세서 원본 다시 읽기") as job:
-            docs, n = reparse(conn, empty_only=a.empty)
+            docs, n = reparse(conn, empty_only=a.empty, case_id=a.only)
             job.count = docs
         print(f"끝: 명세서 {docs}건 다시 읽음 · 임차인 줄 {n}", flush=True)
         return

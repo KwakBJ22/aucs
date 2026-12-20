@@ -77,6 +77,8 @@ def command(key: str) -> list[str] | None:
         return [sys.executable, "-m", "aucs_workers.jobs.data_check"]
     if key == "spec_reparse":  # 받아 둔 명세서 원본을 다시 읽기(11/27 — 법원에 안 물음)
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse"]
+    if key.startswith("spec_reparse_case:"):  # 받아 둔 명세서 사건 하나만 다시 읽기(12/20 — 법원에 안 물음)
+        return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse", "--only", key.split(":", 1)[1]]
     if key == "spec_reparse_empty":  # 명세서 임차인 0명인 물건만 다시 읽기(12/20 — 못 읽던 양식 고침 뒤)
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse", "--empty"]
     if key.startswith("spec_case:"):  # 명세서 원본 한 물건(11/26) — 「spec_case:B000211:2025타경51836:1」
