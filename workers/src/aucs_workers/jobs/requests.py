@@ -155,6 +155,9 @@ def queue_docs() -> None:
         subprocess.call([sys.executable, "-m", "aucs_workers.jobs.analyze", "--stale"], cwd=ROOT)
 
 
+NO_COURT_KEYS = r"^(appraisal_reread|appraisal_recheck|spec_reparse)"  # 법원에 안 묻는 요청(「끔」 PC 도 받음)
+
+
 def main() -> None:
     try:  # Vercel 이 남긴 그림 등기부부터(11/3) — 실패해도 요청 처리는 계속
         from aucs_workers.jobs import registry_ocr
@@ -194,7 +197,10 @@ def main() -> None:
     from aucs_workers import pc_settings
 
     pc_settings.apply()
-    if os.environ.get("AUCS_OFF") == "1" or (os.environ.get("AUCS_ROLE") or "main").strip().lower() != "main":
+    # 12/20 20:05: 「끔」 PC(1번 — 집에서는 2번과 같은 주소라 법원 수집 끔, 16:01 대표님)도 법원에 안 묻는 요청은 받음
+    #   (오늘 밤 감정평가서 글자 인식 「켜 놓을게」 — 끔이라 요청이 안 집혔음). 법원에 묻는 요청은 그대로 main 만
+    off = os.environ.get("AUCS_OFF") == "1"
+    if not off and (os.environ.get("AUCS_ROLE") or "main").strip().lower() != "main":
         return
     with connect() as c:
         busy = c.execute(
@@ -210,8 +216,10 @@ def main() -> None:
             """update ops.job_requests set status = 'running', started_at = now()
                where req_id = (select req_id from ops.job_requests where status = 'waiting'
                                and job_key not like 'case_docs:%%'
+                               and (not %(off)s or job_key ~ %(local)s)
                                order by requested_at limit 1 for update skip locked)
-               returning req_id, job_key"""
+               returning req_id, job_key""",
+            {"off": off, "local": NO_COURT_KEYS},
         ).fetchone()
         c.commit()
     if not row:
