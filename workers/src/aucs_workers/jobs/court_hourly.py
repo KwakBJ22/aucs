@@ -492,7 +492,7 @@ def main() -> None:
     from aucs_workers.daily_gate import wait_daily
 
     # 12/19 대표님 「1번은 왜 감평서 안 띄워」: 1번은 아침 묶음을 기다리는 동안(최대 55분) 감정평가서 창도 안 떴음 →
-    #   감정평가서는 사람 속도(1~2분에 1건)라 몰림과 상관없으니 기다리기 전에 먼저 띄움
+    #   감정평가서는 사람 속도(30초~1분에 1건 · 시간 40건)라 몰림과 상관없으니 기다리기 전에 먼저 띄움
     early = start_kapa() if role() not in ("docs", "kapa") else None
     wait_daily("매시 차례")
     started = datetime.now()

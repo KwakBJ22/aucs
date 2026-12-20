@@ -58,7 +58,8 @@ GAP_SEC, GAP_JITTER = 45, 30  # 손으로 돌릴 때 옛 간격(45초~1분 15초
 # 12/14 대표님 「텀이 너무 띄워졌다」: 하루 고르게(9분 간격, 3시간에 10건)는 근거 없이 느렸음 — 무사했던 12/9~12/12 는
 #   1분 남짓 간격으로 하루 100건을 두세 시간에. 실패는 이틀 230건+ · 3시간 138건(시간 46건).
 #   → 사건 사이 1~2분 · 시간당 많아야 40건(100건 약 2시간 반)
-CASE_GAP_MIN, CASE_GAP_MAX, HOUR_MAX = 60, 120, 40
+# 12/21 대표님 「1~2분은 너무 느리다」: 사건 사이 30초~1분으로 사흘 해 봄(시간 40건은 그대로 — 시간 46건에 막혔음). 막히면 60, 120 으로 되돌림
+CASE_GAP_MIN, CASE_GAP_MAX, HOUR_MAX = 30, 60, 40
 BUDGET = Path(__file__).resolve().parents[4] / "logs" / "kapa_budget.json"
 COURT_PAGE = "https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml"
 WAIT_SEC = 20
@@ -751,7 +752,7 @@ def touch_lock() -> None:
 
 
 def pause(hourly: bool, polite: Polite) -> None:
-    """사건 사이 1~2분(12/14), 이번 시간 HOUR_MAX 건을 받았으면 다음 시간까지.
+    """사건 사이 30초~1분(12/21, 전에는 1~2분), 이번 시간 HOUR_MAX 건을 받았으면 다음 시간까지.
     다음 차례 전(AUCS_DEADLINE)까지만 기다림 — 그다음은 다음 차례 창이 이어 받음."""
     if _budget is None and not hourly:
         polite.between_cases()
@@ -833,7 +834,7 @@ def main() -> None:
     if a.assist:
         ASSIST_LOCK.parent.mkdir(exist_ok=True)
         ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
-    # 12/19 대표님 「1번 감평서 바로」: 아침 묶음을 기다리지 않음 — 감정평가서는 1~2분에 1건이라 법원에 몰리지 않음
+    # 12/19 대표님 「1번 감평서 바로」: 아침 묶음을 기다리지 않음 — 감정평가서는 30초~1분에 1건 · 시간 40건이라 법원에 몰리지 않음
     #   (12/13 에는 1번 PC 가 아침 묶음이 끝날 때까지 기다렸다 시작했음)
     # 12/11 대표님: 감정평가서는 아침 7:10부터(두 PC 모두) — 7시 차례와 같이 · 손으로 일찍 띄운 창은 7:10까지 기다렸다 시작
     start_at = datetime.now().replace(hour=KAPA_START[0], minute=KAPA_START[1], second=0, microsecond=0)
