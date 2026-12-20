@@ -2,7 +2,6 @@ import pytest
 from aucs_workers.collectors.polite import Blocked, DailyLimitReached, Polite
 
 
-
 @pytest.fixture(autouse=True)
 def _old_floor(monkeypatch):  # type: ignore[no-untyped-def]
     """옛 시험은 작은 한도로 늘고 줄기를 봄 — 하한(12/14 10,000)은 아래 따로 시험."""
@@ -214,7 +213,6 @@ def test_minute_share_waits(tmp_path, monkeypatch) -> None:  # type: ignore[no-u
 def test_block_message_with_status_200_is_block(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """12/13: 법원 막힘 답이 {"status":200, "message":"해당 IP는 … 차단되었습니다."} — ok 로 보면 안 됨."""
     import pytest
-
     from aucs_workers.collectors import polite as m
 
     monkeypatch.setattr(m, "LOGS", tmp_path)
@@ -239,7 +237,7 @@ def test_floor_and_shrink_once_a_day(tmp_path, monkeypatch) -> None:  # type: ig
     monkeypatch.setattr(m, "LOGS", tmp_path)
     today = m.now_kst().date().isoformat()
     (tmp_path / "court_budget.json").write_text(
-        '{"date": "%s", "count": 100, "hours": {}, "cap": 15924, "ok_days": 0, "blocked": false}' % today, encoding="utf-8")
+        f'{{"date": "{today}", "count": 100, "hours": {{}}, "cap": 15924, "ok_days": 0, "blocked": false}}', encoding="utf-8")
     p = m.Polite(sleep=lambda s: None, jitter=False, hourly=False)
     p._shrink()
     p._shrink()
