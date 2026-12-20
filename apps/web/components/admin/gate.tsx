@@ -116,6 +116,10 @@ function Mfa() {
         maxLength={6}
         value={code}
         onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+        onKeyDown={(e) => {
+          // 12/20 대표님: 6자리를 넣고 엔터로도 확인(단추와 같은 조건)
+          if (e.key === "Enter" && code.length === 6) void verify();
+        }}
         className="adm-input adm-code"
         placeholder="000000"
       />
