@@ -94,9 +94,9 @@ _N_SUP_NO = re.compile(
     r"법정\s*지상권\s*(은\s*)?없|법정\s*지상권[^.。\n]{0,10}성립\s*(여지\s*)?(없|하지\s*않)"
 )
 _N_FARM = re.compile(r"농지\s*취득\s*자격\s*증명|농취증")
-_N_FARM_NO = re.compile(
-    r"(농지\s*취득\s*자격\s*증명|농취증)[^.。\n]{0,15}(불요|불필요|필요\s*(하지\s*)?(없|않)|미발급\s*대상)"
-)
+# 그 말 바로 뒤(15자 안)의 부정 — 12/20: 글 전체가 아니라 말마다 봄(의정부 2025타경71972 「3. 농지취득자격증명원 제출요 …
+#   4. … 해당될 경우 농지취득자격증명 불필요」 — 4번 때문에 3번까지 꺼져 신호가 없었음, 진행 약 10건)
+_N_FARM_NO = re.compile(r"[^.。\n]{0,15}?(불요|불필요|필요\s*(하지\s*)?(없|않)|미발급\s*대상)")
 _N_RESALE = re.compile(r"재\s*매각")
 _N_SENIOR = re.compile(
     r"(대항력\s*(이\s*)?있는\s*임차인|선순위\s*임차인)[^.。\n]{0,80}(인수|매수인)"
@@ -131,7 +131,7 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
         out["lien_reported"] = True
     if _N_SUP.search(text) and not _N_SUP_NO.search(text):
         out["statutory_superficies"] = True
-    if _N_FARM.search(text) and not _N_FARM_NO.search(text):
+    if any(not _N_FARM_NO.match(text, m.end()) for m in _N_FARM.finditer(text)):  # 부정이 안 붙은 말이 하나라도
         out["farmland_permit"] = True
     if _N_RESALE.search(text):
         out["resale"] = True

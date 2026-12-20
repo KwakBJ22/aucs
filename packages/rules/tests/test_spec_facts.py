@@ -81,6 +81,10 @@ def test_note_farmland():
     )
     assert f.get("farmland_permit") is True
     assert not note_facts("농지취득자격증명 불요").get("farmland_permit")
+    # 12/20 의정부 2025타경71972: 한 글에 「제출요」와 「(어떤 경우) 불필요」가 같이 — 제출요가 있으면 신호
+    both = ("3.농지취득자격증명원 제출요(매각허가결정기일까지 미제출시 보증금은 반환하지 않음) "
+            "4.농지법 제8조 제1항 제1호 내지 제3호에 해당될 경우 농지취득자격증명 불필요")  # fmt: skip
+    assert note_facts(both).get("farmland_permit") is True
 
 
 def test_note_lien_unclear_counts():
