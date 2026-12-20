@@ -16,6 +16,11 @@ PAGES = 3
 
 def ocr_head(data: bytes, pages: int = PAGES) -> str:
     """PDF 바이트 → 앞 pages 쪽의 글(쪽마다 줄바꿈). 못 읽은 쪽은 빈 글."""
+    return "\n".join(ocr_pages(data, pages))
+
+
+def ocr_pages(data: bytes, pages: int = PAGES) -> list[str]:
+    """PDF 바이트 → 앞 pages 쪽의 글을 쪽마다(12/20 감정평가서 다시 읽기 — 요항표는 쪽마다 읽어야 함)."""
     import pypdfium2 as pdfium
 
     cmd = tesseract_cmd()
@@ -31,4 +36,4 @@ def ocr_head(data: bytes, pages: int = PAGES) -> str:
             r = subprocess.run([cmd, str(p), "-", "-l", "kor", "--psm", "6"],
                                capture_output=True, env=env, timeout=120)  # fmt: skip
             out.append(r.stdout.decode("utf-8", "replace"))
-    return "\n".join(out)
+    return out

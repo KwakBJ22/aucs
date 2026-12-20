@@ -30,6 +30,9 @@ def command(key: str) -> list[str] | None:
         if len(found) != 1 or not key.split(":", 1)[1].isdigit():
             return None
         return [sys.executable, str(ROOT / "tools" / "apply_sql.py"), str(found[0])]
+    if key == "appraisal_reread" or key.startswith("appraisal_reread:"):  # 감정평가서 글자 인식 다시 읽기(12/20) — 「:분」
+        mins = key.split(":", 1)[1] if ":" in key else "40"
+        return [sys.executable, "-m", "aucs_workers.jobs.appraisal_reread", "--minutes", mins] if mins.isdigit() else None
     if key == "prune_analysis":  # 분석 옛 판 정리(11/30) — 그 뒤는 아침 묶음이 날마다
         return [sys.executable, "-m", "aucs_workers.jobs.prune_analysis"]
     if key == "units_resave":  # 받아 둔 대장 줄로 호 면적 다시 셈(11/25 한 번)
@@ -74,6 +77,8 @@ def command(key: str) -> list[str] | None:
         return [sys.executable, "-m", "aucs_workers.jobs.data_check"]
     if key == "spec_reparse":  # 받아 둔 명세서 원본을 다시 읽기(11/27 — 법원에 안 물음)
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse"]
+    if key == "spec_reparse_empty":  # 명세서 임차인 0명인 물건만 다시 읽기(12/20 — 못 읽던 양식 고침 뒤)
+        return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse", "--empty"]
     if key.startswith("spec_case:"):  # 명세서 원본 한 물건(11/26) — 「spec_case:B000211:2025타경51836:1」
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--case", *key.split(":")[1:4]]
     if key.startswith("collect_report:"):  # 수집 보고 다시 쓰기(11/29) — 「collect_report:night:2026-11-29」
