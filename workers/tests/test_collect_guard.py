@@ -1,0 +1,78 @@
+"""수집 기준 지킴이(12/20 대표님 「매번 고쳐도 나중에 리셋돼 엄한 짓」) — docs/ops/collect-standard.md 3 · 5절.
+
+이 시험이 빨간불이면 기준을 깨는 고침이다. 숫자를 바꿔야 한다면 먼저 대표님께 여쭙고
+collect-standard.md(와 프로젝트 문서 수집기준.md)를 고친 뒤 여기 값을 같이 고친다.
+"""
+
+import os
+import time
+
+import pytest
+from aucs_workers.collectors import polite as m
+from aucs_workers.collectors.polite import DailyLimitReached, Polite
+
+# 안정적으로 돌았던 값(1번이 몇 주 막힘 없이 돈 값) — 12/19 서류 PC 는 상한 없이 시간 550~640번을 내 6번 막힘
+HOUR_MAX, MIN_MAX, MIN_AFTER_BLOCK, DAY_FLOOR = 450, 20, 10, 10000
+
+
+def test_limits_not_above_stable_level() -> None:
+    from aucs_workers.jobs import court_hourly
+
+    assert m.DOCS_HOUR_MAX <= HOUR_MAX
+    assert court_hourly.PC1_HOUR_SHARE <= HOUR_MAX
+    assert m.MIN_MAX_ALL <= MIN_MAX and m.DOCS_MIN_MAX <= MIN_MAX
+    assert m.MIN_MAX_AFTER_BLOCK <= MIN_AFTER_BLOCK
+    assert m.CAP_MIN == DAY_FLOOR  # 12/14 대표님: 하루 한도는 10,000 아래로 내리지 않음
+    assert m.LIST_GAP_SEC >= 5.0
+
+
+def test_no_pc_without_day_limit(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 서류 PC(docs)도 하루 한도를 넘지 않음 — 「상한 없는 PC」를 두지 않음
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    monkeypatch.setenv("AUCS_ROLE", "docs")
+    monkeypatch.setitem(m.SITE_DAY_MAX, "court", 3)
+    monkeypatch.setattr(m, "CAP_MIN", 3)
+    p = Polite(sleep=lambda s: None, jitter=False, hourly=False)
+    p.gap = 0
+    with pytest.raises(DailyLimitReached):
+        for _ in range(10):
+            p.call(lambda: {"ok": True}, "시험 문건송달")
+
+
+def test_one_kapa_window_per_pc(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 감정평가서 창은 PC 마다 하나 — 다른 창의 「받는 중」 표시가 살아 있으면 매시 차례가 새로 띄우지 않음(12/19 겹침)
+    from aucs_workers.collectors import kapa_pdf
+    from aucs_workers.jobs import court_hourly
+
+    lock = tmp_path / "kapa_assist.lock"
+    monkeypatch.setattr(kapa_pdf, "ASSIST_LOCK", lock)
+    lock.write_text(str(os.getpid() + 1), encoding="utf-8")
+    assert kapa_pdf.window_alive()
+    os.utime(lock, (time.time() - kapa_pdf.LOCK_FRESH_SEC - 5,) * 2)
+    assert not kapa_pdf.window_alive()  # 30분 넘게 묵은 표시는 죽은 창
+    assert court_hourly.KAPA_DAY_WINDOW  # 매시 닫았다 다시 띄우지 않음(캡차를 풀자마자 닫혔음)
+
+
+def test_requests_only_on_main_pc(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 관리자 요청(아침 묶음 등)은 main PC 만 가져감 — 12/20 docs PC 가 가져가 「끝」으로 버렸음
+    import aucs_workers.pc_settings as ps
+    from aucs_workers.jobs import requests as r
+
+    claimed: list[str] = []
+
+    class Conn:
+        def __enter__(self):  # type: ignore[no-untyped-def]
+            claimed.append("claim")
+            raise RuntimeError("claim")
+
+        def __exit__(self, *a):  # type: ignore[no-untyped-def]
+            return False
+
+    monkeypatch.setattr(ps, "apply", lambda: os.environ.__setitem__("AUCS_ROLE", "docs"))
+    monkeypatch.setattr(r, "connect", lambda: Conn())
+    monkeypatch.setattr(r, "queue_docs", lambda: None)
+    for name in ("registry_ocr", "appraisal_ocr"):
+        monkeypatch.setattr(f"aucs_workers.jobs.{name}.main", lambda: None, raising=False)
+    monkeypatch.setenv("AUCS_ROLE", "docs")
+    r.main()
+    assert claimed == []
