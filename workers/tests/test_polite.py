@@ -249,7 +249,7 @@ def test_floor_and_shrink_once_a_day(tmp_path, monkeypatch) -> None:  # type: ig
 
 def test_block_record_and_list_gap(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """12/14 대표님 「막히면 원인을 확실히」: 막힐 때 답 원문 · 직전 1분마다 단계 · 갈래별 수가 한 줄로 남음.
-    목록 요청은 모든 수집기 합으로 5초에 한 번까지."""
+    목록 요청은 모든 수집기 합으로 20초에 한 번까지(12/23, 전엔 5초)."""
     import json
 
     from aucs_workers.collectors import polite as m
@@ -259,7 +259,7 @@ def test_block_record_and_list_gap(tmp_path, monkeypatch) -> None:  # type: igno
     p = m.Polite(sleep=slept.append, jitter=False, hourly=False)
     p.call(lambda: {"ok": True}, "수원 1쪽")
     p.call(lambda: {"ok": True}, "수원 2쪽")
-    assert any(s >= 4.0 for s in slept)  # 두 번째 목록은 5초 간격을 기다림
+    assert any(s >= 19.0 for s in slept)  # 두 번째 목록은 20초 간격을 기다림
     p.call(lambda: {"ok": True}, "2026타경1 물건상세1")
     b = p._load()[1]
     assert b["kinds"] == {"목록": 2, "물건상세": 1}

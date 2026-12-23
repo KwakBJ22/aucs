@@ -16,7 +16,7 @@ def turn(monkeypatch, tmp_path):  # type: ignore[no-untyped-def]
     monkeypatch.setattr(ch, "EXTRA_LEDGER", tmp_path / "extra.json")
     monkeypatch.setattr(ch, "extra_blocked", lambda: st["blocked"])
     monkeypatch.setattr(ch, "court_count", lambda: st["count"])
-    for name in ("heartbeat", "kapa_watch", "finish_kapa"):
+    for name in ("heartbeat", "morning_items", "kapa_watch", "finish_kapa"):
         monkeypatch.setattr(ch, name, lambda *a, **k: None)
     monkeypatch.setattr(ch, "nationwide_due", lambda now: False)
     monkeypatch.setattr(ch, "start_kapa", lambda: (None, datetime.now()))

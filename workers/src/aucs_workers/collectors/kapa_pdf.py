@@ -37,7 +37,7 @@ from aucs_workers.collectors.appraisal_folder import upload
 from aucs_workers.collectors.browser import launch_chrome, save_data
 from aucs_workers.collectors.court_docs import JS_POST
 from aucs_workers.collectors.parse import checksum
-from aucs_workers.collectors.polite import DailyLimitReached, Polite, record_block
+from aucs_workers.collectors.polite import DailyLimitReached, Polite, pc_no, record_block
 from aucs_workers.db import connect
 from aucs_workers.extract.appraisal_pdf import read_pdf
 from aucs_workers.jobs.runlog import run
@@ -124,15 +124,6 @@ def _kapa_end() -> tuple[int, int] | None:
 
 
 KAPA_END = _kapa_end()
-
-
-def pc_no() -> int:
-    """12/16 대표님 「1 · 2 · 3번 모두 수집」: PC 번호 — 환경변수 AUCS_PC(1 · 2 · 3). 없으면 예전대로(docs = 2번, 아니면 1번)."""
-    v = (os.environ.get("AUCS_PC") or "").strip()
-    if v in ("1", "2", "3"):
-        return int(v)
-    role = (os.environ.get("AUCS_ROLE") or "").strip().lower()
-    return {"docs": 2, "kapa": 3}.get(role, 1)  # 12/15 다른 창: AUCS_ROLE=kapa 도 3번
 
 
 def kapa_part() -> tuple[int, int]:

@@ -41,7 +41,10 @@ HOUR_MAX_ALL = 861
 MIN_MAX_ALL, MIN_MAX_AFTER_BLOCK = 20, 10
 # 12/14 대표님 「막히면 원인을 확실히」: 진짜 차단 답 6번이 모두 목록 쪽 넘기기(전국 목록 4 · 매각결과 1)에서 —
 #   목록 요청은 모든 수집기 합으로 5초에 한 번까지(전국 목록이 이미 쓰는 간격)
-LIST_GAP_SEC = 5.0
+# 12/23 대표님: 3번(회사)이 아침 목록만 143번(1분 10번 · 14분 쉬지 않고) 넘기다 06:14 막힘 → 20초에 한 쪽,
+#   법원 하나를 다 넘기면 COURT_REST_SEC 쉬고 다음 법원(모든 수집기 합 — 장부 list_ts · list_court)
+LIST_GAP_SEC = 20.0
+COURT_REST_SEC = 120.0
 MIN_KEEP = 15  # 1분마다 요청 수를 최근 15분 남김(막혔을 때 직전 10분을 봄)
 BLOCK_LOG = "court_block_history.jsonl"  # 막힐 때마다 한 줄 — 답 원문 · 직전 10분 · 함께 돈 작업
 BLOCK_MSG = ("차단되었습니다", "차단 되었습니다", "비정상적인 접속", "비정상적인 접근", "해당 IP", "해당IP")
@@ -58,6 +61,15 @@ DOCS_MIN_MAX = 20
 # 12/22 대표님: 남는 시간 채우기(서류 보관 · 지난 명세서 · 전국 목록)는 PC 마다 하루 합 이 숫자까지만(법원 요청 수, 하루 장부로 셈) ·
 #   그날 막힌 적이 있으면 안 함 — 12/22 2번(집) 14:55 · 20:36 이 서류 보관을 직전 10분 매분 10번 쉬지 않고 하다 막혔음. 숫자는 여기 한 곳.
 EXTRA_DAY_MAX = 300
+
+
+def pc_no() -> int:
+    """12/16 대표님 「1 · 2 · 3번 모두 수집」: PC 번호 — 환경변수 AUCS_PC(1 · 2 · 3, ops.pc_settings 의 자기 번호). 없으면 예전대로(docs = 2번, 아니면 1번)."""
+    v = (os.environ.get("AUCS_PC") or "").strip()
+    if v in ("1", "2", "3"):
+        return int(v)
+    role = (os.environ.get("AUCS_ROLE") or "").strip().lower()
+    return {"docs": 2, "kapa": 3}.get(role, 1)  # 12/15 다른 창: AUCS_ROLE=kapa 도 3번
 
 
 def uncapped() -> bool:
@@ -219,7 +231,7 @@ def record_block(site: str, why: str, what: str, status: Any, msg: str, extra: d
     mins = dict(b.get("mins") or {})
     last10 = {k: mins[k] for k in sorted(mins)[-10:]}
     row = {
-        "at": f"{now_kst():%Y-%m-%d %H:%M:%S}", "pc": "2번 PC" if uncapped() else "1번 PC", "site": site,
+        "at": f"{now_kst():%Y-%m-%d %H:%M:%S}", "pc": f"{pc_no()}번 PC", "site": site,
         "why": why, "what": what, "step": STEP, "status": status, "msg": str(msg or "")[:600],
         "day_count": b.get("count"), "day_kinds": b.get("kinds"), "hour": b.get("hours", {}).get(f"{now_kst():%H}"),
         "last10": last10, "per_min": {k: sum(v.values()) for k, v in last10.items()}, "running": _locks(),
@@ -303,13 +315,15 @@ class Polite:
             _keep_history(self.site or "", b)
         return f, new
 
-    def _spend(self, kind: str = "서류") -> None:
+    def _spend(self, kind: str = "서류", what: str = "") -> None:
         """사이트 전체 하루 한도와 이번 시간 몫(수집기 여럿이 함께 씀)."""
         if not SITE_DAY_MAX.get(self.site or ""):
             return
         f, b = self._load()
-        if kind == "목록":  # 12/14: 목록 요청은 모든 수집기 합으로 5초에 한 번까지
-            lw = LIST_GAP_SEC - (time.time() - float(b.get("list_ts") or 0))
+        court = what.rsplit(" ", 1)[0]  # 「의정부 28쪽」 → 의정부
+        if kind == "목록":  # 12/14 · 12/23: 목록 요청은 모든 수집기 합으로 20초에 한 쪽, 법원이 바뀌면 2분 쉼
+            gap = LIST_GAP_SEC if b.get("list_court") in (None, court) else COURT_REST_SEC
+            lw = gap - (time.time() - float(b.get("list_ts") or 0))
             if lw > 0:
                 self._sleep(lw + self._j(1.0))
                 f, b = self._load()
@@ -363,7 +377,8 @@ class Polite:
         for k in sorted(mins)[:-MIN_KEEP]:
             mins.pop(k, None)
         if kind == "목록":
-            b["list_ts"] = time.time()
+            b["list_ts"], b["list_court"] = time.time(), court
+        b["pc"] = f"{pc_no()}번 PC"
         b["last_ts"] = time.time()
         _save(f, b)
 
@@ -390,7 +405,7 @@ class Polite:
                     flush=True,
                 )
                 self._sleep(FETCH_WAIT_SEC * n)
-                self._spend(req_kind(what))
+                self._spend(req_kind(what), what)
         raise AssertionError("닿지 않음")
 
     def call(self, fn: Callable[[], dict[str, Any]], what: str) -> dict[str, Any]:
@@ -417,7 +432,7 @@ class Polite:
             gap = self.gap + self._j(1.0) - (time.monotonic() - self._last)
             if gap > 0:
                 self._sleep(gap)
-            self._spend(kind)
+            self._spend(kind, what)
             res = self._run(fn, what)
             self._last = time.monotonic()
             self.count += 1

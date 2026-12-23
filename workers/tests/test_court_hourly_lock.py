@@ -54,6 +54,7 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     monkeypatch.setattr(m, "OFFICIAL_DONE", tmp_path / "of")
     monkeypatch.setattr(m, "SERVICE", range(0, 24))
     monkeypatch.setattr(m, "heartbeat", lambda *a, **k: None)
+    monkeypatch.setattr(m, "morning_items", lambda: None)
     monkeypatch.setattr(m, "nationwide_due", lambda now: False)
     monkeypatch.setattr(m, "official_due", lambda now: False)
     monkeypatch.setattr(m, "_cap", lambda: 1800)

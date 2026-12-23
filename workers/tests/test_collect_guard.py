@@ -23,7 +23,8 @@ def test_limits_not_above_stable_level() -> None:
     assert m.MIN_MAX_ALL <= MIN_MAX and m.DOCS_MIN_MAX <= MIN_MAX
     assert m.MIN_MAX_AFTER_BLOCK <= MIN_AFTER_BLOCK
     assert m.CAP_MIN == DAY_FLOOR  # 12/14 대표님: 하루 한도는 10,000 아래로 내리지 않음
-    assert m.LIST_GAP_SEC >= 5.0
+    assert m.LIST_GAP_SEC >= 20.0  # 12/23 대표님: 5 → 20초(3번이 목록만 143번 넘기다 막힘)
+    assert m.COURT_REST_SEC >= 120.0
 
 
 def test_no_pc_without_day_limit(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]

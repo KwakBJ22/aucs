@@ -1,4 +1,4 @@
-"""아침 묶음 (10/18 대표님, 11/4 저녁: 사건 서류·사진·다음 회차는 매시 작업 court_hourly 로 옮김 — 하루 종일 나눠 받기): 매각결과 → 물건 수집 → 건축물대장(10/27) → 공시가격(11/11) → 공매(10/28) → 분석 → 첫 화면 숫자 새로(11/4) → 알림 → 지우기.
+"""아침 묶음 (12/23: 물건 목록은 2번 PC 가 받고 이 PC 는 끝나기를 기다림 · 10/18 대표님, 11/4 저녁: 사건 서류·사진·다음 회차는 매시 작업 court_hourly 로 옮김 — 하루 종일 나눠 받기): 매각결과 → 물건 수집 → 건축물대장(10/27) → 공시가격(11/11) → 공매(10/28) → 분석 → 첫 화면 숫자 새로(11/4) → 알림 → 지우기.
 
 작업 스케줄러가 매일 07:00에 부르고, PC가 꺼져 있었으면 켜지는 순간 시작합니다(StartWhenAvailable).
 순서가 섞이지 않도록 한 작업 안에서 차례로 돌립니다. 한 단계가 실패해도 다음 단계는 계속하고,
@@ -9,12 +9,17 @@
 
 import subprocess
 import sys
-from datetime import date
+import time
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
+from typing import Any
+
+import psycopg
 
 STEPS = [
     ("매각결과", ["aucs_workers.collectors.court_results"]),
     ("낙찰 순간 기록", ["aucs_workers.jobs.sale_snapshot"]),  # 11/21 — 입찰 전 분석을 얼려 둠(요인표)
-    ("물건 수집", ["aucs_workers.collectors.court_items"]),
+    ("물건 수집", ["aucs_workers.collectors.court_items", "--resume"]),  # 12/23: 2번 PC 가 받고, 없거나 막혔으면 이 PC 가 이어서(items_step)
     ("건축물대장", ["aucs_workers.collectors.buildings"]),
     ("건축물대장 호", ["aucs_workers.collectors.units"]),  # 11/16 — 전유 용도 · 면적
     # 공시가격(11/11, 재산세·종부세 바탕) → 11/25 대표님: 아침마다 브이월드 응답이 늦어 실패 → 15시 뒤 매시 차례(court_hourly)로
@@ -48,23 +53,137 @@ def steps_for(today: date) -> list[tuple[str, list[str]]]:
 COURT_STEPS = ("매각결과", "낙찰 순간 기록", "물건 수집")  # 법원에 접속하는 단계 — 이 동안 매시 차례 · 감정평가서는 기다림(12/13)
 
 
+# 12/23 대표님: 아침 목록을 두 주소로 — 3번(main)은 매각결과, 2번(docs)은 물건 목록(court_hourly.morning_items)
+PEER_ALIVE_MIN = 30  # 2번 PC 신호(ops.pc_settings last_seen_at)가 이보다 오래면 꺼진 것으로 봄
+LIST_FRESH_MIN = 10  # 목록은 20초에 한 쪽(법원 사이 2분)씩 저장됨 — 이만큼 새 줄이 없으면 받다 죽은 것으로 봄
+WAIT_HOURS = 2.5  # 06:00 시작이면 08:30 까지 — 넘으면 있는 것으로 진행하고 관리자 알림
+ITEMS_STEP = "물건 수집"
+
+
+def items_state(conn: psycopg.Connection) -> str:
+    """오늘 물건 목록: ok(다 받음) · running(어느 PC 가 받는 중) · stopped(막힘 · 실패 · 받다 죽음) · none(아직)."""
+    row = conn.execute(
+        """select (array_agg(status order by run_id desc))[1], bool_or(status = 'ok'),
+                  greatest(max(started_at), (select max(fetched_at) from core.items)) > now() - make_interval(mins => %s)
+           from ops.job_runs where job_id = 'court_items' and started_at >= current_date""",
+        (LIST_FRESH_MIN,),
+    ).fetchone()
+    if not row or row[0] is None:
+        return "none"
+    if row[1]:
+        return "ok"
+    return "running" if row[0] == "running" and row[2] else "stopped"
+
+
+def docs_peer(conn: psycopg.Connection) -> bool:
+    """물건 목록을 맡을 2번 PC(docs)가 켜져 있고 이 PC 와 다른 주소인가. 같은 주소면 나누지 않음(한 주소에 PC 하나)."""
+    from aucs_workers.pc_settings import hostname
+
+    return bool(conn.execute(
+        """select 1 from ops.pc_settings p where p.role = 'docs' and p.hostname <> %(me)s
+             and p.last_seen_at > now() - make_interval(mins => %(m)s)
+             and p.last_ip is distinct from (select last_ip from ops.pc_settings where hostname = %(me)s) limit 1""",
+        {"me": hostname(), "m": PEER_ALIVE_MIN},
+    ).fetchone())  # fmt: skip
+
+
+def decide(state: str, peer: bool) -> str:
+    """done(다음 단계로) · wait(2번이 받음 — 기다림) · take(이 PC 가 이어 받음). 순수 함수."""
+    if state == "ok":
+        return "done"
+    if state == "running" or (state == "none" and peer):
+        return "wait"
+    return "take"
+
+
+def _look() -> str:
+    from aucs_workers.db import connect
+
+    with connect() as conn:
+        return decide(items_state(conn), docs_peer(conn))
+
+
+def _late(until: datetime) -> None:
+    """시한까지 물건 목록이 안 끝남 — 관리자 알림(실패해도 아침 묶음은 계속)."""
+    text = f"아침 물건 목록이 {until:%H:%M}까지 안 끝남 — 받은 데까지로 다음 단계 진행"
+    print(f"   {text}", flush=True)
+    try:
+        from aucs_workers.db import connect
+        from aucs_workers.jobs.notify import send_pushes
+        from aucs_workers.ops_watch import tell_admins
+
+        with connect() as conn:
+            if tell_admins(conn, "items_late", text):
+                conn.commit()
+                send_pushes(conn)
+            conn.commit()
+    except Exception as e:  # noqa: BLE001
+        print(f"   관리자 알림 못 넣음({type(e).__name__})", flush=True)
+
+
+def items_step(
+    cmd: list[str],
+    until: datetime,
+    release: Callable[[], None],
+    look: Callable[[], str] = _look,
+    now: Callable[[], datetime] = datetime.now,
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[int, Any]:
+    """물건 목록 단계 → (끝 코드, 시한을 넘겨 아직 도는 프로세스). release: 기다리는 동안 이 PC 매시 차례를 풀어 줌."""
+    told = False
+    while now() < until:
+        try:
+            act = look()
+        except Exception as e:  # noqa: BLE001 — DB 를 잠깐 못 읽어도 겹쳐 받지 않게 기다림
+            print(f"   물건 목록 상태를 못 읽음({type(e).__name__}) — 1분 뒤 다시", flush=True)
+            act = "wait"
+        if act == "done":
+            return 0, None
+        if act == "take":
+            print("   2번 PC 가 없거나 막힘 — 이 PC 가 이어 받음", flush=True)
+            proc = subprocess.Popen(cmd)
+            try:
+                return proc.wait(timeout=max(1.0, (until - now()).total_seconds())), None
+            except subprocess.TimeoutExpired:
+                _late(until)
+                return 0, proc  # 뒤에서 계속 받음 — 아침 묶음 끝에 결과를 봄
+        if not told:
+            print("   물건 목록은 2번 PC 가 받음 — 끝나기를 기다림", flush=True)
+            release()
+            told = True
+        sleep(60)
+    _late(until)
+    return 0, None
+
+
 def main() -> None:
     from aucs_workers import daily_gate
 
+    def release() -> None:
+        if not daily_gate.daily_done():
+            daily_gate.end()
+
     failed = []
+    until = datetime.now() + timedelta(hours=WAIT_HOURS)
+    late: Any = None
     daily_gate.begin()
     try:
         for name, mod in steps_for(date.today()):
             if name not in COURT_STEPS and not daily_gate.daily_done():
                 daily_gate.end()  # 법원 단계 끝 — 매시 차례 · 감정평가서가 이어서
             print(f"── {name}", flush=True)
-            code = subprocess.call([sys.executable, "-m", *mod])
+            cmd = [sys.executable, "-m", *mod]
+            if name == ITEMS_STEP:
+                code, late = items_step(cmd, until, release)
+            else:
+                code = subprocess.call(cmd)
             if code != 0:
                 failed.append(name)
                 print(f"   {name} 실패({code}) — 다음 단계는 계속", flush=True)
+        if late is not None and late.wait() != 0:
+            failed.append(ITEMS_STEP)
     finally:
-        if not daily_gate.daily_done():
-            daily_gate.end()
+        release()
     print("끝" + (f" · 실패: {', '.join(failed)}" if failed else ""), flush=True)
     sys.exit(1 if failed else 0)
 

@@ -142,30 +142,32 @@ def data_lights(row: dict[str, Any] | None) -> list[dict[str, str]]:
     return out
 
 
-def alert_admins(conn: psycopg.Connection[Any], now: datetime | None = None) -> int:
-    """새 빨간 불을 대표·운영자 알림함에 넣음(같은 것은 하루 한 번, 밤 11시~아침 7시는 쉼). 넣은 수."""
-    if quiet(seoul_hour(now), ADMIN_QUIET):
-        return 0
+def tell_admins(conn: psycopg.Connection[Any], key: str, text: str) -> int:
+    """대표·운영자 알림함에 한 건(같은 key 는 하루 한 번). 새로 넣었으면 1."""
     admins = [r[0] for r in conn.execute(
         "select user_id from app.admins where role in ('owner','operator')"
     ).fetchall()]  # fmt: skip
     if not admins:
         return 0
-    n = 0
-    for r in red_lights(conn):
-        new = conn.execute(
-            "insert into ops.admin_alerts (alert_key, text) values (%s, %s) on conflict do nothing returning 1",
-            (r["key"], r["text"]),
-        ).fetchone()
-        if not new:
-            continue
-        for uid in admins:
-            conn.execute(
-                "insert into app.notifications (user_id, title, body, link) values (%s, %s, %s, %s)",
-                (uid, "옥스 관리자 · 빨간 불", r["text"], "/admin"),
-            )
-        n += 1
-    return n
+    new = conn.execute(
+        "insert into ops.admin_alerts (alert_key, text) values (%s, %s) on conflict do nothing returning 1",
+        (key, text),
+    ).fetchone()
+    if not new:
+        return 0
+    for uid in admins:
+        conn.execute(
+            "insert into app.notifications (user_id, title, body, link) values (%s, %s, %s, %s)",
+            (uid, "옥스 관리자 · 빨간 불", text, "/admin"),
+        )
+    return 1
+
+
+def alert_admins(conn: psycopg.Connection[Any], now: datetime | None = None) -> int:
+    """새 빨간 불을 대표·운영자 알림함에 넣음(같은 것은 하루 한 번, 밤 11시~아침 7시는 쉼). 넣은 수."""
+    if quiet(seoul_hour(now), ADMIN_QUIET):
+        return 0
+    return sum(tell_admins(conn, r["key"], r["text"]) for r in red_lights(conn))
 
 
 # ── 알림 보내기(관리자가 쓴 것) ─────────────────────────────

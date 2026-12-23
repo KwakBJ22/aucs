@@ -8,13 +8,13 @@
 """
 
 import json
-import os
 import sys
 import time
 from pathlib import Path
 
 from aucs_workers.collectors.browser import launch_chrome, lean_context
 from aucs_workers.collectors.court_docs import CASE_PAGE, JS_POST, internal_no
+from aucs_workers.collectors.polite import pc_no
 
 LOGS = Path(__file__).resolve().parents[4] / "logs"
 
@@ -32,7 +32,7 @@ def main() -> None:
 
     a = sys.argv[1:]
     targets = [(a[i], a[i + 1]) for i in range(0, len(a) - 1, 2)]
-    pc = "2번 PC" if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else "1번 PC"
+    pc = f"{pc_no()}번 PC"
     out: list[str] = [f"── {time.strftime('%m-%d %H:%M:%S')} {pc}"]
     with sync_playwright() as p:
         browser = launch_chrome(p, headless=True)

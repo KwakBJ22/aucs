@@ -3,7 +3,7 @@
 - 아침(morning): 어제 받은 것 + 오늘 받을 것(남은 양 · 받는 길 · 며칠 걸릴지)
 - 밤(night): 오늘 받은 것 + 남은 것
 ops.collect_reports (day, kind) 에 body = {"title", "sections": [{"head", "lines": [..]}]} 로 덮어씀.
-1번 PC 매시 작업(court_hourly)이 06시 첫 차례 · 23시 차례 끝에 부름. 1번 PC 법원 요청 수는 1번 PC 장부(logs/court_budget*.json*),
+main PC 매시 작업(court_hourly)이 06시 첫 차례 · 23시 차례 끝에 부름. 그 PC(AUCS_PC 번호)의 법원 요청 수는 자기 장부(logs/court_budget*.json*),
 2번 PC 는 살아 있음 기록(docs_pc item_count)에서.
 
     uv run python -m aucs_workers.jobs.collect_report --morning
@@ -22,6 +22,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from aucs_workers.collectors.polite import pc_no
 from aucs_workers.db import connect
 
 LOGS = Path(__file__).resolve().parents[4] / "logs"
@@ -93,7 +94,7 @@ order by started_at desc limit 8
 
 
 def pc1_requests(day: date) -> tuple[int | None, int | None]:
-    """1번 PC 장부에서 그날 법원 요청 수 · 한도."""
+    """이 PC(보고를 쓰는 main) 장부에서 그날 법원 요청 수 · 한도."""
     try:
         b = json.loads((LOGS / "court_budget.json").read_text(encoding="utf-8"))
         if str(b.get("date")) == day.isoformat():
@@ -131,9 +132,9 @@ def got_lines(g: dict[str, Any], day: date) -> list[str]:
     req1 = f"{n1:,}번(한도 {cap:,})" if n1 is not None else "장부 없음"
     old = g["spec_old1"] + g["spec_old2"]
     return [
-        f"법원 요청: 1번 PC {req1} · 2번 PC {pc2}",
-        f"매각결과 {g['results']:,}줄 · 물건 목록 {g['items']:,}줄(아침 묶음, 1번 PC)",
-        f"물건 상세 {g['detail']:,}사건(1번 PC)",
+        f"법원 요청: {pc_no()}번 PC {req1} · 2번 PC {pc2}",
+        f"매각결과 {g['results']:,}줄 · 물건 목록 {g['items']:,}줄(아침 묶음)",
+        f"물건 상세 {g['detail']:,}사건",
         f"현황조사서 {g['status']:,}사건 · 문건송달 {g['deliv']:,}사건(두 PC)",
         f"명세서 급한 것 {g['spec_soon']:,}건(2번 PC) · 지난 것 {old:,}건(1번 {g['spec_old1']:,} · 2번 {g['spec_old2']:,})"
         f" · 원본 PDF {g['spec_pdf']:,}건",
@@ -154,8 +155,8 @@ def plan_lines(left: dict[str, Any], g: dict[str, Any]) -> list[str]:
     appr_rate = g["appr1"] + g["appr2"]
     return [
         f"명세서 급한 것(입찰 7일 안) 남은 {left['spec_soon']:,}건 → 2번 PC 매시 먼저 · {days_left(left['spec_soon'], g['spec_soon'])}",
-        f"명세서 지난 것(60일) 남은 {left['spec_old']:,}건 → 1번 PC 남는 몫 + 2번 PC 남는 시간 · {days_left(left['spec_old'], old_rate)}",
-        f"현황조사서 14일 안 빠진 {left['status_gap']:,}사건 → 1번 PC(남는 몫) · 2번 PC(서류 보관)",
+        f"명세서 지난 것(60일) 남은 {left['spec_old']:,}건 → {pc_no()}번 PC 남는 몫 + 2번 PC 남는 시간 · {days_left(left['spec_old'], old_rate)}",
+        f"현황조사서 14일 안 빠진 {left['status_gap']:,}사건 → {pc_no()}번 PC(남는 몫) · 2번 PC(서류 보관)",
         f"감정평가서 21일 안 원본 없는 {left['appr']:,}사건 → 두 PC(창 · 매시) · {days_left(left['appr'], appr_rate)}",
         "전국 보관 → 2번 PC 매시 5분 · 30쪽(매각결과 먼저), 막히면 그날 멈춤",
     ]

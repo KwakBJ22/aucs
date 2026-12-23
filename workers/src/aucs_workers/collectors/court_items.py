@@ -50,6 +50,19 @@ def mark_gone(
     )
 
 
+def left_courts(conn: psycopg.Connection) -> dict[str, str]:
+    """12/23: 오늘 이어 받을 법원 — 아직 안 받은 곳과, 받다 멈췄을 수 있는 마지막 법원(그 법원은 1쪽부터).
+    법원은 차례로 받으므로 마지막에 받던 곳보다 앞서 받은 곳은 끝까지 받은 것."""
+    got = dict(
+        conn.execute(
+            """select c.court_code, max(i.fetched_at) from core.items i join core.cases c using (case_id)
+               where i.fetched_at >= current_date group by 1"""
+        ).fetchall()
+    )
+    last = max(got, key=lambda cd: got[cd], default=None)
+    return {cd: name for cd, name in COURTS.items() if cd not in got or cd == last}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--test", action="store_true", help="서울중앙 1곳만")
@@ -58,6 +71,7 @@ def main() -> None:
     ap.add_argument(
         "--court", help="이 법원 코드만(예: B000240 인천) — 새로 더한 법원 채우기(11/4)"
     )
+    ap.add_argument("--resume", action="store_true", help="오늘 받다 멈춘 데부터 이어서(12/23 아침 목록 나눠 받기)")
     a = ap.parse_args()
     courts = {"B000210": COURTS["B000210"]} if a.test else COURTS
     if a.court:
@@ -67,6 +81,14 @@ def main() -> None:
     with connect() as conn, run(conn, "court_items", "법원 경매 물건") as job:
         now_row = conn.execute("select now()").fetchone()
         started = now_row[0] if now_row else datetime.now().astimezone()
+        if a.resume:
+            courts = left_courts(conn)
+            print(f"  받을 법원 {len(courts)}곳: {' · '.join(courts.values())}", flush=True)
+            # 앞 차례가 오늘 받은 물건을 「빠짐」으로 보지 않게 — 오늘 첫 차례가 시작한 때부터 견줌
+            first = conn.execute(
+                "select min(started_at) from ops.job_runs where job_id = 'court_items' and started_at >= current_date"
+            ).fetchone()
+            started = first[0] if first and first[0] else started
         seen: set[str] = set()
         for court, rows in fetch_pages(
             courts, Polite(hourly=False), results=False,
@@ -78,7 +100,7 @@ def main() -> None:
             print(f"  {COURTS[court]} +{len(rows)}")
             seen.add(court)
         # 모든 법원을 끝까지 받았을 때만(중간에 멈추면 여기까지 오지 않음)
-        gone = sum(mark_gone(conn, cd, d_from, d_to, started) for cd in sorted(seen))
+        gone = sum(mark_gone(conn, cd, d_from, d_to, started) for cd in sorted(COURTS if a.resume else seen))
         conn.commit()
     print(f"끝: {job.count:,}건 · 법원 목록에서 빠진 물건 {gone:,}건")
 

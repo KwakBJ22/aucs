@@ -500,9 +500,40 @@ DOCS_URGENT = ("--soon", "--gaps", "--new", "--details")  # 급한 명세서 →
 DOCS_EXTRA = ("--archive",)  # 12/22: 서류 보관은 하루 한 번 · 몫(EXTRA_DAY_MAX)까지만 — 전국 목록 · 지난 명세서와 함께 extras_open 뒤에만
 
 
+ITEMS_LAST_HOUR = 21  # 목록 한 바퀴가 1시간 40분쯤 — 22시 뒤에 시작하면 자정(법원 서비스 끝)을 넘김
+
+
+def morning_items() -> None:
+    """12/23 대표님: 아침 물건 목록은 2번 PC 몫(매각결과는 3번) — 06시 뒤 첫 차례에 이것만. 오늘 다 받았거나 다른 PC 가
+    받는 중이면 건너뛰고, 받다 멈춘 날은 멈춘 법원부터. 이 PC 가 오늘 막혔으면 하지 않음(3번이 이어 받음)."""
+    from aucs_workers.db import connect
+    from aucs_workers.jobs.daily import items_state
+
+    if datetime.now().hour > ITEMS_LAST_HOUR or extra_blocked():
+        return
+    try:
+        with connect() as conn:
+            if items_state(conn) in ("ok", "running"):
+                return
+    except Exception as e:  # noqa: BLE001
+        print(f"   물건 목록 상태를 못 읽음({type(e).__name__}) — 다음 차례에", flush=True)
+        return
+    print("── 아침 물건 목록(2번 PC — 20초에 한 쪽)", flush=True)
+    proc = subprocess.Popen([sys.executable, "-m", "aucs_workers.collectors.court_items", "--resume"])
+    while True:
+        try:
+            code = proc.wait(timeout=600)
+            break
+        except subprocess.TimeoutExpired:
+            LOCK.touch()  # 70분을 넘겨도 다음 매시 차례가 겹쳐 돌지 않게
+    if code != 0:
+        print(f"   물건 목록 멈춤({code}) — 막힘이면 3번 PC 가 이어서", flush=True)
+
+
 def docs_main() -> None:
-    """2번 PC: 감정평가서 원본(뒤에서) · 명세서 원본(입찰 7일 안) → 서류 보관."""
+    """2번 PC: 아침 물건 목록(하루 한 번) → 감정평가서 원본(뒤에서) · 명세서 원본(입찰 7일 안) → 서류 보관."""
     heartbeat()
+    morning_items()
     if nationwide_due(datetime.now()):
         run_nationwide()
         return
