@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from aucs_workers.collectors.polite import SITE_DAY_MAX, Polite, hour_share
+from aucs_workers.collectors.polite import EXTRA_DAY_MAX, SITE_DAY_MAX, Polite, hour_share
 
 LOCK = Path(__file__).resolve().parents[4] / "logs" / "court_hourly.lock"
 SERVICE = range(6, 24)  # 법원 06:00~24:00 (00~01시도 열리지만 하루 몫을 나누는 18시간에 맞춤)
@@ -420,20 +420,84 @@ def kapa_resting() -> bool:
     return b.get("date") == datetime.now().date().isoformat() and int(b.get("count") or 0) >= int(b.get("cap") or 10**9)
 
 
+EXTRA_LEDGER = LOCK.parent / "court_extra_day.json"  # 12/22: 남는 시간 일의 오늘 장부 {date, used, opened}
+
+
+def court_count() -> int | None:
+    """오늘 법원 요청 수(하루 장부 — 모든 수집기 합). 못 읽으면 None."""
+    try:
+        b = Polite(site="court", jitter=False)._load()[1]
+        return int(b.get("count") or 0) if str(b.get("date")) == datetime.now().date().isoformat() else 0
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _extra_day() -> dict[str, Any]:
+    today = datetime.now().date().isoformat()
+    try:
+        d = json.loads(EXTRA_LEDGER.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    return d if d.get("date") == today else {"date": today, "used": 0, "opened": False}
+
+
+def extra_blocked() -> bool:
+    """오늘 법원이 이 PC 를 막은 적이 있나(막힘 파일 · 하루 장부). 못 읽으면 막힌 것으로 봄."""
+    from aucs_workers.collectors.kapa_pdf import court_blocked_today
+
+    if court_blocked_today():
+        return True
+    try:
+        return bool(Polite(site="court", jitter=False)._load()[1].get("blocked"))
+    except Exception:  # noqa: BLE001 — Blocked 포함
+        return True
+
+
+def extra_left() -> int:
+    """남는 시간 일(서류 보관 · 지난 명세서 · 전국 목록)이 오늘 더 쓸 수 있는 법원 요청 수. 막힌 날 0."""
+    return 0 if extra_blocked() else max(0, EXTRA_DAY_MAX - int(_extra_day()["used"]))
+
+
+def extras_open() -> bool:
+    """12/22 대표님: 남는 시간 일은 하루 한 번 — 오늘 아직 안 열었고 · 막힌 날이 아니고 · 몫이 남았을 때만 열고 열었다고 적음."""
+    d = _extra_day()
+    if d["opened"] or extra_left() <= 0:
+        return False
+    d["opened"] = True
+    EXTRA_LEDGER.parent.mkdir(exist_ok=True)
+    EXTRA_LEDGER.write_text(json.dumps(d), encoding="utf-8")
+    return True
+
+
+def run_extra(cmd: list[str], until: datetime, label: str, cap: int | None = None, extra_env: dict[str, str] | None = None) -> None:
+    """남는 시간 일 하나를 오늘 남은 몫(와 cap)까지만 돌리고, 실제 쓴 법원 요청 수(하루 장부 차이)를 오늘 장부에 더함."""
+    left = extra_left() if cap is None else min(extra_left(), cap)
+    if left <= 0 or datetime.now() >= until - timedelta(minutes=1):
+        return
+    kapa_watch()
+    print(f"── {label} · 오늘 남은 몫 {left}번", flush=True)
+    before = court_count()
+    env = dict(os.environ, **(extra_env or {}), AUCS_STEP_REQ=str(left), AUCS_DEADLINE=str(until.timestamp()))
+    rc = _call(cmd, env, until)
+    after = court_count()
+    d = _extra_day()
+    d["used"] = int(d["used"]) + (left if before is None or after is None else max(0, after - before))
+    EXTRA_LEDGER.write_text(json.dumps(d), encoding="utf-8")
+    if rc != 0:
+        print(f"   {label} 멈춤({rc}) — 내일 다시", flush=True)
+
+
 def nationwide_slice(end: datetime) -> None:
-    """11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 없어지는 것(매각결과)부터. 매시 5분 · 30쪽."""
+    """11/29 대표님(「추천하는 대로」): 전국 보관을 조금씩 — 없어지는 것(매각결과)부터. 5분 · 30쪽(12/22부터 하루 한 번 · 몫 안)."""
     if not NATIONWIDE_SLICE_ON or datetime.now() >= end - timedelta(minutes=2):
         return
-    print("── 전국 보관 · 조금씩(2번 PC)", flush=True)
     slice_end = min(end, datetime.now() + timedelta(minutes=NATIONWIDE_SLICE_MIN))
-    env = dict(os.environ, AUCS_DEADLINE=str(slice_end.timestamp()))
     cmd = [sys.executable, "-m", "aucs_workers.collectors.court_nationwide", "--slice", str(NATIONWIDE_SLICE_MIN)]
-    if _call(cmd, env, slice_end) != 0:
-        print("   전국 보관 멈춤 — 막혔으면 오늘은 쉬고 내일 쪽 수 절반", flush=True)
+    run_extra(cmd, slice_end, "전국 보관 · 조금씩(2번 PC)")
 
 
-DOCS_URGENT = ("--soon", "--gaps")  # 12/19: 급한 명세서 바로 다음
-DOCS_EXTRA = ("--archive", "--new", "--details")  # 12/19: 전국 목록 다음, 지난 명세서 앞
+DOCS_URGENT = ("--soon", "--gaps", "--new", "--details")  # 급한 명세서 → 이 순서. 다 받으면(할 일 0건) 차례 끝 — 12/22 남는 시간 채우기 없앰
+DOCS_EXTRA = ("--archive",)  # 12/22: 서류 보관은 하루 한 번 · 몫(EXTRA_DAY_MAX)까지만 — 전국 목록 · 지난 명세서와 함께 extras_open 뒤에만
 
 
 def docs_main() -> None:
@@ -494,11 +558,13 @@ def docs_main() -> None:
     code = 0
     for flag in DOCS_URGENT:
         code = code or docs(flag)
-    nationwide_slice(end)
-    for flag in DOCS_EXTRA:
-        code = code or docs(flag)
-    if SPEC_OLD_ON and code == 0:
-        spec(["--old"], end, "지난 것")
+    # 12/22 대표님 「남는 시간 채우기 없애기」: 급한 것을 다 받았으면 차례 끝. 보관 · 전국 목록 · 지난 명세서는 하루 한 번 몫까지만
+    if code == 0 and extras_open():
+        nationwide_slice(end)
+        for flag in DOCS_EXTRA:
+            run_extra([sys.executable, "-m", "aucs_workers.collectors.court_docs", flag], end, f"서류 {flag}(2번 PC)")
+        if SPEC_OLD_ON:
+            run_extra([sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"], end, "지난 명세서(2번 PC)")
     finish_kapa(kapa, kapa_end)
 
 
@@ -602,14 +668,10 @@ def main() -> None:
                 except Exception:  # noqa: BLE001
                     used = share
                 left = share - used
-            if left >= 20 and datetime.now() < until - timedelta(minutes=2):
-                print(f"── 지난 명세서 · 남는 몫 {left}번(1번 PC)", flush=True)
-                env = dict(os.environ, AUCS_STEP_REQ=str(left), AUCS_DEADLINE=str(until.timestamp()))
-                if PC1_SPEC_ALL:
-                    env["AUCS_SPEC_ALL"] = "1"
+            # 12/22: 남는 몫을 채우지 않음 — 지난 명세서는 하루 한 번 EXTRA_DAY_MAX 까지만(막힌 날 안 함)
+            if left >= 20 and datetime.now() < until - timedelta(minutes=2) and extras_open():
                 cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"]
-                if _call(cmd, env, until) != 0:
-                    print("   지난 명세서 멈춤 — 다음 차례에 이어서", flush=True)
+                run_extra(cmd, until, "지난 명세서(1번 PC)", cap=left, extra_env={"AUCS_SPEC_ALL": "1"} if PC1_SPEC_ALL else None)
         # 11/29 대표님: 관리자 「작업 · 수집」에 아침(어제 받은 것 · 오늘 받을 것) · 밤(오늘 받은 것) 보고
         report_due(started)
         if notices_due(datetime.now()):
