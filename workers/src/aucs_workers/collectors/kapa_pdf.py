@@ -33,6 +33,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from aucs_workers.collectors import kapa_queue
 from aucs_workers.collectors.appraisal_folder import upload
 from aucs_workers.collectors.browser import launch_chrome, save_data
 from aucs_workers.collectors.court_docs import JS_POST
@@ -676,6 +677,34 @@ def open_court(page: Any) -> None:
 
 
 OPENED: dict[str, Any] = {}  # 브라우저가 연 PDF 응답(주소 → 응답)
+DOWN = [0]  # 12/24: 이 창이 받은 바이트 합(브라우저 응답 크기) — 사건마다 앞뒤 차이로 셈
+
+
+def count_down(req: Any) -> None:
+    """응답이 끝난 요청의 크기(머리말 + 내용)를 더함 — PC 보관 화면 파일처럼 인터넷을 안 탄 것은 0."""
+    try:
+        s = req.sizes()
+        DOWN[0] += int(s.get("responseBodySize") or 0) + int(s.get("responseHeadersSize") or 0)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def mb(n: float) -> str:
+    return f"{n / 1048576:.1f}MB"
+
+
+def add_data(budget: dict[str, Any], down: float = 0, up: float = 0) -> None:
+    """오늘 장부에 받은 · 올린 MB 를 더함(kapa_budget.json data_down_mb · data_up_mb)."""
+    budget["data_down_mb"] = round(float(budget.get("data_down_mb") or 0) + down / 1048576, 2)
+    budget["data_up_mb"] = round(float(budget.get("data_up_mb") or 0) + up / 1048576, 2)
+
+
+def deliver(conn: psycopg.Connection, case_id: str, data: dict[str, Any], pdf: bytes) -> int:
+    """원본을 손님이 열게 올림 — 핫스팟이면 큐에 두고(올린 바이트 0), 아니면 바로 올림. 올린 바이트를 돌려줌(미룸은 -1)."""
+    if kapa_queue.is_hotspot():
+        kapa_queue.put(case_id, data, pdf)
+        return -1
+    return len(pdf) if upload(conn, case_id, data, pdf) else 0
 
 
 def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
@@ -694,6 +723,7 @@ def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
             pass
     r = page.context.request.get(url, timeout=90000)  # 11/30: 3분 → 90초(답 없는 PDF 에 오래 매이지 않게)
     b = r.body()
+    DOWN[0] += len(b)  # 브라우저 응답 이벤트에 안 잡히는 길
     if probe is not None:
         probe.append(f"받기 {r.status} {r.headers.get('content-type')} {len(b)}B")
     return bytes(b) if b[:4] == b"%PDF" else None
@@ -923,6 +953,8 @@ def main() -> None:
             # 12/1 대표님 「데이터 줄였다며」: 11/29 사진 · 글꼴 막기(lean_context)가 이 창에는 빠져 있었음 →
             #   법원 화면의 사진 · 글꼴 · 동영상은 막음. 캡차(KAPA · 구글)의 그림은 사람이 풀어야 하므로 막지 않음
             save_data(ctx, keep_images=("kapanet", "google", "gstatic", "recaptcha"))  # 화면 파일은 PC 보관분(12/1)
+            ctx.on("requestfinished", count_down)
+            down0 = DOWN[0]
             page = ctx.new_page()
             page.set_default_timeout(60000)  # 11/29: 화면 하나가 답이 없어도 1분이면 끊고 다음 사건으로(캡차 기다림은 따로)
             probe: list[str] | None = [] if a.probe else None
@@ -957,6 +989,7 @@ def main() -> None:
                     if a.assist:
                         ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
                     tries += 1
+                    case_down0 = DOWN[0]
                     try:
                         res = polite.call(
                             lambda i=info, k=n: {
@@ -1130,7 +1163,8 @@ def main() -> None:
                         (case_id, Jsonb(data), checksum(data)),
                     )
                     conn.commit()
-                    upload(conn, case_id, data, pdf)  # 손님이 원본을 열게(11/29)
+                    up = deliver(conn, case_id, data, pdf)  # 손님이 원본을 열게(11/29) — 12/24 핫스팟이면 큐에 두고 미룸
+                    add_data(budget, 0, max(up, 0))
                     job.count += 1
                     got += 1
                     probe_res = "받음(풀림)"
@@ -1143,7 +1177,11 @@ def main() -> None:
                         log_assist(a.assist, "막힘 풀림 · 느리게 이어 받음")
                     since_captcha += 1
                     print(f"   {case_id} {data['firm'] or '회사 이름 못 찾음'} · {data['pages']}쪽")
-                    log_assist(a.assist, f"{case_id} 받음 · 누적 {got}건 · {(time.time() - t0) / 60:.0f}분")
+                    log_assist(
+                        a.assist,
+                        f"{case_id} 받음 · 누적 {got}건 · {(time.time() - t0) / 60:.0f}분"
+                        f" · ↓ {mb(DOWN[0] - case_down0)} · ↑ {'미룸' if up < 0 else mb(up)}",
+                    )
                     pause(a.hourly, polite)
             finally:
                 if (a.probe or a.case) and probe_res:
@@ -1163,6 +1201,9 @@ def main() -> None:
                     PROBE_LOG.parent.mkdir(exist_ok=True)
                     PROBE_LOG.write_text("\n".join(probe), encoding="utf-8")
                     print(f"적어 둠: {PROBE_LOG}")
+                if not (a.probe or a.case):  # 12/24: 이 창이 받은 데이터를 오늘 장부에(장부 쓰기는 save_budget 한 곳)
+                    add_data(budget, DOWN[0] - down0, 0)
+                    save_budget(budget)
                 browser.close()
     print(f"끝: {job.count}건")
 

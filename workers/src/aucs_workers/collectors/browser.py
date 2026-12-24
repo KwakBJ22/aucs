@@ -47,12 +47,24 @@ def _cached(route: Any) -> bool:
         return False
 
 
+# 12/24: 광고 · 통계 주소는 막음(우리가 쓰는 글 자료와 상관없음). 캡차(recaptcha · gstatic · kapanet)는 여기에 넣지 않음.
+AD_HOSTS = (
+    "google-analytics.com", "googletagmanager.com", "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "facebook.net", "wcs.naver.net", "analytics.naver.com", "adservice.google.", "hotjar.com", "clarity.ms",
+)  # fmt: skip
+
+
+def is_ad(url: str) -> bool:
+    host = url.split("/")[2] if url.count("/") >= 2 else url
+    return any(h in host for h in AD_HOSTS)
+
+
 def save_data(ctx: Any, keep_images: tuple[str, ...] = ()) -> None:
-    """사진 · 글꼴 · 동영상은 막고(keep_images 주소는 둠 — 캡차 그림) 화면 파일은 PC 에 보관한 것을 씀."""
+    """사진 · 글꼴 · 동영상 · 광고/통계는 막고(keep_images 주소는 둠 — 캡차 그림) 화면 파일은 PC 에 보관한 것을 씀."""
 
     def handle(route: Any) -> None:
         req = route.request
-        if req.resource_type in LEAN_TYPES and not any(k in req.url for k in keep_images):
+        if is_ad(req.url) or (req.resource_type in LEAN_TYPES and not any(k in req.url for k in keep_images)):
             route.abort()
             return
         if _cached(route):

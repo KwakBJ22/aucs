@@ -123,6 +123,17 @@ def days_left(left: int, per_day: int) -> str:
     return "오늘 안" if n <= 1 else f"약 {n}일"
 
 
+def data_line(day: date) -> str | None:
+    """12/24: 이 PC(보고를 쓰는 main) 감정평가서 데이터 합 — logs/kapa_budget.json 의 그날 받은 · 올린 MB."""
+    try:
+        b = json.loads((LOGS / "kapa_budget.json").read_text(encoding="utf-8"))
+        if str(b.get("date")) != day.isoformat() or "data_down_mb" not in b:
+            return None
+        return f"감정평가서 데이터({pc_no()}번 PC): 받기 ↓ {float(b['data_down_mb']):,.0f}MB · 올리기 ↑ {float(b.get('data_up_mb') or 0):,.0f}MB"
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def got_lines(g: dict[str, Any], day: date) -> list[str]:
     n1, cap = pc1_requests(day)
     # 2번 PC 요청 수는 11/29 부터 적음(072cacb) — 그 전 날 · 옛 코드는 0 으로 남아 「기록 없음」
@@ -131,8 +142,10 @@ def got_lines(g: dict[str, Any], day: date) -> list[str]:
         pc2 += f"({g['pc2_at'].astimezone(KST).strftime('%H:%M')} 기록)"
     req1 = f"{n1:,}번(한도 {cap:,})" if n1 is not None else "장부 없음"
     old = g["spec_old1"] + g["spec_old2"]
+    data = data_line(day)
     return [
         f"법원 요청: {pc_no()}번 PC {req1} · 2번 PC {pc2}",
+        *([data] if data else []),
         f"매각결과 {g['results']:,}줄 · 물건 목록 {g['items']:,}줄(아침 묶음)",
         f"물건 상세 {g['detail']:,}사건",
         f"현황조사서 {g['status']:,}사건 · 문건송달 {g['deliv']:,}사건(두 PC)",
