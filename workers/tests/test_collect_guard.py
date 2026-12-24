@@ -160,3 +160,50 @@ def test_midrun_kapa_on_not_when_blocked_or_window_alive_or_off(monkeypatch, tmp
     assert _watch(monkeypatch, tmp_path, was=False, now_on=True, alive=True) == 0  # 창이 이미 떠 있음
     assert _watch(monkeypatch, tmp_path, was=True, now_on=False) == 0  # 켜짐 → 꺼짐은 새로 띄우지 않기만
     assert _watch(monkeypatch, tmp_path, was=True, now_on=True) == 0  # 처음부터 켜져 있었으면 건드리지 않음
+
+
+def _loaded(monkeypatch, on: bool, days_ago: int):  # type: ignore[no-untyped-def]
+    # DB 줄을 가짜로: pc_settings.load() 가 돌려주는 값 · to_env 가 쓰는 환경변수를 봄
+    from datetime import datetime, timedelta, timezone
+
+    from aucs_workers import db, pc_settings
+    from aucs_workers.collectors import polite
+
+    at = datetime.now(timezone(timedelta(hours=9))) - timedelta(days=days_ago)
+    row = (2, "docs", on, None, None, "16:00", at)
+
+    class Conn:
+        def __enter__(self):  # type: ignore[no-untyped-def]
+            return self
+
+        def __exit__(self, *a):  # type: ignore[no-untyped-def]
+            return False
+
+        def execute(self, *a, **k):  # type: ignore[no-untyped-def]
+            return type("R", (), {"fetchone": lambda s: row})()
+
+        def commit(self) -> None:
+            pass
+
+    monkeypatch.setattr(db, "connect", lambda: Conn())
+    monkeypatch.setattr(polite, "public_ip", lambda: None)
+    s = pc_settings.load()
+    pc_settings.to_env(s)
+    return s
+
+
+def test_kapa_on_only_the_day_it_was_turned_on(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 12/24 대표님 「기본값은 꺼짐」: 12/23 20:30 에 켠 것이 12/24 07:51 에 저절로 창을 띄웠음 — 어제 켠 것이 켜짐으로 읽히면 빨간불
+    import os
+
+    for k in ("AUCS_PC", "AUCS_ROLE", "AUCS_OFF", "AUCS_KAPA_CAP", "AUCS_KAPA_START", "AUCS_KAPA_END", "AUCS_KAPA_ON"):
+        monkeypatch.setenv(k, "")  # 끝나면 원래대로
+    s = _loaded(monkeypatch, True, 1)
+    assert s is not None and s["kapa_on"] is False
+    assert os.environ["AUCS_KAPA_END"] == "00:00" and os.environ["AUCS_KAPA_ON"] == ""
+    s = _loaded(monkeypatch, True, 0)
+    assert s is not None and s["kapa_on"] is True
+    assert os.environ["AUCS_KAPA_END"] == "16:00" and os.environ["AUCS_KAPA_ON"] != ""
+    s = _loaded(monkeypatch, False, 0)
+    assert s is not None and s["kapa_on"] is False
+    assert os.environ["AUCS_KAPA_END"] == "00:00"

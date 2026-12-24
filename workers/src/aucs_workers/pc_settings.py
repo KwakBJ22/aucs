@@ -11,6 +11,7 @@ import os
 import socket
 import subprocess
 import sys
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +36,15 @@ def _rev() -> str:
         return ""
 
 
+def kapa_on_today(on: Any, updated_at: datetime | None, today: date | None = None) -> bool:
+    """12/24 대표님 「감정평가서는 내가 얘기할 때만 — 기본값은 꺼짐」: 켬(kapa_on)은 켠 날(updated_at 의 한국 날짜)이 오늘일 때만 켜짐.
+    12/23 20:30 에 켠 것이 밤에 안 꺼져 12/24 07:51 에 창이 저절로 떴음. 다른 칸을 고쳐도 updated_at 이 바뀌니 그날 켜져 있는 것으로 봄."""
+    if not on or updated_at is None:
+        return False
+    kst = timezone(timedelta(hours=9))
+    return updated_at.astimezone(kst).date() == (today or datetime.now(kst).date())
+
+
 def load() -> dict[str, Any] | None:
     """DB 에서 이 PC 의 설정 한 줄(없으면 만들고 None). DB 를 못 읽으면 None — 그때는 예전 값대로."""
     from aucs_workers.collectors.polite import public_ip
@@ -48,7 +58,7 @@ def load() -> dict[str, Any] | None:
                 """update ops.pc_settings set last_seen_at = now(), last_rev = %s,
                           last_ip = coalesce(%s::text, last_ip), last_ip_at = case when %s::text is null then last_ip_at else now() end
                    where hostname = %s
-                   returning pc, role, kapa_on, kapa_cap, kapa_start, kapa_end""",
+                   returning pc, role, kapa_on, kapa_cap, kapa_start, kapa_end, updated_at""",
                 (_rev(), ip, ip, host),
             ).fetchone()
             if row is None:
@@ -62,8 +72,10 @@ def load() -> dict[str, Any] | None:
         return None
     if row is None:
         return None
-    keys = ("pc", "role", "kapa_on", "kapa_cap", "kapa_start", "kapa_end")
-    return {**dict(zip(keys, row, strict=True)), "ip": ip}
+    keys = ("pc", "role", "kapa_on", "kapa_cap", "kapa_start", "kapa_end", "updated_at")
+    out = {**dict(zip(keys, row, strict=True)), "ip": ip}
+    out["kapa_on"] = kapa_on_today(out["kapa_on"], out.pop("updated_at"))  # apply · 차례 중 다시 읽기 모두 이 값을 씀
+    return out
 
 
 def apply() -> dict[str, Any] | None:
@@ -96,8 +108,6 @@ def to_env(s: dict[str, Any] | None) -> None:
     # 감정평가서 끔 = 끝 시각 00:00(하루 종일 창을 띄우지 않음). 2번(docs)은 AUCS_KAPA_ON 날짜도 맞춰 줌
     os.environ["AUCS_KAPA_END"] = str(s.get("kapa_end") or "") if s.get("kapa_on") else "00:00"
     if role == "docs":
-        from datetime import date
-
         os.environ["AUCS_KAPA_ON"] = date.today().isoformat() if s.get("kapa_on") else ""
 
 
