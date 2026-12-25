@@ -113,3 +113,16 @@ def turn_start(conn: Any) -> None:
             conn.commit()
     except Exception as e:  # noqa: BLE001
         print(f"   [올리기 큐] 확인 못 함({type(e).__name__})", flush=True)
+
+
+def flush_if_any() -> None:
+    """큐에 있으면 올림(없으면 DB 도 안 엶) — 매시 차례의 쉼 판단(pc_settings.gate)보다 먼저. Supabase 로만, 법원 요청 없음."""
+    if not QUEUE.exists() or not any(QUEUE.glob("*.pdf")):
+        return
+    try:
+        from aucs_workers.db import connect
+
+        with connect() as conn:
+            turn_start(conn)
+    except Exception as e:  # noqa: BLE001
+        print(f"   [올리기 큐] 못 함({type(e).__name__})", flush=True)

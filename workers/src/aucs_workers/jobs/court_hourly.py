@@ -607,28 +607,12 @@ def kapa_main() -> None:
     finish_kapa(kapa, kapa_end)
 
 
-def _flush_kapa_queue() -> None:
-    """미뤄 둔 감정평가서 원본이 큐에 있으면 올림 — 없으면 DB 도 안 엶."""
-    from aucs_workers.collectors import kapa_queue
-
-    if not kapa_queue.QUEUE.exists() or not any(kapa_queue.QUEUE.glob("*.pdf")):
-        return
-    try:
-        from aucs_workers.db import connect
-
-        with connect() as conn:
-            kapa_queue.turn_start(conn)
-    except Exception as e:  # noqa: BLE001
-        print(f"   [올리기 큐] 못 함({type(e).__name__})", flush=True)
-
-
 def main() -> None:
     # 12/17 대표님: PC 설정은 DB(ops.pc_settings)에서 — 역할 · 감정평가서 켬/끔 · 시각. 하위 작업은 이 환경을 물려받음
     from aucs_workers import pc_settings
 
     s0 = pc_settings.apply()
     _WATCH["at"], _WATCH["on"] = time.time(), (bool(s0.get("kapa_on")) if s0 else None)
-    _flush_kapa_queue()  # 12/24: 핫스팟이라 미뤄 둔 감정평가서 원본 올리기 — 역할 off 여도 함(Supabase 로만, 법원 요청 없음)
     if os.environ.get("AUCS_OFF") == "1":
         print(f"이 PC({pc_settings.hostname()})는 수집 쉼(설정 off)")
         return

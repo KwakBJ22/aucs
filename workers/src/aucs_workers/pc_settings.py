@@ -132,6 +132,10 @@ def _yield_to(me: int | None, peers: list[tuple[str, int | None, str | None]]) -
 def gate(job: str) -> int:
     """run-job.ps1 용 — 이 PC 가 이 작업을 하면 0, 쉬면 3."""
     s = apply()
+    if job == "court_hourly":  # 12/25: 같은 주소 쉼 · off 로 끝나면 미뤄 둔 감정평가서가 안 올라갔음 → 쉼 판단보다 먼저
+        from aucs_workers.collectors import kapa_queue
+
+        kapa_queue.flush_if_any()
     role = (os.environ.get("AUCS_ROLE") or "").strip().lower() if s and s.get("role") else None
     if s and s.get("role") == "off":
         print(f"이 PC({hostname()})는 수집 쉼(설정 off) — {job} 건너뜀")

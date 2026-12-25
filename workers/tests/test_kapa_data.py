@@ -94,3 +94,32 @@ def test_route_keeps_captcha_images_and_blocks_fonts_and_ads() -> None:
     assert route("https://www.courtauction.go.kr/a/b.mp4", "media") == "abort"
     assert route("https://www.google-analytics.com/collect", "script") == "abort"
     assert route("https://www.googletagmanager.com/gtm.js", "script") == "abort"
+
+
+def test_queue_uploads_before_same_ip_rest(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    # 12/25 1번: 「같은 주소 — 쉼」으로 끝나 큐 94건이 안 올라갔음 — 쉬더라도 올림. 법원 요청 0번, 핫스팟이면 안 올림
+    from contextlib import nullcontext
+
+    from aucs_workers import db, pc_settings
+    from aucs_workers.collectors.polite import Polite
+
+    conn, calls = Conn(), []
+    conn.commit = lambda: None  # type: ignore[attr-defined]
+    monkeypatch.setattr(db, "connect", lambda: nullcontext(conn))
+    monkeypatch.setattr(kapa_queue, "upload", _fake_upload(conn, calls))
+    monkeypatch.setattr(pc_settings, "apply", lambda: {"pc": 1, "role": "main", "ip": "1.2.3.4"})
+    monkeypatch.setattr(pc_settings, "_peers", lambda ip, host: [("jieun", 2, "docs")])
+    monkeypatch.setenv("AUCS_ROLE", "main")
+    monkeypatch.setenv("AUCS_PC", "1")
+
+    def boom(*a: Any, **k: Any) -> None:
+        raise AssertionError("법원 요청 길(Polite)을 탔음")
+
+    monkeypatch.setattr(Polite, "call", boom)
+    monkeypatch.setattr(Polite, "_spend", boom, raising=False)
+    kapa_queue.put("A-1", {"no": "1"}, b"%PDF-a")
+    _ssid(monkeypatch, "AndroidHotspot0098")
+    assert pc_settings.gate("court_hourly") == 3 and calls == []
+    _ssid(monkeypatch, "HomeWifi")
+    assert pc_settings.gate("items") == 3 and calls == []  # 올리기는 매시 차례에서만
+    assert pc_settings.gate("court_hourly") == 3 and calls == ["A-1"]
