@@ -3,6 +3,7 @@
 12/20 진행 1,797사건 중 690건(그림 423 · 깨진 글 267)이 회사 이름 · 요항 없이 분석됐음.
 우리 Storage(appraisal-pdfs)의 원본을 받아 앞쪽을 글자 인식 → 회사 이름 · 요항을 raw 'appraisal_pdf' 새 줄로 남김
 (옛 줄은 그대로 — raw 는 고치지 않음). 새 줄이 들어오면 서버 분석(5분마다)이 그 물건을 다시 분석함.
+1번 PC 는 매시 차례 시작 때도 와이파이면 20분씩 이어서(hourly, 12/25).
 한 번 읽은 사건(ocr 표시)은 다시 읽지 않음. 법원 · KAPA 에는 묻지 않음. 글자 인식(tesseract)이 없는 PC 는 아무것도 안 함.
 두 PC 가 함께 돌지 않게 DB 잠금(7421002).
 
@@ -11,13 +12,17 @@
 
 import argparse
 import re
+import subprocess
+import sys
 import time
 from datetime import date
 from typing import Any
 
 from psycopg.types.json import Jsonb
 
+from aucs_workers.collectors import kapa_queue
 from aucs_workers.collectors.parse import checksum
+from aucs_workers.collectors.polite import pc_no
 from aucs_workers.db import connect
 from aucs_workers.jobs.runlog import run
 
@@ -36,6 +41,7 @@ def sure_firm(name: str | None, head: str) -> str | None:
 
 OCR_PAGES = 20  # 요항표가 뒤쪽에 있는 감정서도 있어 앞 20쪽까지
 LOCK = 7421002
+HOURLY_MIN = 20  # 1번 매시 한 차례에 읽는 시간
 
 TARGETS_SQL = """
 select case_id, path, payload from (
@@ -72,6 +78,17 @@ def reread(raw: bytes, old: dict[str, Any]) -> dict[str, Any]:
         "head": head[:HEAD_CHARS],
         "ocr": True,
     }
+
+
+def hourly() -> None:
+    """1번 매시 차례 시작 때(pc_settings.gate, 큐 올리기 다음) — 와이파이면 HOURLY_MIN 분만. 법원 요청 0번, 원본을 받으므로 핫스팟이면 안 함."""
+    if pc_no() != 1 or kapa_queue.is_hotspot():
+        return
+    cmd = [sys.executable, "-m", "aucs_workers.jobs.appraisal_reread", "--minutes", str(HOURLY_MIN)]
+    try:
+        subprocess.call(cmd, timeout=(HOURLY_MIN + 5) * 60)
+    except Exception as e:  # noqa: BLE001 — 못 읽어도 차례는 계속
+        print(f"   [글자 인식] 못 함({type(e).__name__})", flush=True)
 
 
 def recheck() -> None:
@@ -134,11 +151,15 @@ def main() -> None:
             for case_id, path, old in rows:
                 if time.time() > until:
                     break
-                r = c.get(f"/object/appraisal-pdfs/{path}")
-                if r.status_code >= 300:
-                    print(f"   {case_id} 원본 못 받음 {r.status_code}")
+                try:
+                    r = c.get(f"/object/appraisal-pdfs/{path}")
+                    if r.status_code >= 300:
+                        print(f"   {case_id} 원본 못 받음 {r.status_code}")
+                        continue
+                    data = reread(r.content, old or {})
+                except Exception as e:  # noqa: BLE001 — 이 건만 건너뜀(매시 같은 건에서 멈추지 않게)
+                    print(f"   {case_id} 못 읽음({type(e).__name__})", flush=True)
                     continue
-                data = reread(r.content, old or {})
                 conn.execute(
                     "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,'appraisal_pdf',%s,%s) on conflict do nothing",
                     (case_id, Jsonb(data), checksum(data)),

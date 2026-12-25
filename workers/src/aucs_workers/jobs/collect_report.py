@@ -149,6 +149,20 @@ def data_line(day: date) -> str | None:
         return None
 
 
+def ocr_line(cur: Any, day: date) -> str:
+    """12/25: 감정평가서 글자 인식 — 지금 남은 수와 그날 읽은 수."""
+    from aucs_workers.jobs.appraisal_reread import TARGETS_SQL
+
+    left = cur.execute(f"select count(*) as n from ({TARGETS_SQL}) x", (datetime.now(KST).date(),)).fetchone()
+    read = cur.execute(
+        "select coalesce(sum(item_count), 0) as n from ops.job_runs where job_id = 'appraisal_reread'"
+        " and (started_at at time zone 'Asia/Seoul')::date = %s",
+        (day,),
+    ).fetchone()
+    word = "오늘" if day == datetime.now(KST).date() else "어제"
+    return f"글자 인식 남음 {left['n']:,}건 · {word} 읽음 {read['n']:,}건"
+
+
 def got_lines(g: dict[str, Any], day: date) -> list[str]:
     n1, cap = pc1_requests(day)
     # 2번 PC 요청 수는 11/29 부터 적음(072cacb) — 그 전 날 · 옛 코드는 0 으로 남아 「기록 없음」
@@ -215,7 +229,7 @@ def build(conn: psycopg.Connection, kind: str, today: date) -> dict[str, Any]:
         "title": title,
         "at": datetime.now(KST).strftime("%m/%d %H:%M"),
         "sections": [
-            {"head": head_got, "lines": got_lines(g, day)},
+            {"head": head_got, "lines": [*got_lines(g, day), ocr_line(cur, day)]},
             {"head": "멈춤 · 막힘", "lines": trouble_lines(trouble)},
             {"head": head_plan, "lines": plan_lines(left, g)},
         ],

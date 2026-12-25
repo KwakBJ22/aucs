@@ -134,8 +134,10 @@ def gate(job: str) -> int:
     s = apply()
     if job == "court_hourly":  # 12/25: 같은 주소 쉼 · off 로 끝나면 미뤄 둔 감정평가서가 안 올라갔음 → 쉼 판단보다 먼저
         from aucs_workers.collectors import kapa_queue
+        from aucs_workers.jobs import appraisal_reread
 
         kapa_queue.flush_if_any()
+        appraisal_reread.hourly()  # 1번 와이파이: 글자 인식 다시 읽기 20분(법원 요청 0번)
     role = (os.environ.get("AUCS_ROLE") or "").strip().lower() if s and s.get("role") else None
     if s and s.get("role") == "off":
         print(f"이 PC({hostname()})는 수집 쉼(설정 off) — {job} 건너뜀")
