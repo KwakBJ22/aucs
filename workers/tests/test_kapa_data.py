@@ -43,8 +43,14 @@ def test_hotspot_queues_instead_of_upload(monkeypatch: pytest.MonkeyPatch, tmp_p
     _ssid(monkeypatch, "HomeWifi")  # 핫스팟이 아니면 바로 올림
     assert kapa_pdf.deliver(conn, "B-2", {"no": "2"}, b"%PDF-y") == 6
     assert calls == ["B-2"]
-    _ssid(monkeypatch, None)  # 못 읽으면 핫스팟이 아닌 것으로
-    assert not kapa_queue.is_hotspot()
+
+
+def test_hotspot_name_prefix_and_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
+    for pc, unreadable in (("1", True), ("2", False), ("3", False)):
+        monkeypatch.setenv("AUCS_PC", pc)
+        for name, want in (("AndroidHotspot0098", True), ("AndroidHotspot", True), ("HomeWifi", False), ("회사_5G", False), (None, unreadable)):
+            _ssid(monkeypatch, name)
+            assert kapa_queue.is_hotspot() is want, (pc, name)
 
 
 def test_flush_uploads_only_off_hotspot_and_makes_no_court_request(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:

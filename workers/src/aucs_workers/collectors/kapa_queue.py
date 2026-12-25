@@ -15,9 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from aucs_workers.collectors.appraisal_folder import upload
+from aucs_workers.collectors.polite import pc_no
 from aucs_workers.photos import safe_name
 
-# 핫스팟 이름(SSID) 목록 — 이 PC 가 휴대폰 핫스팟에 붙으면 이 이름 중 하나. 이름이 다르면 여기에만 더함.
+# 핫스팟 이름(SSID) 앞부분 목록 — 이 중 하나로 시작하면 핫스팟(대표님 폰은 AndroidHotspot0098). 이름이 다르면 여기에만 더함.
 HOTSPOT_SSIDS = ("AndroidHotspot",)
 QUEUE = Path(__file__).resolve().parents[4] / "logs" / "kapa_upload_queue"
 QUEUE_MAX_MB = 500  # 이보다 쌓이면 관리자 알림
@@ -37,9 +38,11 @@ def current_ssid() -> str | None:
 
 
 def is_hotspot(ssid: str | None = None) -> bool:
-    """핫스팟이면 True — 못 읽으면 False(지금처럼 바로 올림)."""
+    """핫스팟이면 True — 못 읽으면 1번 PC 만 True(12/25 대표님 「1번은 늘 핫스팟」), 다른 PC 는 바로 올림."""
     s = ssid if ssid is not None else current_ssid()
-    return bool(s) and s in HOTSPOT_SSIDS
+    if not s:
+        return pc_no() == 1
+    return s.startswith(HOTSPOT_SSIDS)
 
 
 def put(case_id: str, data: dict[str, Any], pdf: bytes) -> Path:
