@@ -20,6 +20,7 @@ def test_limits_not_above_stable_level() -> None:
 
     assert m.DOCS_HOUR_MAX <= HOUR_MAX
     assert court_hourly.PC1_HOUR_SHARE <= HOUR_MAX
+    assert all(v <= HOUR_MAX for v in m.PC_HOUR_MAX.values())
     assert m.MIN_MAX_ALL <= MIN_MAX and m.DOCS_MIN_MAX <= MIN_MAX
     assert m.MIN_MAX_AFTER_BLOCK <= MIN_AFTER_BLOCK
     assert m.CAP_MIN == DAY_FLOOR  # 12/14 대표님: 하루 한도는 10,000 아래로 내리지 않음

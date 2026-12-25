@@ -62,7 +62,9 @@ select
  (select max(item_count) from ops.job_runs where job_id = 'docs_pc'
     and started_at >= %(t0)s and started_at < %(t1)s) as pc2_req,
  (select max(started_at) from ops.job_runs where job_id = 'docs_pc'
-    and started_at >= %(t0)s and started_at < %(t1)s) as pc2_at
+    and started_at >= %(t0)s and started_at < %(t1)s) as pc2_at,
+ (select message from ops.job_runs where job_id = 'docs_pc' and message is not null
+    and (started_at at time zone 'Asia/Seoul')::date = %(d)s order by started_at desc limit 1) as pc2_note
 """
 
 LEFT_SQL = """
@@ -93,12 +95,12 @@ order by started_at desc limit 8
 """
 
 
-def pc1_requests(day: date) -> tuple[int | None, int | None]:
-    """이 PC(보고를 쓰는 main) 장부에서 그날 법원 요청 수 · 한도."""
+def ledger(day: date) -> dict[str, Any] | None:
+    """이 PC 장부에서 그날 법원 장부(오늘 파일, 없으면 지난날 기록)."""
     try:
         b = json.loads((LOGS / "court_budget.json").read_text(encoding="utf-8"))
         if str(b.get("date")) == day.isoformat():
-            return int(b.get("count") or 0), int(b.get("cap") or 0)
+            return b
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -108,10 +110,23 @@ def pc1_requests(day: date) -> tuple[int | None, int | None]:
             except Exception:  # noqa: BLE001
                 continue
             if str(b.get("date")) == day.isoformat():
-                return int(b.get("count") or 0), int(b.get("cap") or 0)
+                return b
     except Exception:  # noqa: BLE001
         pass
-    return None, None
+    return None
+
+
+def pc1_requests(day: date) -> tuple[int | None, int | None]:
+    """이 PC(보고를 쓰는 main) 장부에서 그날 법원 요청 수 · 한도."""
+    b = ledger(day)
+    return (int(b.get("count") or 0), int(b.get("cap") or 0)) if b else (None, None)
+
+
+def peak_note(b: dict[str, Any] | None) -> str:
+    """12/25 사흘 비교용: 그날 시간 최대 요청 수 · 막힘 횟수."""
+    if not b:
+        return "장부 없음"
+    return f"시간 최대 {max((b.get('hours') or {}).values(), default=0):,}번 · 막힘 {int(b.get('blocks') or 0)}회"
 
 
 def days_left(left: int, per_day: int) -> str:
@@ -145,6 +160,8 @@ def got_lines(g: dict[str, Any], day: date) -> list[str]:
     data = data_line(day)
     return [
         f"법원 요청: {pc_no()}번 PC {req1} · 2번 PC {pc2}",
+        f"{pc_no()}번 PC {peak_note(ledger(day))}",
+        *([f"2번 PC {g.get('pc2_note') or '기록 없음'}"] if pc_no() != 2 else []),
         *([data] if data else []),
         f"매각결과 {g['results']:,}줄 · 물건 목록 {g['items']:,}줄(아침 묶음)",
         f"물건 상세 {g['detail']:,}사건",

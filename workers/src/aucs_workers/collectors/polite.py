@@ -58,6 +58,9 @@ BLOCK_MSG = ("차단되었습니다", "차단 되었습니다", "비정상적인
 #   1번이 몇 주 막힘 없이 돈 값(시간 450 · 1분 20 · 하루 한도 10,000 하한)과 같게. 12/19 는 이 상한이 없어 시간 550~640번을 종일 냄
 DOCS_HOUR_MAX = 450
 DOCS_MIN_MAX = 20
+# 12/25 대표님: 2번(집)만 시간 250번으로 사흘 시험(11~15시 매시 450번 · 1분 7~8번 다섯 시간 뒤 15:34 막힘) — 여기 없는 PC 는 450 그대로.
+#   1분 몫은 시간 상한 ÷ 60 의 1.5배(250 → 6번)
+PC_HOUR_MAX = {"2": 250}
 # 12/22 대표님: 남는 시간 채우기(서류 보관 · 지난 명세서 · 전국 목록)는 PC 마다 하루 합 이 숫자까지만(법원 요청 수, 하루 장부로 셈) ·
 #   그날 막힌 적이 있으면 안 함 — 12/22 2번(집) 14:55 · 20:36 이 서류 보관을 직전 10분 매분 10번 쉬지 않고 하다 막혔음. 숫자는 여기 한 곳.
 EXTRA_DAY_MAX = 300
@@ -336,6 +339,9 @@ class Polite:
         lim = MIN_MAX_AFTER_BLOCK if b.get("blocked") else MIN_MAX_ALL
         if uncapped():
             lim = min(lim, DOCS_MIN_MAX)
+        pc_max = PC_HOUR_MAX.get(str(pc_no()))
+        if pc_max:
+            lim = min(lim, pc_max * 3 // 120)
         while b.get("min_k") == f"{now_kst():%H%M}" and int(b.get("min_n") or 0) >= lim:
             self._sleep(61 - now_kst().second + self._j(2.0))
             f, b = self._load()
@@ -348,6 +354,8 @@ class Polite:
         if b["count"] >= cap:  # 12/20: 서류 PC 도 하루 한도(10,000 하한)를 넘지 않음 — 12/19 는 한도 없이 돌았음
             raise DailyLimitReached(f"{self.site} 하루 전체 한도 {cap}번")
         hh = f"{now_kst():%H}"
+        if pc_max and b["hours"].get(hh, 0) >= pc_max:  # 맡은 일(docs · main)과 상관없이
+            raise DailyLimitReached(f"{self.site} {pc_no()}번 PC 이번 시간 {pc_max}번 — 다음 시간에 이어서")
         while not self.hourly and not free and b["hours"].get(hh, 0) >= HOUR_MAX_ALL:
             n = now_kst()
             left = 3600 - n.minute * 60 - n.second + 5

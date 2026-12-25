@@ -11,6 +11,7 @@ import psycopg
 class Run:
     run_id: int
     count: int = 0
+    message: str | None = None
 
 
 @contextmanager
@@ -47,8 +48,8 @@ def run(conn: psycopg.Connection, job_id: str, name_ko: str) -> Iterator[Run]:
                 pass
         raise
     conn.execute(
-        "update ops.job_runs set finished_at = now(), status = 'ok', item_count = %s where run_id = %s",
-        (r.count, r.run_id),
+        "update ops.job_runs set finished_at = now(), status = 'ok', item_count = %s, message = %s where run_id = %s",
+        (r.count, r.message, r.run_id),
     )
     conn.commit()
 

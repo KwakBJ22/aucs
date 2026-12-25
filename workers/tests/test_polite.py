@@ -315,3 +315,45 @@ def test_docs_pc_hour_and_minute_cap(tmp_path, monkeypatch) -> None:  # type: ig
             n += 1
     assert n == 25
     assert any(s >= 1 for s in slept)  # 1분 몫을 넘기면 다음 분까지 기다림(간격 0 · 흔들림 없음이라 다른 기다림은 0)
+
+
+def _fake_clock(monkeypatch, tmp_path, pc: str):  # type: ignore[no-untyped-def]
+    # 가짜 시계 · 가짜 응답으로 PC 하나를 2026-12-26 11:00 부터 돌림
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+
+    from aucs_workers.collectors import polite as m
+
+    t = [0.0]
+    base = datetime(2026, 12, 26, 11)
+    sleep = lambda s: t.__setitem__(0, t[0] + s)  # noqa: E731
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    monkeypatch.setenv("AUCS_PC", pc)
+    monkeypatch.setenv("AUCS_ROLE", "docs")
+    monkeypatch.delenv("AUCS_STEP_REQ", raising=False)
+    monkeypatch.delenv("AUCS_DEADLINE", raising=False)
+    monkeypatch.setattr(m, "now_kst", lambda: base + timedelta(seconds=t[0]))
+    monkeypatch.setattr(m, "time", SimpleNamespace(time=lambda: 1e9 + t[0], monotonic=lambda: t[0], sleep=sleep))
+    return Polite(sleep=sleep, jitter=False, hourly=False), t
+
+
+@pytest.mark.parametrize(("pc", "hour_max", "min_max"), [("2", 250, 6), ("1", 450, 20), ("3", 450, 20)])
+def test_pc_hour_and_minute_cap(tmp_path, monkeypatch, pc, hour_max, min_max) -> None:  # type: ignore[no-untyped-def]
+    # 12/25: 2번만 시간 250 · 1분 6번, 1 · 3번은 450 · 20번 그대로
+    import json
+
+    p, t = _fake_clock(monkeypatch, tmp_path, pc)
+    p.gap = 0  # 간격을 빼고 1분 몫만 봄
+    for _ in range(min_max):
+        p._spend()
+    assert t[0] < 60
+    p._spend()
+    assert t[0] >= 60  # 1분 몫 다음 번은 다음 분까지 기다림
+    for _ in range(hour_max - min_max - 1):
+        p._spend()
+    with pytest.raises(DailyLimitReached):
+        p._spend()
+    b = json.loads((tmp_path / "court_budget.json").read_text(encoding="utf-8"))
+    assert b["hours"] == {"11": hour_max} and max(sum(v.values()) for v in b["mins"].values()) == min_max
+    t[0] = 3600
+    p._spend()  # 다음 시간에 이어서

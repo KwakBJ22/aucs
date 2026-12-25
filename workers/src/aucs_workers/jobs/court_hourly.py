@@ -250,16 +250,16 @@ def docs_pc_alive() -> bool:
 def heartbeat(job_id: str = "docs_pc", name: str = "2번 PC(서류 보관) 살아 있음") -> None:
     try:
         from aucs_workers.db import connect
-        from aucs_workers.jobs.runlog import run
 
         # 11/29 대표님: 2번 PC 장부는 그 PC 안에만 있어 안 보였음 → 살아 있음 기록에 오늘 법원 요청 수(이 시간 시작까지)를 적음
-        try:
-            b = Polite(site="court", jitter=False)._load()[1]
-            today_n = int(b.get("count") or 0) if str(b.get("date")) == datetime.now().date().isoformat() else 0
-        except Exception:  # noqa: BLE001
-            today_n = 0
+        # 장부 파일을 바로 읽음 — Polite() 는 막혀 쉬는 중이면 예외라 막힌 날 값이 비었음
+        from aucs_workers.jobs.collect_report import ledger, peak_note
+        from aucs_workers.jobs.runlog import run
+
+        b = ledger(datetime.now().date())
         with connect() as conn, run(conn, job_id, name) as job:
-            job.count = today_n
+            job.count = int((b or {}).get("count") or 0)
+            job.message = peak_note(b or {"hours": {}})
     except Exception as e:  # noqa: BLE001
         print(f"   살아 있음 기록 못 함({type(e).__name__})", flush=True)
 
@@ -596,6 +596,7 @@ def docs_main() -> None:
             run_extra([sys.executable, "-m", "aucs_workers.collectors.court_docs", flag], end, f"서류 {flag}(2번 PC)")
         if SPEC_OLD_ON:
             run_extra([sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"], end, "지난 명세서(2번 PC)")
+    heartbeat()  # 이번 차례 요청 · 막힘까지 수집 보고에 잡히게
     finish_kapa(kapa, kapa_end)
 
 
