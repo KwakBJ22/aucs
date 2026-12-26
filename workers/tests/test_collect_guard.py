@@ -208,3 +208,30 @@ def test_kapa_on_only_the_day_it_was_turned_on(monkeypatch) -> None:  # type: ig
     s = _loaded(monkeypatch, False, 0)
     assert s is not None and s["kapa_on"] is False
     assert os.environ["AUCS_KAPA_END"] == "00:00"
+
+
+def test_kapa_role_exception_once_after_court_rest(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 12/26 대표님: 감정평가서만 받는 PC(kapa)는 법원 막힘 쉬는 시간 뒤 그날도 받음(하루 한 번) · docs · main 은 그대로 안 받음
+    from datetime import timedelta
+
+    from aucs_workers.collectors import kapa_pdf
+
+    blocked = tmp_path / "court_blocked.txt"
+    blocked.write_text("막힘\n", encoding="utf-8")
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    monkeypatch.setattr(kapa_pdf, "COURT_BLOCKED", blocked)
+    monkeypatch.setattr(kapa_pdf, "KAPA_EXCEPT", tmp_path / "kapa_except.txt")
+    real_now = m.now_kst
+    later = lambda: real_now() + timedelta(hours=5)  # noqa: E731 — 쉬는 시간(최대 4시간)이 끝난 뒤
+
+    monkeypatch.setenv("AUCS_ROLE", "kapa")
+    assert kapa_pdf.court_stops_kapa()  # 쉬는 시간 안
+    monkeypatch.setattr(m, "now_kst", later)
+    for role in ("docs", "main", ""):
+        monkeypatch.setenv("AUCS_ROLE", role)
+        assert kapa_pdf.court_stops_kapa()
+    monkeypatch.setenv("AUCS_ROLE", "kapa")
+    assert not kapa_pdf.court_stops_kapa()
+    assert not kapa_pdf.court_stops_kapa()  # 같은 막힘 — 창을 다시 띄워도 이어 받음
+    os.utime(blocked, (blocked.stat().st_mtime + 1,) * 2)  # 예외 중 또 막힘
+    assert kapa_pdf.court_stops_kapa()

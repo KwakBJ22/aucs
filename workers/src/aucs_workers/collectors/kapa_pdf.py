@@ -38,7 +38,7 @@ from aucs_workers.collectors.appraisal_folder import upload
 from aucs_workers.collectors.browser import launch_chrome, save_data
 from aucs_workers.collectors.court_docs import JS_POST
 from aucs_workers.collectors.parse import checksum
-from aucs_workers.collectors.polite import DailyLimitReached, Polite, pc_no, record_block
+from aucs_workers.collectors.polite import Blocked, DailyLimitReached, Polite, pc_no, record_block
 from aucs_workers.db import connect
 from aucs_workers.extract.appraisal_pdf import read_pdf
 from aucs_workers.jobs.runlog import run
@@ -491,6 +491,27 @@ def court_blocked_today() -> bool:
     return True
 
 
+KAPA_EXCEPT = COURT_BLOCKED.with_name("kapa_exception.txt")  # 오늘 예외를 쓴 막힘(court_blocked 의 고친 시각)
+
+
+def court_stops_kapa() -> bool:
+    """법원 막힘 때문에 감정평가서를 멈춰야 하나. 12/26 대표님: 감정평가서만 받는 PC(kapa)는 쉬는 시간(2 · 4시간)이 끝나면
+    그날도 받음 — 하루 한 번(예외를 쓴 뒤 또 막히면 그날 끝). docs · main 은 그날 막혔으면 멈춤."""
+    if not court_blocked_today():
+        return False
+    if (os.environ.get("AUCS_ROLE") or "").strip().lower() != "kapa":
+        return True
+    try:
+        Polite(site="court", jitter=False)  # 쉬는 시간이면 Blocked
+    except Blocked:
+        return True
+    mark = str(COURT_BLOCKED.stat().st_mtime_ns)
+    if KAPA_EXCEPT.exists() and date.fromtimestamp(KAPA_EXCEPT.stat().st_mtime) == date.today():
+        return KAPA_EXCEPT.read_text(encoding="utf-8") != mark
+    KAPA_EXCEPT.write_text(mark, encoding="utf-8")
+    return False
+
+
 def no_appraisal(page: Any, final: bool = False) -> bool:
     """법원 팝업에 「감정평가서가 존재하지 않습니다」 알림이 떴는지 — 캡차가 아니라 원본이 아직 없는 사건.
     11/29 19:50: 화면 글의 띄어쓰기가 보통 빈칸이 아니라(nbsp 등) 못 알아봤음 → 빈칸을 모두 빼고 견줌 · 숨은 글(textContent)도."""
@@ -554,7 +575,7 @@ def open_and_catch(
     def on_console(msg: Any) -> None:
         kapa.append(f"  console {msg.type}: {str(msg.text)[:160]}")
 
-    if court_blocked_today():
+    if court_stops_kapa():
         raise KapaBlocked("법원이 오늘 막음(court_blocked)", False)
     pid = f"aucsAeeWevl{n}"
     none = False
@@ -874,7 +895,7 @@ def main() -> None:
             print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
             return
         BLOCKED.unlink(missing_ok=True)  # 지난날 막힘 — 오늘은 다시(11/29 대표님)
-    if court_blocked_today() and not (a.probe or a.case):
+    if court_stops_kapa() and not (a.probe or a.case):
         print(f"법원이 오늘 이 PC 를 막음 — 감정평가서는 내일 다시({COURT_BLOCKED})")
         log_assist(a.assist, "법원이 오늘 막음 — 시작 안 함")
         return
@@ -998,6 +1019,9 @@ def main() -> None:
                             },
                             f"{case_id} 감정평가서",
                         )
+                    except Blocked as e:
+                        print(f"{e} — 감정평가서 멈춤")
+                        break
                     except DailyLimitReached as e:
                         # 12/3: 창의 한도(창을 띄울 때 남은 수)와 장부(kapa_budget count)가 어긋나 창은 「한도」로 끝났는데
                         #   매시 차례가 감정평가서가 끝난 줄 모르고 다른 서류로 못 넘어갔음 → 하루 한도로 끝났을 때만 장부도 한도로 채움

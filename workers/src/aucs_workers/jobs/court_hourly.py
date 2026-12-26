@@ -288,11 +288,8 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     if kapa_resting():
         print("── 감정평가서: 오늘 쉼(막힘 · 한도 · 쉬는 시간) — 창 띄우지 않음", flush=True)
         return None, end
-    from aucs_workers.collectors.kapa_pdf import KAPA_START, court_blocked_today
+    from aucs_workers.collectors.kapa_pdf import KAPA_START
 
-    if court_blocked_today():  # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 그날 감정평가서를 받지 않음
-        print("── 감정평가서: 오늘 법원이 이 PC 를 막음 — 창 띄우지 않음", flush=True)
-        return None, end
     if (datetime.now().hour, datetime.now().minute) < (KAPA_START[0], 0):  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
         print(f"── 감정평가서: {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 띄우지 않음(AUCS_KAPA_START)", flush=True)
         return None, end
@@ -305,10 +302,14 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
             return None, end
     # 12/19 대표님 「캡차 풀었더니 창이 닫히고 새로 떴다」 · 1번에 창 두 개가 같은 사건을 겹쳐 받음 →
     #   한 PC 에 창 하나, 매시 닫지 않고 끝 시각(없으면 23:59)까지 한 창으로 계속. 떠 있으면 새로 띄우지 않음
-    from aucs_workers.collectors.kapa_pdf import window_alive
+    from aucs_workers.collectors.kapa_pdf import court_stops_kapa, window_alive
 
     if window_alive():
         print("── 감정평가서: 창이 이미 받는 중 — 새로 띄우지 않음", flush=True)
+        return None, end
+    # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 받지 않음(12/26: kapa 역할만 하루 한 번 예외) — 실제로 띄우기 직전에 봄
+    if court_stops_kapa():
+        print("── 감정평가서: 오늘 법원이 이 PC 를 막음 — 창 띄우지 않음", flush=True)
         return None, end
     hh, mm = KAPA_END if KAPA_END is not None else (23, 59)
     end = datetime.now().replace(hour=hh, minute=mm, second=0, microsecond=0)
