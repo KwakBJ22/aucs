@@ -5,26 +5,23 @@ collect-standard.md(와 프로젝트 문서 수집기준.md)를 고친 뒤 여�
 """
 
 import os
+import re
 import time
 
 import pytest
 from aucs_workers.collectors import polite as m
 from aucs_workers.collectors.polite import DailyLimitReached, Polite
 
-# 안정적으로 돌았던 값(1번이 몇 주 막힘 없이 돈 값) — 12/19 서류 PC 는 상한 없이 시간 550~640번을 내 6번 막힘
-HOUR_MAX, MIN_MAX, MIN_AFTER_BLOCK, DAY_FLOOR = 450, 20, 10, 10000
+# 12/27 대표님: 시간 450 · 1분 20 · 목록 20초는 주소 단계(요청 사이 60 ÷ 단계 초, 최대 4)가 대신함 — 아래 12/27 시험
+HOUR_MAX, DAY_FLOOR = 450, 10000
 
 
 def test_limits_not_above_stable_level() -> None:
     from aucs_workers.jobs import court_hourly
 
-    assert m.DOCS_HOUR_MAX <= HOUR_MAX
     assert court_hourly.PC1_HOUR_SHARE <= HOUR_MAX
-    assert all(v <= HOUR_MAX for v in m.PC_HOUR_MAX.values())
-    assert m.MIN_MAX_ALL <= MIN_MAX and m.DOCS_MIN_MAX <= MIN_MAX
-    assert m.MIN_MAX_AFTER_BLOCK <= MIN_AFTER_BLOCK
+    assert m.MAX_LEVEL <= 4 and m.DEFAULT_LEVEL <= 3
     assert m.CAP_MIN == DAY_FLOOR  # 12/14 대표님: 하루 한도는 10,000 아래로 내리지 않음
-    assert m.LIST_GAP_SEC >= 20.0  # 12/23 대표님: 5 → 20초(3번이 목록만 143번 넘기다 막힘)
     assert m.COURT_REST_SEC >= 120.0
 
 
@@ -210,28 +207,105 @@ def test_kapa_on_only_the_day_it_was_turned_on(monkeypatch) -> None:  # type: ig
     assert os.environ["AUCS_KAPA_END"] == "00:00"
 
 
-def test_kapa_role_exception_once_after_court_rest(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    # 12/26 대표님: 감정평가서만 받는 PC(kapa)는 법원 막힘 쉬는 시간 뒤 그날도 받음(하루 한 번) · docs · main 은 그대로 안 받음
+# ── 12/27 대표님: 주소마다 1분 속도 단계 · 막히면 그날 끝 · 사흘 무사하면 올림 ──
+def _clock(monkeypatch, tmp_path):  # type: ignore[no-untyped-def]
+    # 가짜 시계 — 요청을 보낸 시각(초)을 셈
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+
+    t = [0.0]
+    base = datetime(2026, 12, 27, 7)
+    sleep = lambda s: t.__setitem__(0, t[0] + s)  # noqa: E731
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    monkeypatch.setattr(m, "now_kst", lambda: base + timedelta(seconds=t[0]))
+    monkeypatch.setattr(m, "time", SimpleNamespace(time=lambda: 1e9 + t[0], monotonic=lambda: t[0], sleep=sleep))
+    for k in ("AUCS_STEP_REQ", "AUCS_DEADLINE"):
+        monkeypatch.delenv(k, raising=False)
+    return t, sleep
+
+
+def _sent(t, sleep, whats, n=12):  # type: ignore[no-untyped-def]
+    # 수집기 둘이 번갈아 물을 때 요청을 보낸 시각
+    out: list[float] = []
+    ps = [Polite(sleep=sleep, jitter=False, hourly=False) for _ in range(2)]
+    for i in range(n):
+        ps[i % 2].call(lambda: out.append(t[0]) or {"ok": True}, whats[i % len(whats)])
+    return out
+
+
+@pytest.mark.parametrize("level", [1, 2, 3, 4])
+def test_gap_between_requests_never_below_level(tmp_path, monkeypatch, level) -> None:  # type: ignore[no-untyped-def]
+    t, sleep = _clock(monkeypatch, tmp_path)
+    monkeypatch.setattr(m, "_pace_db", lambda *a, **k: (level, None))
+    whats = ["수원 1쪽", "수원 2쪽", "2026타경1 물건상세1", "2026타경1 문건송달", "2026타경1 감정평가서"]
+    sent = _sent(t, sleep, whats)
+    assert min(b - a for a, b in zip(sent, sent[1:], strict=False)) >= 60 / level - 0.001
+
+
+def test_gap_same_when_pc_or_role_changes(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # PC 하나가 꺼지거나 역할이 바뀌어도 남은 주소의 요청 사이는 줄지 않음(12/27 3번이 450으로 5시간 → 막힘)
+    for pc, role in (("3", "main"), ("3", "docs"), ("2", "kapa"), ("1", "")):
+        t, sleep = _clock(monkeypatch, tmp_path / f"{pc}{role}")
+        monkeypatch.setenv("AUCS_PC", pc)
+        monkeypatch.setenv("AUCS_ROLE", role)
+        sent = _sent(t, sleep, ["2026타경1 문건송달"])
+        assert min(b - a for a, b in zip(sent, sent[1:], strict=False)) >= 20 - 0.001
+
+
+@pytest.mark.parametrize("msg", ["해당 IP는 차단되었습니다", "KAPA"])
+def test_no_way_to_ask_same_address_again_after_block(tmp_path, monkeypatch, msg) -> None:  # type: ignore[no-untyped-def]
     from datetime import timedelta
 
     from aucs_workers.collectors import kapa_pdf
 
-    blocked = tmp_path / "court_blocked.txt"
-    blocked.write_text("막힘\n", encoding="utf-8")
-    monkeypatch.setattr(m, "LOGS", tmp_path)
-    monkeypatch.setattr(kapa_pdf, "COURT_BLOCKED", blocked)
-    monkeypatch.setattr(kapa_pdf, "KAPA_EXCEPT", tmp_path / "kapa_except.txt")
-    real_now = m.now_kst
-    later = lambda: real_now() + timedelta(hours=5)  # noqa: E731 — 쉬는 시간(최대 4시간)이 끝난 뒤
+    t, sleep = _clock(monkeypatch, tmp_path)
+    monkeypatch.setattr(kapa_pdf, "COURT_BLOCKED", tmp_path / "court_blocked.txt")
+    p = Polite(sleep=sleep, jitter=False, hourly=False)
+    if msg == "KAPA":
+        m.mark_address_block("감정평가서 KAPA 막힘")
+    else:
+        with pytest.raises(m.Blocked):
+            p.call(lambda: {"ok": True, "msg": msg}, "2026타경1 문건송달")
+    asked: list[int] = []
+    day0 = m.now_kst()
+    for hours in (0, 3, 5, 24, 48, 72):  # 2 · 4시간 뒤에도, 사흘 안에도
+        monkeypatch.setattr(m, "now_kst", lambda h=hours: day0 + timedelta(hours=h))
+        (tmp_path / "court_blocked.txt").unlink(missing_ok=True)  # 막힘 파일을 지워도
+        with pytest.raises(m.Blocked):
+            p.call(lambda: asked.append(1) or {"ok": True}, "2026타경2 문건송달")
+        with pytest.raises(m.Blocked):
+            Polite(sleep=sleep)
+        assert kapa_pdf.court_blocked_today()
+    assert not asked
+    monkeypatch.setattr(m, "now_kst", lambda: day0 + timedelta(days=4))  # 사흘 쉰 뒤
+    assert m.pace()[0] == 2  # 한 단계 내려감
+    Polite(sleep=sleep)
 
-    monkeypatch.setenv("AUCS_ROLE", "kapa")
-    assert kapa_pdf.court_stops_kapa()  # 쉬는 시간 안
-    monkeypatch.setattr(m, "now_kst", later)
-    for role in ("docs", "main", ""):
-        monkeypatch.setenv("AUCS_ROLE", role)
-        assert kapa_pdf.court_stops_kapa()
-    monkeypatch.setenv("AUCS_ROLE", "kapa")
-    assert not kapa_pdf.court_stops_kapa()
-    assert not kapa_pdf.court_stops_kapa()  # 같은 막힘 — 창을 다시 띄워도 이어 받음
-    os.utime(blocked, (blocked.stat().st_mtime + 1,) * 2)  # 예외 중 또 막힘
-    assert kapa_pdf.court_stops_kapa()
+
+def test_block_file_of_today_stops_on_any_internet(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 막힌 PC 는 인터넷을 바꿔도 그날 끝(12/20 · 12/27)
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    (tmp_path / "court_blocked.txt").write_text("x\nip 9.9.9.9\n", encoding="utf-8")
+    with pytest.raises(m.Blocked):
+        Polite()
+
+
+def test_level_only_rises_after_three_clean_days_and_never_above_4() -> None:
+    from datetime import date
+    from pathlib import Path
+
+    from aucs_workers.jobs import addr_pace as ap
+
+    today = date(2026, 12, 27)
+    asked = {"2026-12-26": {"n": 10}}
+    assert ap.next_level(3, 0, None, asked, today)[:2] == (3, 1)
+    assert ap.next_level(3, 2, None, asked, today)[:2] == (4, 0)
+    assert ap.next_level(4, 2, None, asked, today)[:2] == (4, 0)  # 최대 4
+    assert ap.next_level(3, 2, date(2026, 12, 26), asked, today)[:2] == (3, 2)  # 어제 막힘
+    assert ap.next_level(3, 2, None, {}, today)[:2] == (3, 2)  # 안 물었으면 안 셈
+    again = ap.next_level(3, 0, None, asked, today)[2]
+    assert ap.next_level(3, 1, None, again, today)[:2] == (3, 1)  # 같은 아침에 두 번 돌아도 한 번
+    # 단계를 올리는 길은 jobs/addr_pace.py 하나뿐
+    root = Path(m.__file__).resolve().parents[1]
+    ups = [f.name for f in root.rglob("*.py") if re.search(r"set level = (?!greatest)", f.read_text(encoding="utf-8"))]
+    assert ups == ["addr_pace.py"] and m.MAX_LEVEL == 4

@@ -91,13 +91,6 @@ def test_hour_share_stops_hourly_job(tmp_path, monkeypatch) -> None:  # type: ig
     Polite(sleep=lambda s: None, jitter=False, hourly=False).call(lambda: {"ok": True}, "목록")
 
 
-def test_pause_hours_grow_within_day() -> None:
-    # 막히면 1시간, 같은 날 또 막히면 2·4시간(11/4 저녁 — 12시간은 지나쳤음)
-    from aucs_workers.collectors.polite import pause_hours
-
-    assert [pause_hours(n) for n in (1, 2, 3, 4)] == [2, 4, 4, 4]
-
-
 def test_step_share_from_env(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     # 매시 작업이 단계마다 몫을 나눠 줌 — 앞 단계가 시간 몫을 다 쓰지 않게(11/5)
     monkeypatch.setenv("AUCS_STEP_REQ", "1")
@@ -107,26 +100,16 @@ def test_step_share_from_env(monkeypatch) -> None:  # type: ignore[no-untyped-de
         p.call(lambda: {"ok": True}, "2")
 
 
-def test_long_block_asks_once_a_day(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    # 11/9 오래 막힘: 「until」 전에는 아예 묻지 않고, 지난 뒤 1번 물어 또 막히면 24시간 뒤로
+def test_until_line_stops(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 11/9 오래 막힘: 손으로 적은 「until」 전에는 아예 묻지 않음
     from datetime import timedelta
 
     from aucs_workers.collectors import polite as m
 
-    now = m.now_kst
-
     monkeypatch.setattr(m, "LOGS", tmp_path)
-    f = tmp_path / "court_blocked.txt"
-    f.write_text(f"x\nuntil {now() + timedelta(hours=3):%Y-%m-%d %H:%M}\n", encoding="utf-8")
+    (tmp_path / "court_blocked.txt").write_text(f"x\nuntil {m.now_kst() + timedelta(hours=3):%Y-%m-%d %H:%M}\n", encoding="utf-8")
     with pytest.raises(Blocked):
         Polite(sleep=lambda s: None)
-    f.write_text(f"x\nuntil {now() - timedelta(minutes=1):%Y-%m-%d %H:%M}\n", encoding="utf-8")
-    p = Polite(sleep=lambda s: None, jitter=False)  # 확인 차례 — 열림
-    with pytest.raises(Blocked):
-        p.call(lambda: {"ok": False, "msg": "비정상 IP"}, "확인")
-    assert p.count == 1
-    nxt = m.read_until(f.read_text(encoding="utf-8"))
-    assert nxt is not None and nxt > now() + timedelta(hours=23)
 
 
 def test_hour_key_is_korea_time(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -144,33 +127,6 @@ def test_hour_key_is_korea_time(tmp_path, monkeypatch) -> None:  # type: ignore[
     assert b["date"] == k.date().isoformat() and list(b["hours"]) == [f"{k:%H}"]
 
 
-def test_hour_max_all_waits_next_hour(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    # 11/23: 몫 없이 도는 수집(아침 묶음 · 전국 보관)도 한 시간 861번(11/22 07시)을 넘지 않게 기다림
-    import json
-
-    from aucs_workers.collectors import polite as m
-
-    monkeypatch.setattr(m, "LOGS", tmp_path)
-    monkeypatch.setattr(m, "REQUEST_GAP_SEC", 0)
-    monkeypatch.setattr(m, "HOUR_MAX_ALL", 1)
-    slept: list[float] = []
-
-    def sleep(s: float) -> None:
-        slept.append(s)
-        if s > 60:  # 다음 시간이 된 것처럼
-            f = tmp_path / "court_budget.json"
-            b = json.loads(f.read_text(encoding="utf-8"))
-            b["hours"] = {}
-            f.write_text(json.dumps(b), encoding="utf-8")
-
-    p = Polite(sleep=sleep, jitter=False, hourly=False)
-    p.call(lambda: {"ok": True}, "1")
-    p.call(lambda: {"ok": True}, "2")
-    assert any(s > 60 for s in slept)
-    b = json.loads((tmp_path / "court_budget.json").read_text(encoding="utf-8"))
-    assert sum(b["by"].values()) == 2
-
-
 def test_history_kept_when_day_changes(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     import json
 
@@ -182,32 +138,6 @@ def test_history_kept_when_day_changes(tmp_path, monkeypatch) -> None:  # type: 
     Polite(sleep=lambda s: None, jitter=False)._load()
     lines = (tmp_path / "court_budget_history.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[0])["date"] == "2026-11-22"
-
-
-def test_minute_share_waits(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """12/13: 모든 수집기 합으로 1분에 20번 — 넘으면 다음 분까지 기다림(깨어난 PC 가 8분에 265번 몰아 막힘)."""
-    from aucs_workers.collectors import polite as m
-
-    monkeypatch.setattr(m, "LOGS", tmp_path)
-    slept: list[float] = []
-    p = m.Polite(sleep=slept.append, jitter=False, hourly=False)
-    for _ in range(m.MIN_MAX_ALL):
-        p._spend()
-    assert not any(s > 30 for s in slept)
-    f, b = p._load()
-    b["min_k"] = f"{m.now_kst():%H%M}"  # 같은 분에 13번째
-    m._save(f, b)
-    calls = {"n": 0}
-
-    def fake_sleep(s: float) -> None:
-        calls["n"] += 1
-        f2, b2 = p._load()
-        b2["min_k"] = "x"  # 다음 분이 된 셈
-        m._save(f2, b2)
-
-    p._sleep = fake_sleep
-    p._spend()
-    assert calls["n"] >= 1
 
 
 def test_block_message_with_status_200_is_block(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -249,7 +179,7 @@ def test_floor_and_shrink_once_a_day(tmp_path, monkeypatch) -> None:  # type: ig
 
 def test_block_record_and_list_gap(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """12/14 대표님 「막히면 원인을 확실히」: 막힐 때 답 원문 · 직전 1분마다 단계 · 갈래별 수가 한 줄로 남음.
-    목록 요청은 모든 수집기 합으로 20초에 한 번까지(12/23, 전엔 5초)."""
+    목록도 주소 단계 간격(단계 3 = 20초, 12/27)."""
     import json
 
     from aucs_workers.collectors import polite as m
@@ -295,65 +225,3 @@ def test_req_kind() -> None:
     assert req_kind("서산지원 1쪽") == "목록"
     assert req_kind("2026타경50147 물건상세1") == "물건상세"
     assert req_kind("2026타경50147 현황조사") == "서류"
-
-
-def test_docs_pc_hour_and_minute_cap(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    # 12/20: 서류 PC(docs)도 시간당 DOCS_HOUR_MAX 번에서 멈추고, 1분에 DOCS_MIN_MAX 번까지만
-    from aucs_workers.collectors import polite as m
-
-    monkeypatch.setattr(m, "LOGS", tmp_path)
-    monkeypatch.setenv("AUCS_ROLE", "docs")
-    monkeypatch.setattr(m, "DOCS_HOUR_MAX", 25)
-    monkeypatch.setattr(m, "DOCS_MIN_MAX", 5)
-    slept: list[float] = []
-    p = Polite(sleep=lambda s: slept.append(s), jitter=False, hourly=False)
-    p.gap = 0
-    n = 0
-    with pytest.raises(DailyLimitReached):
-        for _ in range(100):
-            p.call(lambda: {"ok": True}, "시험 문건송달")
-            n += 1
-    assert n == 25
-    assert any(s >= 1 for s in slept)  # 1분 몫을 넘기면 다음 분까지 기다림(간격 0 · 흔들림 없음이라 다른 기다림은 0)
-
-
-def _fake_clock(monkeypatch, tmp_path, pc: str):  # type: ignore[no-untyped-def]
-    # 가짜 시계 · 가짜 응답으로 PC 하나를 2026-12-26 11:00 부터 돌림
-    from datetime import datetime, timedelta
-    from types import SimpleNamespace
-
-    from aucs_workers.collectors import polite as m
-
-    t = [0.0]
-    base = datetime(2026, 12, 26, 11)
-    sleep = lambda s: t.__setitem__(0, t[0] + s)  # noqa: E731
-    monkeypatch.setattr(m, "LOGS", tmp_path)
-    monkeypatch.setenv("AUCS_PC", pc)
-    monkeypatch.setenv("AUCS_ROLE", "docs")
-    monkeypatch.delenv("AUCS_STEP_REQ", raising=False)
-    monkeypatch.delenv("AUCS_DEADLINE", raising=False)
-    monkeypatch.setattr(m, "now_kst", lambda: base + timedelta(seconds=t[0]))
-    monkeypatch.setattr(m, "time", SimpleNamespace(time=lambda: 1e9 + t[0], monotonic=lambda: t[0], sleep=sleep))
-    return Polite(sleep=sleep, jitter=False, hourly=False), t
-
-
-@pytest.mark.parametrize(("pc", "hour_max", "min_max"), [("2", 250, 6), ("1", 450, 20), ("3", 450, 20)])
-def test_pc_hour_and_minute_cap(tmp_path, monkeypatch, pc, hour_max, min_max) -> None:  # type: ignore[no-untyped-def]
-    # 12/25: 2번만 시간 250 · 1분 6번, 1 · 3번은 450 · 20번 그대로
-    import json
-
-    p, t = _fake_clock(monkeypatch, tmp_path, pc)
-    p.gap = 0  # 간격을 빼고 1분 몫만 봄
-    for _ in range(min_max):
-        p._spend()
-    assert t[0] < 60
-    p._spend()
-    assert t[0] >= 60  # 1분 몫 다음 번은 다음 분까지 기다림
-    for _ in range(hour_max - min_max - 1):
-        p._spend()
-    with pytest.raises(DailyLimitReached):
-        p._spend()
-    b = json.loads((tmp_path / "court_budget.json").read_text(encoding="utf-8"))
-    assert b["hours"] == {"11": hour_max} and max(sum(v.values()) for v in b["mins"].values()) == min_max
-    t[0] = 3600
-    p._spend()  # 다음 시간에 이어서

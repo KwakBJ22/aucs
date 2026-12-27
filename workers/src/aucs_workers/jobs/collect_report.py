@@ -24,6 +24,7 @@ from psycopg.types.json import Jsonb
 
 from aucs_workers.collectors.polite import pc_no
 from aucs_workers.db import connect
+from aucs_workers.jobs import addr_pace
 
 LOGS = Path(__file__).resolve().parents[4] / "logs"
 # 11/30: 관리자 요청으로 돌면 PC 시간대가 UTC 로 잡혀 「오늘」이 09시부터 · 시각이 9시간 어긋났음 → 늘 한국 시간
@@ -231,6 +232,7 @@ def build(conn: psycopg.Connection, kind: str, today: date) -> dict[str, Any]:
         "sections": [
             {"head": head_got, "lines": [*got_lines(g, day), ocr_line(cur, day)]},
             {"head": "멈춤 · 막힘", "lines": trouble_lines(trouble)},
+            *([{"head": "주소마다 속도(어제)", "lines": addr_pace.report_lines(conn, day)}] if kind == "morning" else []),
             {"head": head_plan, "lines": plan_lines(left, g)},
         ],
     }

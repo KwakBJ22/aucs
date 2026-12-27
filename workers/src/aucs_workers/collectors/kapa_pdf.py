@@ -38,7 +38,15 @@ from aucs_workers.collectors.appraisal_folder import upload
 from aucs_workers.collectors.browser import launch_chrome, save_data
 from aucs_workers.collectors.court_docs import JS_POST
 from aucs_workers.collectors.parse import checksum
-from aucs_workers.collectors.polite import Blocked, DailyLimitReached, Polite, pc_no, record_block
+from aucs_workers.collectors.polite import (
+    Blocked,
+    DailyLimitReached,
+    Polite,
+    address_resting,
+    mark_address_block,
+    pc_no,
+    record_block,
+)
 from aucs_workers.db import connect
 from aucs_workers.extract.appraisal_pdf import read_pdf
 from aucs_workers.jobs.runlog import run
@@ -482,34 +490,10 @@ _NOW_IP: str | None = None  # 12/20: 쓰지 않음(막힌 날은 주소와 상�
 
 
 def court_blocked_today() -> bool:
-    """12/13: 법원이 오늘 이 PC 를 막았으면(2시간 쉰 뒤라도) 감정평가서는 그날 멈춤 — 13:10 다시 띄운 창이
-    막힌 화면을 「없음」으로 읽으며 2분마다 법원을 두드렸음."""
-    if not (COURT_BLOCKED.exists() and date.fromtimestamp(COURT_BLOCKED.stat().st_mtime) == date.today()):
-        return False
-    # 12/20 15:00 대표님 「같은 PC 라서 감평서 오늘은 받지 마 — 앞으로 실수하지 마」: 막힌 PC 는 주소(인터넷)가 바뀌어도
-    #   그날 감정평가서를 받지 않음. 12/16 의 「주소가 바뀌면 그날도 받음」(f06cda7)을 바꿈 — 막히는 것은 주소만이 아니라 PC 단위로 봄.
-    return True
-
-
-KAPA_EXCEPT = COURT_BLOCKED.with_name("kapa_exception.txt")  # 오늘 예외를 쓴 막힘(court_blocked 의 고친 시각)
-
-
-def court_stops_kapa() -> bool:
-    """법원 막힘 때문에 감정평가서를 멈춰야 하나. 12/26 대표님: 감정평가서만 받는 PC(kapa)는 쉬는 시간(2 · 4시간)이 끝나면
-    그날도 받음 — 하루 한 번(예외를 쓴 뒤 또 막히면 그날 끝). docs · main 은 그날 막혔으면 멈춤."""
-    if not court_blocked_today():
-        return False
-    if (os.environ.get("AUCS_ROLE") or "").strip().lower() != "kapa":
+    """12/13: 법원이 오늘 이 PC 를 막았으면 감정평가서는 그날 멈춤(12/20: 인터넷을 바꿔도). 12/27: 이 주소가 막혀 쉬는 중이어도."""
+    if COURT_BLOCKED.exists() and date.fromtimestamp(COURT_BLOCKED.stat().st_mtime) == date.today():
         return True
-    try:
-        Polite(site="court", jitter=False)  # 쉬는 시간이면 Blocked
-    except Blocked:
-        return True
-    mark = str(COURT_BLOCKED.stat().st_mtime_ns)
-    if KAPA_EXCEPT.exists() and date.fromtimestamp(KAPA_EXCEPT.stat().st_mtime) == date.today():
-        return KAPA_EXCEPT.read_text(encoding="utf-8") != mark
-    KAPA_EXCEPT.write_text(mark, encoding="utf-8")
-    return False
+    return address_resting()
 
 
 def no_appraisal(page: Any, final: bool = False) -> bool:
@@ -575,7 +559,7 @@ def open_and_catch(
     def on_console(msg: Any) -> None:
         kapa.append(f"  console {msg.type}: {str(msg.text)[:160]}")
 
-    if court_stops_kapa():
+    if court_blocked_today():
         raise KapaBlocked("법원이 오늘 막음(court_blocked)", False)
     pid = f"aucsAeeWevl{n}"
     none = False
@@ -895,7 +879,7 @@ def main() -> None:
             print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
             return
         BLOCKED.unlink(missing_ok=True)  # 지난날 막힘 — 오늘은 다시(11/29 대표님)
-    if court_stops_kapa() and not (a.probe or a.case):
+    if court_blocked_today() and not (a.probe or a.case):
         print(f"법원이 오늘 이 PC 를 막음 — 감정평가서는 내일 다시({COURT_BLOCKED})")
         log_assist(a.assist, "법원이 오늘 막음 — 시작 안 함")
         return
@@ -1019,7 +1003,7 @@ def main() -> None:
                             },
                             f"{case_id} 감정평가서",
                         )
-                    except Blocked as e:
+                    except Blocked as e:  # 받는 중 막힘 — 다음 사건으로 넘어가 법원 화면을 다시 열지 않음
                         print(f"{e} — 감정평가서 멈춤")
                         break
                     except DailyLimitReached as e:
@@ -1038,6 +1022,7 @@ def main() -> None:
                             probe_res = "3단계(Too Many Requests)" if e.hard else "2단계(비정상적인 접근 · 보안정책)"
                             if e.hard:
                                 mark_hard_block(conn)
+                            mark_address_block(f"감정평가서 시험 중 막힘 — {probe_res}")
                             print(f"   시험: {probe_res}")
                             break
                         # 12/14: 막힐 때마다 원인 기록(직전 10분 법원 요청 · 함께 돈 작업 · 막힌 글)
@@ -1046,36 +1031,17 @@ def main() -> None:
                         first = not budget.get("blocked")
                         if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
                             budget.update(blocked=True, ok_days=0, cap=step_down(int(budget["cap"])))
-                        # 12/3 대표님: 「비정상적인 접근」(2단계)도 그날은 쉼 — 「Too Many Requests」(3단계)까지 가서 사흘을 못 받았음
-                        if True:
-                            mark_hard_block(conn)  # 다른 PC 가 그날 이 몫까지
-                            BLOCKED.parent.mkdir(exist_ok=True)
-                            BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '2단계'})\n", encoding="utf-8")
-                            budget.pop("rest_until", None)
-                            save_budget(budget)
-                            print(f"   {e} — {'3단계라' if e.hard else '2단계라'} 오늘은 멈춤, 내일 다시")
-                            log_assist(a.assist, f"끝 · {'3단계 막힘' if e.hard else '2단계 막힘'} · 모두 {got}건 · 오늘은 멈춤")
-                            notify_phone(f"{pc_name()} 감정평가서 오늘 멈춤", f"{time.strftime('%H:%M')} · {'Too Many Requests' if e.hard else '비정상적인 접근'} — 오늘은 멈춤(받은 {got}건), 내일 다시")
-                            break
-                        budget["rest_until"] = time.time() + BLOCK_REST_SEC
+                        # 12/3: 2단계도 그날은 쉼 · 12/27: 이 주소는 서류 · 목록까지 그날 끝(2시간 뒤 다시 묻는 길 없앰)
+                        mark_address_block(f"감정평가서 막힘({'3단계' if e.hard else '2단계'})")
+                        mark_hard_block(conn)  # 다른 PC 가 그날 이 몫까지
+                        BLOCKED.parent.mkdir(exist_ok=True)
+                        BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '2단계'})\n", encoding="utf-8")
+                        budget.pop("rest_until", None)
                         save_budget(budget)
-                        back = time.strftime("%H:%M", time.localtime(budget["rest_until"]))
-                        print(f"   {e} — 2시간 쉬고 {back}에 한 건 시험 · 한도 {budget['cap']}건")
-                        log_assist(a.assist, f"막힘(캡차 아님) · 모두 {got}건 · {back}까지 쉼")
-                        if first:
-                            notify_phone(f"{pc_name()} 감정평가서 막힘", f"{time.strftime('%H:%M')} · 협회가 막아 2시간 쉼(받은 {got}건) — {back}에 한 건 시험해 이어 받아요")
-                        if not a.assist:
-                            break
-                        # 창 수집: 창을 닫지 않고 기다렸다가 같은 사건으로 시험(대표님 「새 창으로 띄우는 것 그만」)
-                        while time.time() < budget["rest_until"] and not night_rest():
-                            ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
-                            time.sleep(60)
-                        if night_rest():
-                            break
-                        _slow = SLOW_AFTER_BLOCK
-                        open_court(page)
-                        todo.append((case_id, info, sale))
-                        continue
+                        print(f"   {e} — {'3단계라' if e.hard else '2단계라'} 오늘은 멈춤")
+                        log_assist(a.assist, f"끝 · {'3단계 막힘' if e.hard else '2단계 막힘'} · 모두 {got}건 · 오늘은 멈춤")
+                        notify_phone(f"{pc_name()} 감정평가서 오늘 멈춤", f"{time.strftime('%H:%M')} · {'Too Many Requests' if e.hard else '비정상적인 접근'} — 오늘은 멈춤(받은 {got}건)")
+                        break
                     except Exception as e:  # noqa: BLE001
                         # 11/29 대표님: 한 사건에서 멈추지 않게 — 화면이 답이 없으면(아래 60초 기본 시간) 이 사건은 1시간 뒤 다시 · 법원 화면 다시
                         if "closed" in str(e).lower():  # 창을 닫음 — 끝
@@ -1112,6 +1078,7 @@ def main() -> None:
                         except KapaBlocked as e2:  # 다시 묻다 막힘 — 그날 멈춤(12/3 규칙)
                             if not budget.get("blocked"):
                                 budget.update(blocked=True, ok_days=0, cap=step_down(int(budget["cap"])))
+                            mark_address_block("감정평가서 막힘(다시 묻다)")
                             mark_hard_block(conn)
                             BLOCKED.parent.mkdir(exist_ok=True)
                             BLOCKED.write_text(f"{today} {case_id} {e2} (다시 묻다 막힘)\n", encoding="utf-8")

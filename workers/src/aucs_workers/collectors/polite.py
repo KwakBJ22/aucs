@@ -2,16 +2,15 @@
 
 11/4 법원이 집 IP 를 「비정상 IP」로 막음 → 더 느리고 적게:
 - 요청 사이 2.5초 + 0~1초 흔들림, 사건 사이 6초 + 0~3초 (줄이지 않음)
+- 12/27 대표님: 법원 요청 사이 = 60 ÷ 그 주소(공인 IP) 단계 초(ops.addr_pace, 새 주소 3 · 최대 4). 막히면 그날 끝 +
+  사흘 쉼 · 한 단계 내림, 사흘 무사하면 올림(jobs/addr_pace). 1분 20 · 시간 450 · 목록 20초 · 2·4시간 쉼은 이것이 대신함
 - 법원 전체 하루 요청 한도(모든 수집기 합): logs/court_budget.json 에 그날 센 수를 함께 씀
 - 11/4 저녁 「하루 종일 고르게」: 한도를 법원 서비스 시간(06~24시, 18시간)으로 나눠 시간마다 몫만 씀
   (아침 목록 수집처럼 한 번에 끝내야 하는 것은 hourly=False). 한도는 고정이 아님 —
   3일 연속 막히지 않으면 20% 올리고, 막히면 20% 내림(11/20 — 법원이 견디는 만큼만, 2,500번은 시작점일 뿐)
-- 이상 응답은 3번까지만 다시 시도, 그래도 이상하면 전체 중단하고 logs/court_blocked.txt 를 남김
-  → 그 뒤 2시간(같은 날 또 막히면 4시간)은 법원 수집기가 켜지자마자 멈춤. 풀렸으면 이 파일을 지우면 됨
-  (11/20 법원 문의: 막히면 1~2시간 뒤 풀림 — 1시간 만에 다시 묻다 또 막히면 한도가 한 번 더 깎여서 2시간부터)
+- 이상 응답은 3번까지만 다시 시도, 그래도 이상하면 전체 중단하고 logs/court_blocked.txt 를 남김 → 그날은 더 묻지 않음
 - 하루 한도를 넘기면 중단
-- 11/9 오래 막힘: 차단 기록 파일에 「until YYYY-MM-DD HH:MM」 줄이 있으면 그때까지 법원에 아예 묻지 않음.
-  그 뒤 첫 요청이 하루 한 번의 「풀렸나」 확인 — 또 막히면 24시간 뒤로 다시 미룸(풀릴 때까지 하루 1번만 접속)
+- 차단 기록 파일에 「until YYYY-MM-DD HH:MM」 줄이 있으면 그때까지 법원에 아예 묻지 않음(손으로 적는 것)
 """
 
 import json
@@ -20,8 +19,9 @@ import os
 import random
 import sys
 import time
-from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -31,36 +31,19 @@ RETRIES = 3
 # 11/21 · 11/22: 법원 요청이 「Failed to fetch」(연결 끊김)로 죽어 전국 보관 · 서류 보관 단계가 통째로 빠졌음
 # → 연결 끊김만 1분 · 2분 쉬고 다시(모든 법원 수집기 공통). 막힘 · 한도는 그대로.
 FETCH_TRIES, FETCH_WAIT_SEC = 3, 60.0
-# 11/23 대표님: 한 시간에 모든 수집기 합이 이보다 많으면 다음 시간까지 기다림 — 막히지 않은 11/22 의 가장 많은 시간(07시)
-# 매시 작업은 원래 시간 몫(하루 한도 ÷ 18)이 있으므로 이것은 아침 묶음 · 전국 보관처럼 몫 없이 도는 것에 걸림
-HOUR_MAX_ALL = 861
-# 12/13 대표님(성공 · 실패를 나눠 봄): 한도를 올린 날 막힌 적은 없음(12/9~12/12 하루 6,600~8,000번 · 시간 768번 무사).
-#   막힌 것은 모두 겹침 · 몰림 — 11/4 여러 수집 겹침 · 11/9 확인 조회 몰림 · 12/13 깨어난 PC 작업 넷이 8분에 265번(분당 33번).
-#   → 하루 · 시간 한도는 그대로 늘려 가고, 모든 수집기 합으로 1분 20번(수집기 하나 평소 속도 — 2.5초 + 사건 사이 6초)만 넘지 않음.
-#   그날 막혔으면 1분 10번.
-MIN_MAX_ALL, MIN_MAX_AFTER_BLOCK = 20, 10
-# 12/14 대표님 「막히면 원인을 확실히」: 진짜 차단 답 6번이 모두 목록 쪽 넘기기(전국 목록 4 · 매각결과 1)에서 —
-#   목록 요청은 모든 수집기 합으로 5초에 한 번까지(전국 목록이 이미 쓰는 간격)
-# 12/23 대표님: 3번(회사)이 아침 목록만 143번(1분 10번 · 14분 쉬지 않고) 넘기다 06:14 막힘 → 20초에 한 쪽,
-#   법원 하나를 다 넘기면 COURT_REST_SEC 쉬고 다음 법원(모든 수집기 합 — 장부 list_ts · list_court)
-LIST_GAP_SEC = 20.0
+# 12/23 대표님: 목록은 법원 하나를 다 넘기면 COURT_REST_SEC 쉬고 다음 법원(모든 수집기 합 — 장부 list_ts · list_court)
 COURT_REST_SEC = 120.0
+# 12/27 대표님: 막히는 까닭은 늘 요청이 많아서 — 주소마다 1분 속도 단계(요청 사이 60 ÷ 단계 초). 기록된 막힘 8번의 직전 1분은
+#   모두 7~12번. 막히면 그날 + REST_DAYS 일 쉬고 한 단계 내림. SEED 는 이주 0106 과 같은 처음 값(DB 를 못 읽을 때도 지킴).
+DEFAULT_LEVEL, MAX_LEVEL, REST_DAYS = 3, 4, 3
+SEED: dict[str, tuple[int, date | None]] = {
+    "222.117.242.156": (3, None),
+    "125.178.70.62": (2, date(2026, 12, 26)),
+}
+IP_KEEP_SEC = 600
 MIN_KEEP = 15  # 1분마다 요청 수를 최근 15분 남김(막혔을 때 직전 10분을 봄)
 BLOCK_LOG = "court_block_history.jsonl"  # 막힐 때마다 한 줄 — 답 원문 · 직전 10분 · 함께 돈 작업
 BLOCK_MSG = ("차단되었습니다", "차단 되었습니다", "비정상적인 접속", "비정상적인 접근", "해당 IP", "해당IP")
-# 11/26 대표님: 2번 PC(AUCS_ROLE=docs)는 하루 한도 · 시간 몫에 닿아도 멈추지 않음 — 언제 막히는지 재 보려고.
-#   요청 간격(2.5초 + 흔들림 · 사건 사이 6초)은 그대로. 막히면 지금처럼 멈추고 차단 기록 줄에 그날 센 수를 남김.
-#   한 차례가 다음 차례(매시 10분)를 넘지 않게 AUCS_DEADLINE(epoch 초)까지만 돎 — court_hourly.docs_main.
-# 12/20 대표님 「어제 수집 프로그램을 잘못 고쳤네」: 12/19 서류 PC(2 · 3번)가 서류를 한 시간 내내 물어 시간당 550~640번 ·
-#   하루 2,900~6,000번에서 6번 막힘(12:15 · 14:14 · 15:25 · 22:15 · 23:10 · 12/20 06:10). 전에는 지난 명세서가 시간을 써서 저절로 느렸음.
-#   → 서류 PC 도 시간당 DOCS_HOUR_MAX 번에서 이번 차례를 끝내고(다음 시간에 이어서), 1분 몫은 DOCS_MIN_MAX(몰아 묻지 않게 고르게)
-# 12/20 08:37 대표님 「숫자만 낮춘다고 안정적인 게 아니다 — 과도하게 요청한 게 문제. 안정적으로 돌았던 수준까지만」:
-#   1번이 몇 주 막힘 없이 돈 값(시간 450 · 1분 20 · 하루 한도 10,000 하한)과 같게. 12/19 는 이 상한이 없어 시간 550~640번을 종일 냄
-DOCS_HOUR_MAX = 450
-DOCS_MIN_MAX = 20
-# 12/25 대표님: 2번(집)만 시간 250번으로 사흘 시험(11~15시 매시 450번 · 1분 7~8번 다섯 시간 뒤 15:34 막힘) — 여기 없는 PC 는 450 그대로.
-#   1분 몫은 시간 상한 ÷ 60 의 1.5배(250 → 6번)
-PC_HOUR_MAX = {"2": 250}
 # 12/22 대표님: 남는 시간 채우기(서류 보관 · 지난 명세서 · 전국 목록)는 PC 마다 하루 합 이 숫자까지만(법원 요청 수, 하루 장부로 셈) ·
 #   그날 막힌 적이 있으면 안 함 — 12/22 2번(집) 14:55 · 20:36 이 서류 보관을 직전 10분 매분 10번 쉬지 않고 하다 막혔음. 숫자는 여기 한 곳.
 EXTRA_DAY_MAX = 300
@@ -75,10 +58,6 @@ def pc_no() -> int:
     return {"docs": 2, "kapa": 3}.get(role, 1)  # 12/15 다른 창: AUCS_ROLE=kapa 도 3번
 
 
-def uncapped() -> bool:
-    return (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs"
-
-
 SITE_DAY_MAX = {"court": 10000}  # 12/14: 하한과 같게(처음 2,500)  # 시작 한도(하루 요청 수, 모든 수집기 합) — 사건 하나에 6~7번
 # 12/14 대표님: 막혔다고 한도를 크게 깎지 않음 — 하루 10,000번 아래로는 내리지 않음(12/13 하루에 6번 깎여 15,924 → 2,948)
 CAP_MIN, CAP_MAX = 10000, 20000
@@ -86,13 +65,13 @@ CAP_MIN, CAP_MAX = 10000, 20000
 # 11/20 대표님: 막혀도 1~2시간이면 풀림(법원 문의) — 너무 조심하지 말고, 막히면 조금만 낮춤(40% → 20%)
 GROW_AFTER_DAYS, GROW, SHRINK = 3, 1.2, 0.8
 SERVICE_HOURS = 18  # 법원 06:00~24:00
-# 막히면 쉬는 시간(11/4 저녁): 1시간 → 같은 날 또 막히면 2시간 → 4시간까지. 다시 시작할 때는 새 브라우저(새 세션)이고
-# 한도는 막힐 때마다 20% 낮춤(11/20). 법원 막힘은 IP 보다 세션(쿠키) 단위라는 다른 수집기의 실측을 따름.
-BLOCK_BASE_HOURS, BLOCK_MAX_HOURS = 2, 4
 LOGS = Path(__file__).resolve().parents[4] / "logs"
 # 11/21: 관리자 요청(5분 작업)으로 돈 전국 보관이 장부에 세계 표준시 「03」·「04」시로 적힘 — 프로세스 시계와
 # 상관없이 날짜 · 시간 몫 · 막힘 시각은 늘 한국 시각으로 셈(한국은 서머타임 없음).
 KST = timezone(timedelta(hours=9))
+
+
+_real_sleep = time.sleep
 
 
 def now_kst() -> datetime:
@@ -135,9 +114,6 @@ def roll(b: dict[str, Any], today: str, start_cap: int) -> dict[str, Any]:
     return {"date": today, "count": 0, "hours": {}, "cap": min(CAP_MAX, cap), "ok_days": ok, "blocked": False}
 
 
-DAILY_CHECK_HOURS = 24
-
-
 def read_until(text: str) -> datetime | None:
     """차단 기록의 「until 2026-11-10 09:00」 줄 → 그 시각. 없으면 None(순수 함수)."""
     for line in text.splitlines():
@@ -147,11 +123,6 @@ def read_until(text: str) -> datetime | None:
             except ValueError:
                 return None
     return None
-
-
-def pause_hours(blocks_today: int) -> int:
-    """그날 몇 번째 막힘인지 → 쉬는 시간(2·4시간)."""
-    return min(BLOCK_MAX_HOURS, BLOCK_BASE_HOURS * 2 ** max(0, blocks_today - 1))
 
 
 # 이 수집기 이름(단계별 요청 수) — 「court_docs --archive」처럼 모듈 이름과 -- 옵션
@@ -249,6 +220,154 @@ def record_block(site: str, why: str, what: str, status: Any, msg: str, extra: d
     print(f"   막힘 기록: {why} · {what} · 직전 1분마다 {row['per_min']} · 답 {row['msg'][:160]}", flush=True)
 
 
+_IP: dict[str, Any] = {}  # 바깥 주소 기억(IP_KEEP_SEC)
+
+
+def _pace_file() -> tuple[Path, dict[str, Any]]:
+    """이 PC 가 마지막으로 읽은 주소 단계 · 막힌 날 — DB 를 못 읽어도 지키려고."""
+    f = LOGS / "addr_pace.json"
+    try:
+        return f, dict(json.loads(f.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return f, {}
+
+
+def current_ip() -> str:
+    """지금 바깥 주소 — 못 알아내면 마지막으로 알던 주소(모른다고 단계 · 쉼이 풀리지 않게)."""
+    if not _IP or time.monotonic() - _IP["at"] > IP_KEEP_SEC:
+        if ip := public_ip():
+            _IP.update(ip=ip, at=time.monotonic())
+    return str(_IP.get("ip") or _pace_file()[1].get("last") or "?")
+
+
+def _pace_db(ip: str, day: str | None, stats: dict[str, Any] | None) -> tuple[int, date | None]:
+    """ops.addr_pace 의 그 주소 줄(없으면 만듦) — day 가 있으면 그날 요청 셈도 함께 적음."""
+    from psycopg.types.json import Jsonb
+
+    from aucs_workers.db import connect
+
+    with connect() as conn:
+        level, block = SEED.get(ip, (DEFAULT_LEVEL, None))
+        conn.execute(
+            "insert into ops.addr_pace (ip, level, last_block_date) values (%s, %s, %s) on conflict do nothing", (ip, level, block)
+        )
+        row = conn.execute(
+            """update ops.addr_pace set updated_at = now(),
+                      days = case when %s::jsonb is null then days else days || jsonb_build_object(%s::text, %s::jsonb) end
+               where ip = %s returning level, last_block_date""",
+            (Jsonb(stats) if stats else None, day or "", Jsonb(stats) if stats else None, ip),
+        ).fetchone()
+        conn.commit()
+    assert row is not None
+    return int(row[0]), row[1]
+
+
+def pace(ip: str | None = None, day: str | None = None, stats: dict[str, Any] | None = None) -> tuple[int, date | None]:
+    """그 주소(기본: 지금 주소)의 (단계, 마지막 막힌 날)."""
+    own = ip is None
+    ip = ip or current_ip()
+    f, known = _pace_file()
+    local = dict(known.get(ip) or {})
+    seed_level, seed_block = SEED.get(ip, (DEFAULT_LEVEL, None))
+    try:
+        level, block = _pace_db(ip, day, stats)
+    except Exception as e:  # noqa: BLE001 — DB 를 못 읽으면 이 PC 가 아는 값으로
+        print(f"   주소 단계를 DB 에서 못 읽음({type(e).__name__}) — 이 PC 값으로", flush=True)
+        level, block = int(local.get("level") or seed_level), None
+    mine = date.fromisoformat(local["block"]) if local.get("block") else None
+    block = max((d for d in (block, mine, seed_block) if d), default=None)
+    level = max(1, min(MAX_LEVEL, level))
+    known[ip] = {"level": level, "block": block.isoformat() if block else None}
+    if own:
+        known["last"] = ip
+    _save(f, known)
+    return level, block
+
+
+def resting(block: date | None) -> bool:
+    """막힌 날과 그 뒤 REST_DAYS 일 — 그 주소로 묻지 않음."""
+    return block is not None and now_kst().date() <= block + timedelta(days=REST_DAYS)
+
+
+def address_resting() -> bool:
+    return resting(pace()[1])
+
+
+def mark_address_block(what: str) -> None:
+    """법원 · KAPA 가 막음 → 이 PC 는 그날 끝(막힘 파일), 이 주소는 사흘 쉼 · 한 단계 내림(하루 한 번만)."""
+    ip = current_ip()
+    level, block = pace()
+    today = now_kst().date()
+    LOGS.mkdir(exist_ok=True)
+    _block_file("court").write_text(f"{now_kst():%Y-%m-%d %H:%M} {what}\nip {ip}\n", encoding="utf-8")
+    if block != today:
+        level = max(1, level - 1)
+    f, known = _pace_file()
+    known[ip] = {"level": level, "block": today.isoformat()}
+    _save(f, known)
+    try:
+        from aucs_workers.db import connect
+
+        with connect() as conn:
+            conn.execute(
+                """insert into ops.addr_pace as a (ip, level, last_block_date, note) values (%s, %s, %s, %s)
+                   on conflict (ip) do update set level = greatest(1, a.level - 1), clean_days = 0,
+                          last_block_date = excluded.last_block_date, note = excluded.note, updated_at = now()
+                   where a.last_block_date is distinct from excluded.last_block_date""",
+                (ip, level, today, what[:200]),
+            )
+            conn.commit()
+    except Exception as e:  # noqa: BLE001 — 이 PC 값(addr_pace.json)은 적혔으므로 이 PC 는 지킴
+        print(f"   주소 막힘을 DB 에 못 적음({type(e).__name__})", flush=True)
+    # 그날 막힘 수(수집 보고)
+    bf = _budget_file("court")
+    with _locked(bf):
+        try:
+            b = json.loads(bf.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        stats = b.get("addr", {}).get(ip)
+        if not stats:
+            return
+        stats["blocks"] = int(stats.get("blocks") or 0) + 1
+        _save(bf, b)
+    pace(day=b["date"], stats=stats)
+
+
+@contextmanager
+def _locked(f: Path) -> Iterator[None]:
+    """장부를 읽고 쓰는 동안 잠금 — 수집기 둘이 같은 차례를 잡아 간격이 겹치지 않게."""
+    LOGS.mkdir(exist_ok=True)
+    lock = f.with_suffix(".lock")
+    for _ in range(600):  # 30초 넘게 남은 잠금은 죽은 수집기의 것
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except (FileExistsError, PermissionError):
+            _real_sleep(0.05)
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _count(b: dict[str, Any], ip: str, level: int, at: datetime) -> dict[str, Any]:
+    """주소마다 그날 셈: 요청 수 · 1분 최대 · 그 속도가 이어진 가장 긴 분 · 그날 가장 높던 단계."""
+    a = b.setdefault("addr", {}).setdefault(ip, {"n": 0, "peak": 0, "run": 0, "lv": level, "blocks": 0})
+    minute = at.hour * 60 + at.minute
+    if a.get("min") != minute:
+        a["min"], a["min_n"] = minute, 0
+    a["min_n"] += 1
+    a["n"] += 1
+    a["lv"] = max(a["lv"], level)
+    if a["min_n"] > a["peak"]:
+        a.update(peak=a["min_n"], run=1, cur=1, top=minute)
+    elif a["min_n"] == a["peak"]:
+        a["cur"] = a["cur"] + 1 if a["top"] == minute - 1 else 1
+        a["top"], a["run"] = minute, max(a["run"], a["cur"])
+    return a
+
+
 class Polite:
     def __init__(
         self,
@@ -274,27 +393,14 @@ class Polite:
         self.step_max = int(step) if step and step.isdigit() else None
         if site:
             f = _block_file(site)
-            until = read_until(f.read_text(encoding="utf-8")) if f.exists() else None
-            if until is not None:
-                if now_kst() < until:
+            if f.exists():
+                until = read_until(f.read_text(encoding="utf-8"))
+                if until is not None and now_kst() < until:
                     raise Blocked(f"{site} 오래 막힘 — {until:%m-%d %H:%M} 까지 묻지 않음 ({f})")
-                # 지난 뒤 첫 요청이 하루 한 번의 확인(막혀 있으면 call 이 24시간 뒤로 다시 미룸)
-            elif f.exists():
-                at = datetime.fromtimestamp(f.stat().st_mtime, KST).replace(tzinfo=None)
-                hours = pause_hours(self._blocks_today())
-                if now_kst() - at < timedelta(hours=hours):
-                    raise Blocked(
-                        f"{site} 이 {at:%m-%d %H:%M} 에 막음 — {hours}시간 쉼 ({f} 를 지우면 다시 시작)"
-                    )
-
-    def _blocks_today(self) -> int:
-        if not SITE_DAY_MAX.get(self.site or ""):
-            return 1
-        try:
-            b = json.loads(_budget_file(self.site or "").read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            return 1
-        return int(b.get("blocks") or 1) if b.get("date") == now_kst().date().isoformat() else 1
+                if datetime.fromtimestamp(f.stat().st_mtime, KST).date() == now_kst().date():
+                    raise Blocked(f"{site} 이 오늘 막음 — 그날은 더 묻지 않음 ({f})")
+            if site == "court" and address_resting():
+                raise Blocked(f"{site} 이 막았던 주소 — 그날과 뒤 {REST_DAYS}일 쉼")
 
     def _j(self, n: float) -> float:
         return random.uniform(0, n) if self._jitter else 0.0
@@ -322,73 +428,49 @@ class Polite:
         """사이트 전체 하루 한도와 이번 시간 몫(수집기 여럿이 함께 씀)."""
         if not SITE_DAY_MAX.get(self.site or ""):
             return
-        f, b = self._load()
+        ip = current_ip()
+        level, block = pace()
+        if self.site == "court" and resting(block):
+            raise Blocked(f"{self.site} 이 막았던 주소 — 그날과 뒤 {REST_DAYS}일 쉼")
         court = what.rsplit(" ", 1)[0]  # 「의정부 28쪽」 → 의정부
-        if kind == "목록":  # 12/14 · 12/23: 목록 요청은 모든 수집기 합으로 20초에 한 쪽, 법원이 바뀌면 2분 쉼
-            gap = LIST_GAP_SEC if b.get("list_court") in (None, court) else COURT_REST_SEC
-            lw = gap - (time.time() - float(b.get("list_ts") or 0))
-            if lw > 0:
-                self._sleep(lw + self._j(1.0))
-                f, b = self._load()
-        # 수집기 여럿이 동시에 돌아도(매시 작업 + 5분마다 손님 요청) 법원 쪽에서 보면 간격이 지켜지게
-        wait = self.gap - (time.time() - float(b.get("last_ts") or 0))
-        if wait > 0:
-            self._sleep(wait)
+        with _locked(_budget_file(self.site or "")):
             f, b = self._load()
-        # 12/13: 1분 몫(두 PC 모두 — 2번 PC 도 하루 · 시간 한도는 없지만 몰아 묻지는 않음)
-        lim = MIN_MAX_AFTER_BLOCK if b.get("blocked") else MIN_MAX_ALL
-        if uncapped():
-            lim = min(lim, DOCS_MIN_MAX)
-        pc_max = PC_HOUR_MAX.get(str(pc_no()))
-        if pc_max:
-            lim = min(lim, pc_max * 3 // 120)
-        while b.get("min_k") == f"{now_kst():%H%M}" and int(b.get("min_n") or 0) >= lim:
-            self._sleep(61 - now_kst().second + self._j(2.0))
-            f, b = self._load()
-        mk = f"{now_kst():%H%M}"
-        if b.get("min_k") != mk:
-            b["min_k"], b["min_n"] = mk, 0
-        b["min_n"] = int(b.get("min_n") or 0) + 1
-        cap = int(b["cap"])
-        free = uncapped()
-        if b["count"] >= cap:  # 12/20: 서류 PC 도 하루 한도(10,000 하한)를 넘지 않음 — 12/19 는 한도 없이 돌았음
-            raise DailyLimitReached(f"{self.site} 하루 전체 한도 {cap}번")
-        hh = f"{now_kst():%H}"
-        if pc_max and b["hours"].get(hh, 0) >= pc_max:  # 맡은 일(docs · main)과 상관없이
-            raise DailyLimitReached(f"{self.site} {pc_no()}번 PC 이번 시간 {pc_max}번 — 다음 시간에 이어서")
-        while not self.hourly and not free and b["hours"].get(hh, 0) >= HOUR_MAX_ALL:
-            n = now_kst()
-            left = 3600 - n.minute * 60 - n.second + 5
-            print(
-                f"   {self.site} 이번 시간 {HOUR_MAX_ALL}번 다 씀 — {left // 60}분 쉬고 이어서",
-                flush=True,
-            )
-            self._sleep(left)
-            f, b = self._load()
-            hh = f"{now_kst():%H}"
-        if free and b["hours"].get(hh, 0) >= DOCS_HOUR_MAX:
-            raise DailyLimitReached(f"{self.site} 서류 PC 이번 시간 {DOCS_HOUR_MAX}번 — 다음 시간에 이어서")
-        if self.hourly and not free and b["hours"].get(hh, 0) >= hour_share(cap):
-            raise DailyLimitReached(
-                f"{self.site} 이번 시간 몫 {hour_share(cap)}번 — 다음 시간에 이어서"
-            )
-        b["count"] += 1
-        b["hours"][hh] = b["hours"].get(hh, 0) + 1
-        by = b.setdefault("by", {})  # 11/23: 단계별 요청 수(날마다 history 에 남음)
-        by[STEP] = by.get(STEP, 0) + 1
-        kinds = b.setdefault("kinds", {})  # 12/14: 그날 갈래별(목록 · 물건상세 · 서류 · 감정평가서)
-        kinds[kind] = kinds.get(kind, 0) + 1
-        mins = b.setdefault("mins", {})  # 12/14: 1분마다 단계 · 갈래별 — 최근 MIN_KEEP 분
-        mm = mins.setdefault(f"{now_kst():%H:%M}", {})
-        sk = f"{STEP} | {kind}"
-        mm[sk] = mm.get(sk, 0) + 1
-        for k in sorted(mins)[:-MIN_KEEP]:
-            mins.pop(k, None)
-        if kind == "목록":
-            b["list_ts"], b["list_court"] = time.time(), court
-        b["pc"] = f"{pc_no()}번 PC"
-        b["last_ts"] = time.time()
-        _save(f, b)
+            cap = int(b["cap"])
+            if b["count"] >= cap:  # 12/20: 어느 PC 도 하루 한도(10,000 하한)를 넘지 않음
+                raise DailyLimitReached(f"{self.site} 하루 전체 한도 {cap}번")
+            # 보낼 차례를 먼저 잡고(장부 last_ts) 잠금을 푼 뒤 그때까지 잠 — 수집기 여럿 합으로 60 ÷ 단계 초에 한 번
+            now = time.time()
+            last = float(b.get("last_ts") or 0)
+            slot = max(now, last + max(self.gap, 60 / level)) if last - now < 3600 else now
+            if kind == "목록" and b.get("list_court") not in (None, court):  # 법원이 바뀌면 2분 쉼
+                slot = max(slot, float(b.get("list_ts") or 0) + COURT_REST_SEC)
+            at = now_kst() + timedelta(seconds=slot - now)
+            hh = f"{at:%H}"
+            if self.hourly and b["hours"].get(hh, 0) >= hour_share(cap):
+                raise DailyLimitReached(
+                    f"{self.site} 이번 시간 몫 {hour_share(cap)}번 — 다음 시간에 이어서"
+                )
+            b["count"] += 1
+            b["hours"][hh] = b["hours"].get(hh, 0) + 1
+            by = b.setdefault("by", {})  # 11/23: 단계별 요청 수(날마다 history 에 남음)
+            by[STEP] = by.get(STEP, 0) + 1
+            kinds = b.setdefault("kinds", {})  # 12/14: 그날 갈래별(목록 · 물건상세 · 서류 · 감정평가서)
+            kinds[kind] = kinds.get(kind, 0) + 1
+            mins = b.setdefault("mins", {})  # 12/14: 1분마다 단계 · 갈래별 — 최근 MIN_KEEP 분
+            mm = mins.setdefault(f"{at:%H:%M}", {})
+            sk = f"{STEP} | {kind}"
+            mm[sk] = mm.get(sk, 0) + 1
+            for k in sorted(mins)[:-MIN_KEEP]:
+                mins.pop(k, None)
+            if kind == "목록":
+                b["list_ts"], b["list_court"] = slot, court
+            stats = _count(b, ip, level, at)
+            b["pc"] = f"{pc_no()}번 PC"
+            b["last_ts"] = slot
+            _save(f, b)
+        if slot > now:
+            self._sleep(slot - now)
+        pace(day=b["date"], stats=stats)
 
     def _shrink(self) -> int:
         """막힘 → 한도 20% 내리고 무사한 날 0부터(11/20 40% → 20%). 그날 센 수를 돌려줌."""
@@ -459,13 +541,10 @@ class Polite:
             LOGS.mkdir(exist_ok=True)
             bf = _block_file(self.site)
             line = f"{now_kst():%Y-%m-%d %H:%M} {what} (그날 {day_count}번째에 막힘)\n"
-            if ip := public_ip():  # 12/16: 막힌 때 주소 — 감정평가서가 주소가 바뀌었는지 봄(kapa_pdf.court_blocked_today)
-                line += f"ip {ip}\n"
-            if bf.exists() and read_until(bf.read_text(encoding="utf-8")) is not None:
-                # 오래 막힘 중의 확인도 막힘 → 하루 뒤에 다시 한 번만
-                nxt = now_kst() + timedelta(hours=DAILY_CHECK_HOURS)
-                line += f"until {nxt:%Y-%m-%d %H:%M}\n"
-            bf.write_text(line, encoding="utf-8")
+            if why == "법원 차단 답":
+                mark_address_block(what)  # 이 주소는 사흘 쉼 · 한 단계 내림
+            else:  # 차단 글이 없는 이상 응답 — 이 PC 만 그날 끝
+                bf.write_text(line, encoding="utf-8")
         raise Blocked(
             f"{what}: 응답 이상 (status {res.get('status')}) {str(res.get('msg', ''))[:120]}"
         )

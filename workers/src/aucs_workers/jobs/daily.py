@@ -77,14 +77,17 @@ def items_state(conn: psycopg.Connection) -> str:
 
 def docs_peer(conn: psycopg.Connection) -> bool:
     """물건 목록을 맡을 2번 PC(docs)가 켜져 있고 이 PC 와 다른 주소인가. 같은 주소면 나누지 않음(한 주소에 PC 하나)."""
+    from aucs_workers.collectors.polite import pace, resting
     from aucs_workers.pc_settings import hostname
 
-    return bool(conn.execute(
-        """select 1 from ops.pc_settings p where p.role = 'docs' and p.hostname <> %(me)s
+    rows = conn.execute(
+        """select p.last_ip from ops.pc_settings p where p.role = 'docs' and p.hostname <> %(me)s
              and p.last_seen_at > now() - make_interval(mins => %(m)s)
-             and p.last_ip is distinct from (select last_ip from ops.pc_settings where hostname = %(me)s) limit 1""",
+             and p.last_ip is distinct from (select last_ip from ops.pc_settings where hostname = %(me)s)""",
         {"me": hostname(), "m": PEER_ALIVE_MIN},
-    ).fetchone())  # fmt: skip
+    ).fetchall()  # fmt: skip
+    # 12/27: 막혀 쉬는 주소의 2번은 목록을 못 받으므로 없는 것으로 봄(3번이 이어 받음)
+    return any(not r[0] or not resting(pace(r[0])[1]) for r in rows)
 
 
 def decide(state: str, peer: bool) -> str:
@@ -158,6 +161,12 @@ def items_step(
 
 def main() -> None:
     from aucs_workers import daily_gate
+    from aucs_workers.jobs import addr_pace
+
+    try:  # 12/27: 아침 묶음 시작 때 사흘 무사한 주소를 한 단계 올림(실패해도 아침 묶음은 계속)
+        addr_pace.raise_levels()
+    except Exception as e:  # noqa: BLE001
+        print(f"   주소 단계 올리기 못 함({type(e).__name__})", flush=True)
 
     def release() -> None:
         if not daily_gate.daily_done():

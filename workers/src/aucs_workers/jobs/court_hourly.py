@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from aucs_workers.collectors.polite import EXTRA_DAY_MAX, SITE_DAY_MAX, Polite, hour_share
+from aucs_workers.collectors.polite import EXTRA_DAY_MAX, SITE_DAY_MAX, Polite, hour_share, pace
 
 LOCK = Path(__file__).resolve().parents[4] / "logs" / "court_hourly.lock"
 SERVICE = range(6, 24)  # 법원 06:00~24:00 (00~01시도 열리지만 하루 몫을 나누는 18시간에 맞춤)
@@ -288,8 +288,11 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     if kapa_resting():
         print("── 감정평가서: 오늘 쉼(막힘 · 한도 · 쉬는 시간) — 창 띄우지 않음", flush=True)
         return None, end
-    from aucs_workers.collectors.kapa_pdf import KAPA_START
+    from aucs_workers.collectors.kapa_pdf import KAPA_START, court_blocked_today
 
+    if court_blocked_today():  # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 그날 감정평가서를 받지 않음
+        print("── 감정평가서: 오늘 법원이 이 PC 를 막음 — 창 띄우지 않음", flush=True)
+        return None, end
     if (datetime.now().hour, datetime.now().minute) < (KAPA_START[0], 0):  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
         print(f"── 감정평가서: {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 띄우지 않음(AUCS_KAPA_START)", flush=True)
         return None, end
@@ -302,14 +305,10 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
             return None, end
     # 12/19 대표님 「캡차 풀었더니 창이 닫히고 새로 떴다」 · 1번에 창 두 개가 같은 사건을 겹쳐 받음 →
     #   한 PC 에 창 하나, 매시 닫지 않고 끝 시각(없으면 23:59)까지 한 창으로 계속. 떠 있으면 새로 띄우지 않음
-    from aucs_workers.collectors.kapa_pdf import court_stops_kapa, window_alive
+    from aucs_workers.collectors.kapa_pdf import window_alive
 
     if window_alive():
         print("── 감정평가서: 창이 이미 받는 중 — 새로 띄우지 않음", flush=True)
-        return None, end
-    # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 받지 않음(12/26: kapa 역할만 하루 한 번 예외) — 실제로 띄우기 직전에 봄
-    if court_stops_kapa():
-        print("── 감정평가서: 오늘 법원이 이 PC 를 막음 — 창 띄우지 않음", flush=True)
         return None, end
     hh, mm = KAPA_END if KAPA_END is not None else (23, 59)
     end = datetime.now().replace(hour=hh, minute=mm, second=0, microsecond=0)
@@ -552,7 +551,7 @@ def docs_main() -> None:
     if DOCS_PC_KAPA_ONLY:
         # 12/2 대표님 「쉬는 동안 법원 다른 정보 수집을 돌려 — 아깝잖아, 꽉 채우도록」
         print("── 감정평가서가 쉬는 중 — 그동안 법원 다른 서류(2번 PC)", flush=True)
-    # 11/26 대표님: 2번 PC 는 한도 · 시간 몫 없이 계속(polite.uncapped) — 다음 차례(매시 10분) 2분 전까지만
+    # 2번 PC 는 다음 차례(매시 10분) 2분 전까지만 — 속도는 주소 단계(12/27)
     end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=8)
     # 11/26 밤 지시 1126a: 매각물건명세서 원본 먼저 — 한 차례 최대 SPEC_MINUTES분, 남는 시간은 서류 보관
     print("── 명세서 원본(2번 PC)", flush=True)
@@ -650,7 +649,7 @@ def main() -> None:
         kapa, kapa_end = early if early is not None else start_kapa()
         # 12/14: 한 시간에 실제로 묻는 수는 300~450번 — 시간 몫(하루 한도 ÷ 18 = 885)을 다 쓰려다 2시간 넘게 돌아
         #   다음 차례가 건너뛰었음(12/12 · 12/14). 한 시간 안에 끝나게 PC1_HOUR_SHARE 까지만
-        share = min(hour_share(_cap()), PC1_HOUR_SHARE)
+        share = min(hour_share(_cap()), PC1_HOUR_SHARE, pace()[0] * 55)  # 12/27: 주소 단계로 한 시간에 끝낼 만큼
         # 11/18: 새 사건이 없으면 그 몫(40)을 첫 바퀴로 → 첫 바퀴도 끝났으면 둘 다 서류 보관(현황조사서)으로(11/12)
         new_spare = 0 if _new_left() else 25
         soon_spare = 0 if _soon_left() else 25
