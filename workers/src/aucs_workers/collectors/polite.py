@@ -34,12 +34,9 @@ FETCH_TRIES, FETCH_WAIT_SEC = 3, 60.0
 # 12/23 대표님: 목록은 법원 하나를 다 넘기면 COURT_REST_SEC 쉬고 다음 법원(모든 수집기 합 — 장부 list_ts · list_court)
 COURT_REST_SEC = 120.0
 # 12/27 대표님: 막히는 까닭은 늘 요청이 많아서 — 주소마다 1분 속도 단계(요청 사이 60 ÷ 단계 초). 기록된 막힘 8번의 직전 1분은
-#   모두 7~12번. 막히면 그날만 쉬고 한 단계 내림. SEED 는 이주 0106 과 같은 처음 값(DB 를 못 읽을 때도 지킴).
+#   모두 7~12번. 막히면 그날만 쉬고 한 단계 내림. SEED 는 단계 처음 값만 — 막힌 날은 DB 와 실제로 막힌 기록에서만.
 DEFAULT_LEVEL, MAX_LEVEL = 3, 4
-SEED: dict[str, tuple[int, date | None]] = {
-    "222.117.242.156": (3, None),
-    "125.178.70.62": (2, None),
-}
+SEED: dict[str, int] = {"222.117.242.156": 3, "125.178.70.62": 2}
 IP_KEEP_SEC = 600
 MIN_KEEP = 15  # 1분마다 요청 수를 최근 15분 남김(막혔을 때 직전 10분을 봄)
 BLOCK_LOG = "court_block_history.jsonl"  # 막힐 때마다 한 줄 — 답 원문 · 직전 10분 · 함께 돈 작업
@@ -247,7 +244,7 @@ def _pace_db(ip: str, day: str | None, stats: dict[str, Any] | None) -> tuple[in
     from aucs_workers.db import connect
 
     with connect() as conn:
-        level, block = SEED.get(ip, (DEFAULT_LEVEL, None))
+        level, block = SEED.get(ip, DEFAULT_LEVEL), None
         conn.execute(
             "insert into ops.addr_pace (ip, level, last_block_date) values (%s, %s, %s) on conflict do nothing", (ip, level, block)
         )
@@ -268,14 +265,14 @@ def pace(ip: str | None = None, day: str | None = None, stats: dict[str, Any] | 
     ip = ip or current_ip()
     f, known = _pace_file()
     local = dict(known.get(ip) or {})
-    seed_level, seed_block = SEED.get(ip, (DEFAULT_LEVEL, None))
+    seed_level = SEED.get(ip, DEFAULT_LEVEL)
     try:
         level, block = _pace_db(ip, day, stats)
     except Exception as e:  # noqa: BLE001 — DB 를 못 읽으면 이 PC 가 아는 값으로
         print(f"   주소 단계를 DB 에서 못 읽음({type(e).__name__}) — 이 PC 값으로", flush=True)
         level, block = int(local.get("level") or seed_level), None
     mine = date.fromisoformat(local["block"]) if local.get("block") else None
-    block = max((d for d in (block, mine, seed_block) if d), default=None)
+    block = max((d for d in (block, mine) if d), default=None)
     level = max(1, min(MAX_LEVEL, level))
     known[ip] = {"level": level, "block": block.isoformat() if block else None}
     if own:

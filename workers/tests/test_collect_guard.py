@@ -310,3 +310,31 @@ def test_level_only_rises_after_three_clean_days_and_never_above_4() -> None:
     root = Path(m.__file__).resolve().parents[1]
     ups = [f.name for f in root.rglob("*.py") if re.search(r"set level = (?!greatest)", f.read_text(encoding="utf-8"))]
     assert ups == ["addr_pace.py"] and m.MAX_LEVEL == 4
+
+
+def test_tests_never_reach_the_real_db() -> None:
+    # 12/27: 시험이 운영 DB 에 가짜 주소(1.1.1.1)를 1번 PC 이름 · 주소 줄로 남겼음
+    from aucs_workers import db
+
+    assert os.environ["DATABASE_URL"] == ""
+    with pytest.raises(RuntimeError):
+        db.connect()
+
+
+def test_past_block_date_in_local_file_does_not_stop_today(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _t, sleep = _clock(monkeypatch, tmp_path)  # 오늘 = 2026-12-27
+    (tmp_path / "addr_pace.json").write_text('{"1.1.1.1": {"level": 2, "block": "2026-12-26"}}', encoding="utf-8")
+    assert not m.address_resting()
+    Polite(sleep=sleep, jitter=False, hourly=False).call(lambda: {"ok": True}, "2026타경1 문건송달")
+
+
+def test_block_reason_tells_blocked_pc_from_resting_address(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from aucs_workers.collectors import kapa_pdf
+
+    _clock(monkeypatch, tmp_path)
+    monkeypatch.setattr(kapa_pdf, "COURT_BLOCKED", tmp_path / "court_blocked.txt")
+    assert kapa_pdf.court_block_why() == ""
+    (tmp_path / "addr_pace.json").write_text('{"1.1.1.1": {"block": "2026-12-27"}}', encoding="utf-8")
+    assert kapa_pdf.court_block_why().startswith("쉼")
+    (tmp_path / "court_blocked.txt").write_text("x", encoding="utf-8")
+    assert kapa_pdf.court_block_why().startswith("막힘")

@@ -489,11 +489,18 @@ COURT_BLOCKED = Path(__file__).resolve().parents[4] / "logs" / "court_blocked.tx
 _NOW_IP: str | None = None  # 12/20: 쓰지 않음(막힌 날은 주소와 상관없이 쉼) — 남은 참조 대비
 
 
-def court_blocked_today() -> bool:
-    """12/13: 법원이 오늘 이 PC 를 막았으면 감정평가서는 그날 멈춤(12/20: 인터넷을 바꿔도). 12/27: 이 주소가 막혀 쉬는 중이어도."""
+def court_block_why() -> str:
+    """오늘 감정평가서를 법원 때문에 멈추는 까닭(없으면 빈 글) — 「막힘」(이 PC 가 막힘)과 「쉼」(주소의 오늘 막힘 기록)을 가름."""
     if COURT_BLOCKED.exists() and date.fromtimestamp(COURT_BLOCKED.stat().st_mtime) == date.today():
-        return True
-    return address_resting()
+        return "막힘: 오늘 법원이 이 PC 를 막음"
+    if address_resting():
+        return "쉼: 이 인터넷 주소에 오늘 막힘 기록이 있어 쉼(이 PC 에 남은 막힘은 없음)"
+    return ""
+
+
+def court_blocked_today() -> bool:
+    """12/13: 법원이 오늘 이 PC 를 막았으면 감정평가서는 그날 멈춤(12/20: 인터넷을 바꿔도). 12/27: 이 주소가 오늘 막혔어도."""
+    return bool(court_block_why())
 
 
 def no_appraisal(page: Any, final: bool = False) -> bool:
@@ -560,7 +567,7 @@ def open_and_catch(
         kapa.append(f"  console {msg.type}: {str(msg.text)[:160]}")
 
     if court_blocked_today():
-        raise KapaBlocked("법원이 오늘 막음(court_blocked)", False)
+        raise KapaBlocked(court_block_why(), False)
     pid = f"aucsAeeWevl{n}"
     none = False
     alerts: list[str] = []  # 12/5: 막힘 글이 알림 창(alert)으로만 올 때 — 화면 글에 없어 못 알아봤음
@@ -880,8 +887,8 @@ def main() -> None:
             return
         BLOCKED.unlink(missing_ok=True)  # 지난날 막힘 — 오늘은 다시(11/29 대표님)
     if court_blocked_today() and not (a.probe or a.case):
-        print(f"법원이 오늘 이 PC 를 막음 — 감정평가서는 내일 다시({COURT_BLOCKED})")
-        log_assist(a.assist, "법원이 오늘 막음 — 시작 안 함")
+        print(f"{court_block_why()} — 감정평가서는 내일 다시")
+        log_assist(a.assist, f"{court_block_why()} — 시작 안 함")
         return
     budget = load_budget(today)
     until = max(float(budget.get("rest_until") or 0), float(budget.get("break_until") or 0))

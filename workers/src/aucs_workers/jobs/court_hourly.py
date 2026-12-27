@@ -288,10 +288,10 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     if kapa_resting():
         print("── 감정평가서: 오늘 쉼(막힘 · 한도 · 쉬는 시간) — 창 띄우지 않음", flush=True)
         return None, end
-    from aucs_workers.collectors.kapa_pdf import KAPA_START, court_blocked_today
+    from aucs_workers.collectors.kapa_pdf import KAPA_START, court_block_why
 
-    if court_blocked_today():  # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 그날 감정평가서를 받지 않음
-        print("── 감정평가서: 오늘 법원이 이 PC 를 막음 — 창 띄우지 않음", flush=True)
+    if why := court_block_why():  # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 그날 감정평가서를 받지 않음
+        print(f"── 감정평가서: {why} — 창 띄우지 않음", flush=True)
         return None, end
     if (datetime.now().hour, datetime.now().minute) < (KAPA_START[0], 0):  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
         print(f"── 감정평가서: {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 띄우지 않음(AUCS_KAPA_START)", flush=True)
