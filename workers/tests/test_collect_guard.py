@@ -268,7 +268,7 @@ def test_no_way_to_ask_same_address_again_after_block(tmp_path, monkeypatch, msg
             p.call(lambda: {"ok": True, "msg": msg}, "2026타경1 문건송달")
     asked: list[int] = []
     day0 = m.now_kst()
-    for hours in (0, 3, 5, 24, 48, 72):  # 2 · 4시간 뒤에도, 사흘 안에도
+    for hours in (0, 3, 5, 16):  # 2 · 4시간 뒤에도 그날(23시까지)은
         monkeypatch.setattr(m, "now_kst", lambda h=hours: day0 + timedelta(hours=h))
         (tmp_path / "court_blocked.txt").unlink(missing_ok=True)  # 막힘 파일을 지워도
         with pytest.raises(m.Blocked):
@@ -277,9 +277,10 @@ def test_no_way_to_ask_same_address_again_after_block(tmp_path, monkeypatch, msg
             Polite(sleep=sleep)
         assert kapa_pdf.court_blocked_today()
     assert not asked
-    monkeypatch.setattr(m, "now_kst", lambda: day0 + timedelta(days=4))  # 사흘 쉰 뒤
+    monkeypatch.setattr(m, "now_kst", lambda: day0 + timedelta(days=1))  # 12/27: 어제 막힘 → 오늘은 다시 물음
     assert m.pace()[0] == 2  # 한 단계 내려감
-    Polite(sleep=sleep)
+    Polite(sleep=sleep, jitter=False, hourly=False).call(lambda: asked.append(1) or {"ok": True}, "2026타경2 문건송달")
+    assert asked == [1]
 
 
 def test_block_file_of_today_stops_on_any_internet(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]

@@ -2,8 +2,8 @@
 
 11/4 법원이 집 IP 를 「비정상 IP」로 막음 → 더 느리고 적게:
 - 요청 사이 2.5초 + 0~1초 흔들림, 사건 사이 6초 + 0~3초 (줄이지 않음)
-- 12/27 대표님: 법원 요청 사이 = 60 ÷ 그 주소(공인 IP) 단계 초(ops.addr_pace, 새 주소 3 · 최대 4). 막히면 그날 끝 +
-  사흘 쉼 · 한 단계 내림, 사흘 무사하면 올림(jobs/addr_pace). 1분 20 · 시간 450 · 목록 20초 · 2·4시간 쉼은 이것이 대신함
+- 12/27 대표님: 법원 요청 사이 = 60 ÷ 그 주소(공인 IP) 단계 초(ops.addr_pace, 새 주소 3 · 최대 4). 막히면 그날 끝 ·
+  다음 날 한 단계 내려 다시, 사흘 무사하면 올림(jobs/addr_pace). 1분 20 · 시간 450 · 목록 20초 · 2·4시간 쉼은 이것이 대신함
 - 법원 전체 하루 요청 한도(모든 수집기 합): logs/court_budget.json 에 그날 센 수를 함께 씀
 - 11/4 저녁 「하루 종일 고르게」: 한도를 법원 서비스 시간(06~24시, 18시간)으로 나눠 시간마다 몫만 씀
   (아침 목록 수집처럼 한 번에 끝내야 하는 것은 hourly=False). 한도는 고정이 아님 —
@@ -34,11 +34,11 @@ FETCH_TRIES, FETCH_WAIT_SEC = 3, 60.0
 # 12/23 대표님: 목록은 법원 하나를 다 넘기면 COURT_REST_SEC 쉬고 다음 법원(모든 수집기 합 — 장부 list_ts · list_court)
 COURT_REST_SEC = 120.0
 # 12/27 대표님: 막히는 까닭은 늘 요청이 많아서 — 주소마다 1분 속도 단계(요청 사이 60 ÷ 단계 초). 기록된 막힘 8번의 직전 1분은
-#   모두 7~12번. 막히면 그날 + REST_DAYS 일 쉬고 한 단계 내림. SEED 는 이주 0106 과 같은 처음 값(DB 를 못 읽을 때도 지킴).
-DEFAULT_LEVEL, MAX_LEVEL, REST_DAYS = 3, 4, 3
+#   모두 7~12번. 막히면 그날만 쉬고 한 단계 내림. SEED 는 이주 0106 과 같은 처음 값(DB 를 못 읽을 때도 지킴).
+DEFAULT_LEVEL, MAX_LEVEL = 3, 4
 SEED: dict[str, tuple[int, date | None]] = {
     "222.117.242.156": (3, None),
-    "125.178.70.62": (2, date(2026, 12, 26)),
+    "125.178.70.62": (2, None),
 }
 IP_KEEP_SEC = 600
 MIN_KEEP = 15  # 1분마다 요청 수를 최근 15분 남김(막혔을 때 직전 10분을 봄)
@@ -285,8 +285,8 @@ def pace(ip: str | None = None, day: str | None = None, stats: dict[str, Any] | 
 
 
 def resting(block: date | None) -> bool:
-    """막힌 날과 그 뒤 REST_DAYS 일 — 그 주소로 묻지 않음."""
-    return block is not None and now_kst().date() <= block + timedelta(days=REST_DAYS)
+    """막힌 그날(한국 날짜)만 — 그 주소로 묻지 않음(12/27 대표님: 다음 날은 한 단계 내려 다시)."""
+    return block is not None and block >= now_kst().date()
 
 
 def address_resting() -> bool:
@@ -294,7 +294,7 @@ def address_resting() -> bool:
 
 
 def mark_address_block(what: str) -> None:
-    """법원 · KAPA 가 막음 → 이 PC 는 그날 끝(막힘 파일), 이 주소는 사흘 쉼 · 한 단계 내림(하루 한 번만)."""
+    """법원 · KAPA 가 막음 → 이 PC 는 그날 끝(막힘 파일), 이 주소도 그날 끝 · 한 단계 내림(하루 한 번만)."""
     ip = current_ip()
     level, block = pace()
     today = now_kst().date()
@@ -400,7 +400,7 @@ class Polite:
                 if datetime.fromtimestamp(f.stat().st_mtime, KST).date() == now_kst().date():
                     raise Blocked(f"{site} 이 오늘 막음 — 그날은 더 묻지 않음 ({f})")
             if site == "court" and address_resting():
-                raise Blocked(f"{site} 이 막았던 주소 — 그날과 뒤 {REST_DAYS}일 쉼")
+                raise Blocked(f"{site} 이 오늘 막은 주소 — 내일 다시")
 
     def _j(self, n: float) -> float:
         return random.uniform(0, n) if self._jitter else 0.0
@@ -431,7 +431,7 @@ class Polite:
         ip = current_ip()
         level, block = pace()
         if self.site == "court" and resting(block):
-            raise Blocked(f"{self.site} 이 막았던 주소 — 그날과 뒤 {REST_DAYS}일 쉼")
+            raise Blocked(f"{self.site} 이 오늘 막은 주소 — 내일 다시")
         court = what.rsplit(" ", 1)[0]  # 「의정부 28쪽」 → 의정부
         with _locked(_budget_file(self.site or "")):
             f, b = self._load()
@@ -542,7 +542,7 @@ class Polite:
             bf = _block_file(self.site)
             line = f"{now_kst():%Y-%m-%d %H:%M} {what} (그날 {day_count}번째에 막힘)\n"
             if why == "법원 차단 답":
-                mark_address_block(what)  # 이 주소는 사흘 쉼 · 한 단계 내림
+                mark_address_block(what)  # 이 주소는 그날 끝 · 한 단계 내림
             else:  # 차단 글이 없는 이상 응답 — 이 PC 만 그날 끝
                 bf.write_text(line, encoding="utf-8")
         raise Blocked(
