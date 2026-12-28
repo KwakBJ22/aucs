@@ -27,6 +27,7 @@ const FAILED = path.join(here, "failed");
 const ITEM = JSON.parse(readFileSync(path.join(here, "fixtures", "item.json"), "utf8"));
 const EMAIL = "lifeline@aucs.test";
 const STEP = 8_000;
+const LOAD = 30_000; // 갓 올린 무대는 첫 접속이 8초를 넘기도 함(12/28) — 화면 열기 · 사진만 넉넉히
 
 // ── 가짜 로그인(aal2, 1시간 유효) ──
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -340,6 +341,7 @@ async function runOne(p, i) {
     );
   const page = await ctx.newPage();
   page.setDefaultTimeout(STEP);
+  page.setDefaultNavigationTimeout(LOAD);
   const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
   const t0 = Date.now();
@@ -357,8 +359,11 @@ async function runOne(p, i) {
   if (why) {
     failed[i] = true;
     mkdirSync(FAILED, { recursive: true });
-    await page.screenshot({ path: path.join(FAILED, `${p.name}.png`) }).catch(() => {});
-    lines[i] = `  ✗ ${p.name} (${sec}초) — ${why}`;
+    let noShot = "";
+    await page
+      .screenshot({ path: path.join(FAILED, `${p.name}.png`), timeout: LOAD })
+      .catch((e) => (noShot = ` (사진도 못 찍음: ${String(e?.message ?? e).split("\n")[0]})`));
+    lines[i] = `  ✗ ${p.name} (${sec}초) — ${why}${noShot}`;
   } else lines[i] = `  ✓ ${p.name} (${sec}초)`;
   await ctx.close();
 }
