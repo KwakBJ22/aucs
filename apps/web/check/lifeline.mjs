@@ -324,7 +324,7 @@ const headers = process.env.LIFELINE_BYPASS
 const POOL = Math.max(1, Number(process.env.LIFELINE_POOL ?? 3));
 const lines = new Array(PATHS.length);
 const failed = new Array(PATHS.length).fill(false);
-async function runOne(p, i) {
+async function runOne(p, i, again = false) {
   const ctx = await browser.newContext({ ...p.dev, locale: "ko-KR", extraHTTPHeaders: headers });
   const hit = {};
   await wire(ctx, hit);
@@ -344,6 +344,16 @@ async function runOne(p, i) {
   page.setDefaultNavigationTimeout(LOAD);
   const errs = [];
   page.on("pageerror", (e) => errs.push(e.message));
+  // 12/28: 화면 열기가 30초를 넘겨 멈출 때 무엇이 안 끝났는지 남김(정적 파일 멈춤 원인 찾기)
+  const open = new Set();
+  const bad = [];
+  const name = (r) => new URL(r.url()).pathname;
+  page.on("request", (r) => open.add(r));
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => {
+    open.delete(r);
+    bad.push(`${name(r)} ${r.failure()?.errorText}`);
+  });
   const t0 = Date.now();
   let why = "";
   try {
@@ -356,6 +366,19 @@ async function runOne(p, i) {
     if (errs.length) why += ` (화면 오류: ${errs[0]})`;
   }
   const sec = ((Date.now() - t0) / 1000).toFixed(1);
+  // 12/28: 화면 파일(/_next/static)을 받다 끊기거나 멈춘 때만 한 번 더 — 화면 자체의 탈은 그대로 빨강.
+  //   원인(이 PC 인터넷인지 Vercel 인지)은 아직 모름 · 결제 단추가 열린 것은 다시 하지 않음
+  const stat = (r) => name(r).startsWith("/_next/static/");
+  const netTrouble =
+    bad.some((b) =>
+      /^\/_next\/static\/\S+ net::ERR_(CONNECTION|NETWORK|HTTP2|TIMED_OUT)/.test(b),
+    ) ||
+    (why.includes("Timeout") && [...open].some(stat));
+  if (why && !again && netTrouble && !why.includes("결제 단추")) {
+    console.log(`  … ${p.name}: 화면 파일 받기가 끊겨 한 번 더`);
+    await ctx.close();
+    return runOne(p, i, true);
+  }
   if (why) {
     failed[i] = true;
     mkdirSync(FAILED, { recursive: true });
@@ -364,7 +387,10 @@ async function runOne(p, i) {
       .screenshot({ path: path.join(FAILED, `${p.name}.png`), timeout: LOAD })
       .catch((e) => (noShot = ` (사진도 못 찍음: ${String(e?.message ?? e).split("\n")[0]})`));
     lines[i] = `  ✗ ${p.name} (${sec}초) — ${why}${noShot}`;
-  } else lines[i] = `  ✓ ${p.name} (${sec}초)`;
+    if (open.size)
+      lines[i] += `\n      안 끝난 요청: ${[...open].slice(0, 8).map(name).join(" · ")}`;
+    if (bad.length) lines[i] += `\n      끊긴 요청: ${bad.slice(0, 5).join(" · ")}`;
+  } else lines[i] = `  ✓ ${p.name} (${sec}초${again ? " · 두 번째에" : ""})`;
   await ctx.close();
 }
 let next = 0;
