@@ -41,6 +41,29 @@
   max-width: 100%;
   overflow-x: auto;
 }
+/* 수집 PC 상태(12/28): 항목 칸 + PC 셋 — 휴대폰에서도 옆으로 밀지 않고 보이게 */
+.adm-body .adm-pcs {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+.adm-pcs th,
+.adm-pcs td {
+  padding: 8px 4px;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.adm-pcs tbody tr:nth-child(odd) {
+  background: var(--panel);
+}
+.adm-pcs .chip {
+  display: inline-block;
+  white-space: normal;
+  margin-bottom: 4px;
+}
 .adm-body summary,
 .adm-row > span {
   min-width: 0;

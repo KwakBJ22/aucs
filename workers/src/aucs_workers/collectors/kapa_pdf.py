@@ -33,6 +33,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from aucs_workers import pc_status
 from aucs_workers.collectors import kapa_queue
 from aucs_workers.collectors.appraisal_folder import upload
 from aucs_workers.collectors.browser import launch_chrome, save_data
@@ -415,6 +416,7 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
             return True
         page.wait_for_timeout(500)
     CAPTCHAS.append(time.time())
+    pc_status.report("캡차 기다림")
     try:
         page.screenshot(path=str(ASSIST_LOG.with_name(f"kapa_captcha_{n}.png")))
     except Exception:  # noqa: BLE001
@@ -1000,6 +1002,7 @@ def main() -> None:
                         budget["work_since"] = budget["work_last"] = time.time()
                     if a.assist:
                         ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
+                    pc_status.report("받는 중", budget)
                     tries += 1
                     case_down0 = DOWN[0]
                     try:
@@ -1195,6 +1198,7 @@ def main() -> None:
                         conn.rollback()
                 if a.assist:
                     ASSIST_LOCK.unlink(missing_ok=True)
+                pc_status.report(budget=budget)  # 창이 닫힐 때
                 if probe is not None:
                     PROBE_LOG.parent.mkdir(exist_ok=True)
                     PROBE_LOG.write_text("\n".join(probe), encoding="utf-8")

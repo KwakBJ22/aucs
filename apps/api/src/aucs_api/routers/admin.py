@@ -47,7 +47,7 @@ def get_screen(
     if menu == "jobs":
         return _together(
             jobs=(admin_ops.jobs,), errors=(admin_ops.errors,), collect=(admin_ops.collect,),
-            reports=(admin_ops.reports,),
+            reports=(admin_ops.reports,), pcs=(admin_ops.pc_status,),
         )
     if menu == "review":
         return _together(review=(admin_ops.review,), hidden=(admin_ops.hidden_items,))

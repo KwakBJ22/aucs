@@ -65,6 +65,33 @@ export type Collect = {
   block: { started_at: string; job_id: string; message: string } | null;
 };
 // 11/29: 수집 보고 — 1번 PC 가 매일 아침(어제 받은 것 · 오늘 받을 것) · 밤(오늘 받은 것)에 씀
+// 12/28: 수집 상태표 — PC 마다 한 줄(뷰 ops.collect_status)
+export type PcStatus = {
+  hostname: string;
+  pc: number | null;
+  role: string | null;
+  kapa_on_today: boolean;
+  docs_on: boolean;
+  last_seen_at: string | null;
+  last_rev: string | null;
+  last_ip: string | null;
+  level: number;
+  blocked_today: boolean;
+  req_today: number;
+  peak_min: number;
+  warn_hotspot_ip: boolean;
+  warn_same_ip: boolean;
+  kapa_today: number | null;
+  kapa_3day: number | null;
+  kapa_cap: number | null;
+  kapa_state: string;
+  queue_n: number | null;
+  queue_mb: number | string | null;
+  ssid: string | null;
+  is_hotspot: boolean | null;
+  ocr_left: number | null;
+  state_at: string | null;
+};
 export type CollectReport = {
   day: string;
   kind: "morning" | "night";
@@ -352,7 +379,13 @@ export type PredictScreen = {
   factors: PredictFactor[];
 };
 export type Screens = {
-  jobs: { jobs: Jobs; errors: ErrorRow[]; collect: Collect | null; reports?: CollectReport[] };
+  jobs: {
+    jobs: Jobs;
+    errors: ErrorRow[];
+    collect: Collect | null;
+    reports?: CollectReport[];
+    pcs?: PcStatus[];
+  };
   review: {
     review: Review;
     hidden: { item_id: string; address: string | null; sale_date: string | null }[];

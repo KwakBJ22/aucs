@@ -85,3 +85,17 @@ def test_cron_needs_secret(monkeypatch) -> None:
     assert client.get("/cron/notify", headers={"Authorization": "Bearer no"}).status_code == 401
     r = client.get("/cron/notify?morning=true", headers={"Authorization": "Bearer s3"})
     assert r.json()["result"] == "morning=True"
+
+
+def test_admin_jobs_screen_has_pc_status(monkeypatch) -> None:
+    from aucs_api.auth.admin import Admin, admin_login
+    from aucs_api.services import admin_ops
+
+    for name in ("jobs", "errors", "collect", "reports"):
+        monkeypatch.setattr(admin_ops, name, lambda: [])
+    monkeypatch.setattr(admin_ops, "pc_status", lambda: [{"pc": 1}])
+    try:
+        app.dependency_overrides[admin_login] = lambda: Admin("u", "operator", True)
+        assert client.get("/admin/screen/jobs").json()["pcs"] == [{"pc": 1}]
+    finally:
+        app.dependency_overrides.clear()

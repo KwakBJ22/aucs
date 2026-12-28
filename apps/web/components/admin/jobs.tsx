@@ -9,6 +9,7 @@ import {
   type CollectReport,
   type ErrorRow,
   type Jobs,
+  type PcStatus,
 } from "@/lib/api/admin";
 import { copy } from "@/lib/copy.ko";
 import { errText, useAdmin, when } from "./ctx";
@@ -22,6 +23,7 @@ export function JobsView() {
   const [errs, setErrs] = useState<ErrorRow[]>([]);
   const [col, setCol] = useState<Collect | null>(null);
   const [reps, setReps] = useState<CollectReport[]>([]);
+  const [pcs, setPcs] = useState<PcStatus[]>([]);
   const [pick, setPick] = useState("daily");
   const load = useCallback(() => {
     adminApi
@@ -31,6 +33,7 @@ export function JobsView() {
         setErrs(x.errors);
         setCol(x.collect);
         setReps(x.reports ?? []);
+        setPcs(x.pcs ?? []);
       })
       .catch((e) => say(errText(e)));
   }, [token, say]);
@@ -44,6 +47,7 @@ export function JobsView() {
   const op = can("operator");
   return (
     <>
+      {pcs.length > 0 && <PcTable pcs={pcs} />}
       {reps.length > 0 && <ReportsView r={reps} />}
       {col && <CollectView c={col} />}
       {op && (
@@ -146,6 +150,68 @@ export function JobsView() {
         ))}
       </section>
     </>
+  );
+}
+
+// 12/28 대표님: PC · 주소를 한눈에 — 휴대폰에서도 보이게 PC 가 칸, 항목이 줄
+function PcTable({ pcs }: { pcs: PcStatus[] }) {
+  const s = t.pcTable;
+  const n = (v: number | null) => (v == null ? s.none : v.toLocaleString("ko-KR"));
+  const rows: [string, (p: PcStatus) => React.ReactNode][] = [
+    [
+      s.warn,
+      (p) => (
+        <>
+          {p.warn_hotspot_ip && <span className="chip red">{s.warnHotspot}</span>}
+          {p.warn_same_ip && <span className="chip red">{s.warnSameIp}</span>}
+          {p.blocked_today && <span className="chip red">{s.blocked}</span>}
+          {!p.warn_hotspot_ip && !p.warn_same_ip && !p.blocked_today && s.none}
+        </>
+      ),
+    ],
+    [s.role, (p) => p.role ?? s.none],
+    [s.docs, (p) => (p.docs_on ? s.on : s.off)],
+    [s.kapa, (p) => p.kapa_state],
+    [s.got, (p) => `${n(p.kapa_today)} / ${n(p.kapa_cap)}`],
+    [s.got3, (p) => n(p.kapa_3day)],
+    [s.req, (p) => s.reqLine(p.req_today, p.peak_min)],
+    [s.level, (p) => p.level],
+    [s.ip, (p) => p.last_ip ?? s.none],
+    [
+      s.wifi,
+      (p) =>
+        p.is_hotspot == null ? s.none : `${p.ssid ?? s.noName}${p.is_hotspot ? s.hotspot : ""}`,
+    ],
+    [s.queue, (p) => (p.queue_n == null ? s.none : s.queueLine(p.queue_n, Number(p.queue_mb)))],
+    [s.ocr, (p) => n(p.ocr_left)],
+    [s.seen, (p) => when(p.last_seen_at)],
+    [s.stateAt, (p) => when(p.state_at)],
+    [s.rev, (p) => p.last_rev ?? s.none],
+  ];
+  return (
+    <section className="section">
+      <h2>{s.title}</h2>
+      <table className="adm-pcs">
+        <thead>
+          <tr>
+            <th />
+            {pcs.map((p) => (
+              <th key={p.hostname}>{p.pc ? s.pc(p.pc) : p.hostname}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([head, cell]) => (
+            <tr key={head}>
+              <th>{head}</th>
+              {pcs.map((p) => (
+                <td key={p.hostname}>{cell(p)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

@@ -306,6 +306,15 @@ def reports() -> list[dict[str, Any]]:
         return []
 
 
+def pc_status() -> list[dict[str, Any]]:
+    """수집 상태표(12/28 대표님) — PC 마다 한 줄(뷰 ops.collect_status). 이주 0107 전이거나 못 읽으면 빈 목록."""
+    try:
+        with connect() as c:
+            return c.execute("select * from ops.collect_status").fetchall()
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def collect() -> dict[str, Any] | None:
     """밀린 자료(남은 양 · 24시간 받은 양) · PC 상태 · 최근 법원 막힘 — 못 읽으면 None(화면의 다른 칸은 그대로)."""
     try:

@@ -138,6 +138,9 @@ def gate(job: str) -> int:
 
         kapa_queue.flush_if_any()
         appraisal_reread.hourly()  # 1번 와이파이: 글자 인식 다시 읽기 20분(법원 요청 0번)
+        from aucs_workers import pc_status
+
+        pc_status.report(count_ocr=True)  # 12/28: 쉬는 PC(off · 같은 주소)도 상태는 올림
     role = (os.environ.get("AUCS_ROLE") or "").strip().lower() if s and s.get("role") else None
     if s and s.get("role") == "off":
         print(f"이 PC({hostname()})는 수집 쉼(설정 off) — {job} 건너뜀")
