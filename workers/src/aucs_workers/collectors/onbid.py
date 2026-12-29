@@ -99,16 +99,22 @@ def _result_code(d: Any) -> tuple[str, str]:
 def call(
     client: httpx.Client, key: str, path: str, params: dict[str, Any]
 ) -> tuple[list[dict[str, Any]], int]:
+    last = ApiError("초당 호출 제한이 계속 걸림", "RATE")
     for attempt in range(6):
         time.sleep(GAP)
         try:
             r = client.get(
                 f"{BASE}/{path}", params={"serviceKey": key, "resultType": "json", **params}
             )
-        except httpx.HTTPError:
+        except httpx.HTTPError as e:
+            last = ApiError(type(e).__name__, "NET")
             time.sleep(2 * (attempt + 1))
             continue
         body = (r.text or "").strip()
+        if r.status_code >= 500:  # 12/29: 504 「서비스 연결실패(05)」는 온비드 쪽 잠깐 장애 — 바로 포기하지 않고 다시
+            last = ApiError("온비드 서버가 답하지 않음", str(r.status_code))
+            time.sleep(10 * (attempt + 1))
+            continue
         if not body:
             raise ApiError("빈 응답 — 활용신청을 확인하세요", "EMPTY")
         if body.startswith("<"):
@@ -132,7 +138,7 @@ def call(
             # 목록도 건수도 없는 응답 = 알아보지 못한 모양(활용신청 전 안내 등). 0건으로 넘기지 않음(10/28)
             raise ApiError("알 수 없는 응답: " + body[:200], "SHAPE")
         return items, (total if total is not None else len(items))
-    raise ApiError("초당 호출 제한이 계속 걸림", "RATE")
+    raise last
 
 
 def pages(
@@ -338,9 +344,10 @@ def main() -> None:
                 except ApiError as e:
                     conn.rollback()
                     failed.append(j)
+                    job.message = f"{j}: {e}"[:500]  # 실패 까닭을 작업 기록에도
                     print(f"\n[건너뜀] {j} — {e} ({HINT.get(e.code, HINT['_'])})", flush=True)
         if failed and len(failed) == len(jobs):
-            raise RuntimeError("공매 수집 전부 실패: " + ", ".join(failed))
+            raise RuntimeError(f"공매 수집 전부 실패: {', '.join(failed)} ({job.message})")
     if failed:
         sys.exit(1)
 

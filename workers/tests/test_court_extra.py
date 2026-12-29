@@ -63,3 +63,15 @@ def test_no_extras_on_blocked_day(turn) -> None:  # type: ignore[no-untyped-def]
     ch.docs_main()
     assert not EXTRAS & set(flags(turn))
     assert not ch.extras_open()
+
+
+def test_onbid_retries_server_timeout(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 12/29: 504 「서비스 연결실패(05)」 한 번에 공매 전부 실패
+    import httpx
+    from aucs_workers.collectors import onbid
+
+    monkeypatch.setattr(onbid.time, "sleep", lambda s: None)
+    answers = [httpx.Response(504, text='{"returnReasonCode":"05"}'),
+               httpx.Response(200, json={"resultCode": "00", "totalCount": 1, "item": [{"a": 1}]})]  # fmt: skip
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: answers.pop(0)))
+    assert onbid.call(client, "k", "p", {}) == ([{"a": 1}], 1)

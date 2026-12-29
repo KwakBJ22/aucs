@@ -656,6 +656,17 @@ def main() -> None:
         new_spare = 0 if _new_left() else 25
         soon_spare = 0 if _soon_left() else 25
         details_left = _details_left()
+        # 12/29: 급한 명세서(입찰 7일 안)가 DOCS_PC_KAPA_ONLY 일 때만 불려, 서류 PC 가 없는 동안 아무도 안 받았음 →
+        #   서류 PC 가 없거나 감정평가서만 하면 main 이 매시 맨 먼저. 쓴 만큼 뒤 단계 몫을 줄여 시간당 요청은 그대로
+        room = share
+        if DOCS_PC_KAPA_ONLY or not docs_pc_alive():
+            print("── 급한 명세서(입찰 7일 안) 맨 먼저", flush=True)
+            until = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+            env = dict(os.environ, AUCS_STEP_REQ=str(share), AUCS_DEADLINE=str(until.timestamp()))
+            before = court_count() or 0
+            if _call([sys.executable, "-m", "aucs_workers.collectors.court_spec"], env, until) != 0:
+                print("   급한 명세서 멈춤 — 다음 차례에 이어서", flush=True)
+            room = max(0, share - max(0, (court_count() or 0) - before))
         for name, mod, pct in STEPS:
             if name == "서류 보관":
                 # 11/29 대표님 「더 늘려요」: 1번 PC 는 서류 보관 몫(+ 빈 단계가 넘긴 몫)을 버리던 것 →
@@ -672,12 +683,14 @@ def main() -> None:
                 if not details_left:
                     continue
                 pct += new_spare
+            if pct and room < 7:  # 급한 명세서가 이번 시간 몫을 다 씀
+                continue
             kapa_watch()
             print(f"── {name}", flush=True)
             env = dict(os.environ)
             if pct:
                 env["AUCS_STEP_REQ"] = str(
-                    max(7, share * pct // 100)
+                    max(7, room * pct // 100)
                 )  # 사건 하나는 끝낼 만큼(6~7번)
             code = subprocess.call([sys.executable, "-m", *mod], env=env)
             if code != 0:
@@ -691,17 +704,6 @@ def main() -> None:
                 used = share
             left = share - used
             until = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
-            if DOCS_PC_KAPA_ONLY and left >= 20:
-                # 12/1: 2번 PC 대신 급한 명세서(입찰 7일 안)부터
-                print(f"── 급한 명세서 · 남는 몫 {left}번(1번 PC — 2번 PC 는 감정평가서만)", flush=True)
-                env = dict(os.environ, AUCS_STEP_REQ=str(left), AUCS_DEADLINE=str(until.timestamp()))
-                if _call([sys.executable, "-m", "aucs_workers.collectors.court_spec"], env, until) != 0:
-                    print("   급한 명세서 멈춤 — 다음 차례에 이어서", flush=True)
-                try:
-                    used = int(Polite(site="court", jitter=False)._load()[1].get("hours", {}).get(f"{datetime.now():%H}", 0))
-                except Exception:  # noqa: BLE001
-                    used = share
-                left = share - used
             # 12/22: 남는 몫을 채우지 않음 — 지난 명세서는 하루 한 번 EXTRA_DAY_MAX 까지만(막힌 날 안 함)
             if left >= 20 and datetime.now() < until - timedelta(minutes=2) and extras_open():
                 cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"]

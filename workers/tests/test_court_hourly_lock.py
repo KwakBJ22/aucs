@@ -84,3 +84,43 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     monkeypatch.setattr(m, "kapa_resting", lambda: False)
     m.main()
     assert all("aucs_workers.collectors.kapa_pdf" in c for c in calls)
+
+
+def test_main_alone_takes_urgent_spec_first_within_share(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 12/29: 서류 PC 가 없을 때 급한 명세서를 아무도 안 받았음. 시간당 법원 요청은 늘지 않아야 함
+    from aucs_workers import daily_gate
+
+    used = {"n": 0, "spec": 0}
+    calls: list[tuple[str, int]] = []
+
+    def fake(cmd, env=None, **kw):  # type: ignore[no-untyped-def]
+        step = int((env or {}).get("AUCS_STEP_REQ") or 0)
+        calls.append((cmd[2].rsplit(".", 1)[-1], step))
+        used["n"] += min(step, used["spec"]) if cmd[2].endswith("court_spec") else step
+        return 0
+
+    monkeypatch.setattr(daily_gate, "wait_daily", lambda *a: None)
+    monkeypatch.setattr(m, "LOCK", tmp_path / "lock")
+    monkeypatch.setattr(m, "SERVICE", range(0, 24))
+    monkeypatch.setattr(m, "role", lambda: "main")
+    monkeypatch.setattr(m, "docs_pc_alive", lambda: False)
+    monkeypatch.setattr(m, "start_kapa", lambda: (None, None))
+    monkeypatch.setattr(m, "finish_kapa", lambda *a: None)
+    monkeypatch.setattr(m, "kapa_watch", lambda: None)
+    monkeypatch.setattr(m, "report_due", lambda s: None)
+    monkeypatch.setattr(m, "notices_due", lambda now: False)
+    monkeypatch.setattr(m, "official_due", lambda now: False)
+    monkeypatch.setattr(m, "extras_open", lambda: False)
+    monkeypatch.setattr(m, "_cap", lambda: 10000)
+    monkeypatch.setattr(m, "pace", lambda: (3, None))
+    monkeypatch.setattr(m, "court_count", lambda: used["n"])
+    for f in ("_new_left", "_soon_left", "_details_left"):
+        monkeypatch.setattr(m, f, lambda: True)
+    monkeypatch.setattr(m.subprocess, "call", fake)
+    for need in (0, 60, 999):
+        used.update(n=0, spec=need)
+        calls.clear()
+        m.main()
+        assert calls[0] == ("court_spec", 165)  # 단계 3 × 55
+        assert used["n"] <= 165 + 7
+    assert [c for c, _ in calls if c == "court_docs"] == ["court_docs"]  # 몫을 다 쓰면 관심 물건만
