@@ -11,13 +11,22 @@ _failed = False  # 못 올림 안내는 프로세스마다 한 번
 
 
 def state_of(
-    off: bool, blocked: bool, three: int, sum_max: int, count: int, cap: int, window: bool
+    off: bool,
+    blocked: bool,
+    three: int,
+    sum_max: int,
+    count: int,
+    cap: int,
+    window: bool,
+    rest: str | None = None,
 ) -> str:
     """감정평가서 상태 한 마디(순수 함수) — 「창 없음」은 켜져 있고 쉴 까닭도 없는데 창이 안 도는 것."""
     if off:
         return "꺼짐"
     if blocked:
         return "쉼: 막힘"
+    if rest:  # 장부의 rest_reason(3일 400 · 한도 · 막힘)
+        return f"쉼: {rest}"
     if three >= sum_max:
         return "쉼: 3일 400"
     if count >= cap:
@@ -32,7 +41,7 @@ def snapshot(state: str | None = None, budget: dict[str, Any] | None = None) -> 
 
     today = date.today()
     b = budget or k.load_budget(today)
-    # 받은 수는 받음 기록에서 셈 — 장부 count 는 3일 합 · 하루 한도로 쉴 때 한도까지 채워져 실제보다 큼
+    # 받은 수는 받음 기록에서 셈(12/29 전 장부는 쉬는 날 한도까지 채워져 있었음)
     got = k.read_hist().get(today.isoformat(), 0)
     past = sum(
         int(v)
@@ -45,7 +54,7 @@ def snapshot(state: str | None = None, budget: dict[str, Any] | None = None) -> 
         state = state_of(
             os.environ.get("AUCS_KAPA_END") == "00:00",  # pc_settings.to_env: 끔
             kapa_blocked or k.court_blocked_today(),
-            past + got, k.SUM_MAX, int(b.get("count") or 0), int(b.get("cap") or k.START_CAP), k.window_alive(),
+            past + got, k.SUM_MAX, int(b.get("count") or 0), int(b.get("cap") or k.START_CAP), k.window_alive(), b.get("rest_reason"),
         )  # fmt: skip
     return {
         "kapa_today": got,

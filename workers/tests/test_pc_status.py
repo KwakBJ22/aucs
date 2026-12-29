@@ -44,3 +44,33 @@ def test_report_never_stops_collection_and_never_reaches_db(monkeypatch, capsys)
     pc_status.report()  # conftest: DATABASE_URL 이 빈 값 → connect 가 막힘
     pc_status.report()
     assert capsys.readouterr().out.count("[PC 상태] 못 올림") == 1
+
+
+def test_rest_keeps_real_count_and_next_day_sum(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # 12/29: 쉬는 날 count 를 한도로 채워 3일 합이 부풀었음
+    from datetime import datetime
+
+    from aucs_workers.jobs import court_hourly
+
+    monkeypatch.setattr(kapa_pdf, "BUDGET", tmp_path / "kapa_budget.json")
+    monkeypatch.setattr(
+        kapa_pdf, "ASSIST_LOG", tmp_path / "none.log"
+    )  # 장부에 지난 날이 없으면 받음 기록을 읽음
+    monkeypatch.setattr(court_hourly, "LOCK", tmp_path / "court_hourly.lock")
+    today = datetime.now().date()
+    for reason in ("3일 400", "한도", "막힘"):
+        b = {"date": today.isoformat(), "count": 37, "cap": 150, "hist": {}}
+        kapa_pdf.rest_today(b, reason)
+        assert court_hourly.kapa_resting()
+        nxt = kapa_pdf.load_budget(today + timedelta(days=1))
+        assert nxt["hist"][today.isoformat()] == 37 and nxt["count"] == 0
+        assert "rest_reason" not in nxt
+        assert kapa_pdf.week_left(nxt, today + timedelta(days=1)) == kapa_pdf.SUM_MAX - 37
+
+
+def test_ledger_is_never_filled_up_to_cap() -> None:
+    import inspect
+
+    src = inspect.getsource(kapa_pdf.main)
+    assert 'max(int(budget["count"]), int(budget["cap"]))' not in src
+    assert src.count('budget["count"] = int(budget["count"]) + 1') == 1

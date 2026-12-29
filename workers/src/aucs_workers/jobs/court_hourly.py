@@ -417,7 +417,9 @@ def kapa_resting() -> bool:
     blocked = logs / "kapa_blocked.txt"
     if blocked.exists() and datetime.fromtimestamp(blocked.stat().st_mtime).date() == datetime.now().date():
         return True
-    return b.get("date") == datetime.now().date().isoformat() and int(b.get("count") or 0) >= int(b.get("cap") or 10**9)
+    if b.get("date") != datetime.now().date().isoformat():
+        return False
+    return bool(b.get("rest_reason")) or int(b.get("count") or 0) >= int(b.get("cap") or 10**9)
 
 
 EXTRA_LEDGER = LOCK.parent / "court_extra_day.json"  # 12/22: 남는 시간 일의 오늘 장부 {date, used, opened}

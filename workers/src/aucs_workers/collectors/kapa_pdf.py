@@ -256,6 +256,13 @@ def load_budget(today: date) -> dict[str, Any]:
     return new
 
 
+def rest_today(b: dict[str, Any], reason: str) -> None:
+    """12/29: 「오늘 쉼」은 까닭을 따로 적음 — count(실제 받은 수)를 한도까지 채우면 다음 날 3일 합이 부풀어 하루 더 쉬었음.
+    날이 바뀌면 load_budget 이 새 장부를 만들어 저절로 풀림."""
+    b["rest_reason"] = reason
+    save_budget(b)
+
+
 def load_missed(today: date) -> dict[str, dict[str, Any]]:
     """못 받은 사건 기록 — 언제 다시 물을지는 miss_due 가 정함."""
     try:
@@ -915,12 +922,14 @@ def main() -> None:
     wl = week_left(budget, today)
     if wl < left and not (a.probe or a.case):
         left = wl
-        if left == 0:  # 최근 3일 합계가 찼음 — 매시 차례도 다른 서류로 넘어가게 장부를 한도로 채움
-            budget["count"] = max(int(budget["count"]), int(budget["cap"]))
-            save_budget(budget)
+        if left == 0:  # 최근 3일 합계가 찼음 — 매시 차례도 다른 서류로 넘어가게 「오늘 쉼」을 적음
+            rest_today(budget, "3일 400")
             print(f"KAPA 최근 {SUM_DAYS}일 {SUM_MAX}건을 다 받음 — 오늘은 쉬고 내일 다시")
             log_assist(a.assist, f"최근 {SUM_DAYS}일 {SUM_MAX}건 — 오늘 쉼")
             return
+    if budget.get("rest_reason") and not (a.probe or a.case):
+        print(f"KAPA 오늘 쉼({budget['rest_reason']}) — 내일 다시")
+        return
     if a.hourly and left == 0:
         print(f"KAPA 오늘 한도 {budget['cap']}건을 다 씀 — 내일 다시")
         return
@@ -1018,11 +1027,10 @@ def main() -> None:
                         break
                     except DailyLimitReached as e:
                         # 12/3: 창의 한도(창을 띄울 때 남은 수)와 장부(kapa_budget count)가 어긋나 창은 「한도」로 끝났는데
-                        #   매시 차례가 감정평가서가 끝난 줄 모르고 다른 서류로 못 넘어갔음 → 하루 한도로 끝났을 때만 장부도 한도로 채움
-                        # 12/4: 「이번 차례 시간 끝」(매시 차례 마감)까지 한도로 채워 아침 40건 만에 하루를 끝내 버렸음 → 하루 한도일 때만
+                        #   매시 차례가 감정평가서가 끝난 줄 모르고 다른 서류로 못 넘어갔음 → 하루 한도로 끝났을 때만 「오늘 쉼」(12/29)
+                        # 12/4: 「이번 차례 시간 끝」(매시 차례 마감)까지 쉼으로 적어 아침 40건 만에 하루를 끝내 버렸음 → 하루 한도일 때만
                         if "하루 한도" in str(e) and not a.case and not a.probe:
-                            budget["count"] = max(int(budget["count"]), int(budget["cap"]))
-                            save_budget(budget)
+                            rest_today(budget, "한도")
                             print("요청 한도(하루) — 오늘 감정평가서 끝, 다른 서류로")
                         else:
                             print(f"{e} — 다음 차례에 이어서")
@@ -1044,6 +1052,7 @@ def main() -> None:
                         # 12/3: 2단계도 그날은 쉼 · 12/27: 이 주소는 서류 · 목록까지 그날 끝(2시간 뒤 다시 묻는 길 없앰)
                         mark_address_block(f"감정평가서 막힘({'3단계' if e.hard else '2단계'})")
                         mark_hard_block(conn)  # 다른 PC 가 그날 이 몫까지
+                        budget["rest_reason"] = "막힘"
                         BLOCKED.parent.mkdir(exist_ok=True)
                         BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '2단계'})\n", encoding="utf-8")
                         budget.pop("rest_until", None)
@@ -1066,7 +1075,6 @@ def main() -> None:
                         except Exception:  # noqa: BLE001
                             raise e from None
                         continue
-                    budget["count"] = int(budget["count"]) + 1
                     hk = datetime.now().strftime("%Y-%m-%d %H")  # 12/14: 시간당 건수(HOUR_MAX)
                     budget["hour_n"] = {hk: int(dict(budget.get("hour_n") or {}).get(hk, 0)) + 1}
                     save_budget(budget)
@@ -1081,8 +1089,7 @@ def main() -> None:
                             )
                         except DailyLimitReached as e3:
                             if "하루 한도" in str(e3):
-                                budget["count"] = max(int(budget["count"]), int(budget["cap"]))
-                                save_budget(budget)
+                                rest_today(budget, "한도")
                             print(f"{e3} — 여기서 멈춤")
                             break
                         except KapaBlocked as e2:  # 다시 묻다 막힘 — 그날 멈춤(12/3 규칙)
@@ -1090,6 +1097,7 @@ def main() -> None:
                                 budget.update(blocked=True, ok_days=0, cap=step_down(int(budget["cap"])))
                             mark_address_block("감정평가서 막힘(다시 묻다)")
                             mark_hard_block(conn)
+                            budget["rest_reason"] = "막힘"
                             BLOCKED.parent.mkdir(exist_ok=True)
                             BLOCKED.write_text(f"{today} {case_id} {e2} (다시 묻다 막힘)\n", encoding="utf-8")
                             save_budget(budget)
@@ -1168,6 +1176,8 @@ def main() -> None:
                     add_data(budget, 0, max(up, 0))
                     job.count += 1
                     got += 1
+                    budget["count"] = int(budget["count"]) + 1  # 실제 받은 것만(12/29) — 「없음」 · 캡차 못 풂은 세지 않음
+                    save_budget(budget)
                     probe_res = "받음(풀림)"
                     if budget.get("rest_until"):  # 막힘 뒤 시험 한 건이 받힘 — 느리게 이어 받음
                         budget.pop("rest_until", None)
