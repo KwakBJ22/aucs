@@ -156,11 +156,12 @@ def pages(
         page += 1
 
 
-def save_raw(cur: psycopg.Cursor[Any], kind: str, key: str, payload: dict[str, Any]) -> None:
-    cur.execute(
+def save_raw(cur: psycopg.Cursor[Any], kind: str, rows: list[tuple[str, dict[str, Any]]]) -> None:
+    """(key, 원본) 여러 줄을 한 번에 — 12/29: 만 줄을 한 줄씩 넣다 10분 넘게 걸려 DB 연결이 끊김."""
+    cur.executemany(
         "insert into raw.onbid_raw (kind, key, payload) values (%s, %s, %s) "
         "on conflict (kind, key) do update set payload = excluded.payload, fetched_at = now()",
-        (kind, key, Jsonb(payload)),
+        [(kind, key, Jsonb(payload)) for key, payload in rows],
     )
 
 
@@ -194,18 +195,17 @@ def save_items(
     """한 줄 = 한 회차 → 물건별로 묶어 지금 회차를 물건 줄에. 매각만 화면에 쓰지만 원본은 다 남김."""
     now = datetime.now(KST)
     by: dict[str, list[dict[str, Any]]] = {}
+    keep: list[tuple[str, dict[str, Any]]] = []
     with conn.cursor() as cur:
         for r in raw:
             p = parse_item(r)
             if not p:
                 continue
-            save_raw(cur, "item", f"{p['mng_no']}|{p['cond_no']}", r)
+            keep.append((f"{p['mng_no']}|{p['cond_no']}", r))
             by.setdefault(p["item_id"], []).append(p)
-        for _, rounds in by.items():
-            cur.execute(_ITEM, current_round(rounds, now))
-            for x in rounds:
-                if x["cond_no"]:
-                    cur.execute(_ROUND, x)
+        save_raw(cur, "item", keep)
+        cur.executemany(_ITEM, [current_round(rounds, now) for rounds in by.values()])
+        cur.executemany(_ROUND, [x for rounds in by.values() for x in rounds if x["cond_no"]])
         gone = 0
         if (
             complete and by
@@ -245,23 +245,18 @@ def link_same_house(conn: psycopg.Connection[Any]) -> int:
 
 
 def save_notices(conn: psycopg.Connection[Any], raw: list[dict[str, Any]]) -> int:
-    n = 0
+    ok = [(p, r) for r in raw if (p := parse_notice(r))]
     with conn.cursor() as cur:
-        for r in raw:
-            p = parse_notice(r)
-            if not p:
-                continue
-            save_raw(cur, "notice", p["notice_no"], r)
-            cur.execute(
-                "insert into core.onbid_notices (notice_no, notice_date, name, org_name, kind_name) "
-                "values (%(notice_no)s, %(notice_date)s, %(name)s, %(org_name)s, %(kind_name)s) "
-                "on conflict (notice_no) do update set notice_date = excluded.notice_date, name = excluded.name, "
-                "org_name = excluded.org_name, kind_name = excluded.kind_name, fetched_at = now()",
-                p,
-            )
-            n += 1
+        save_raw(cur, "notice", [(p["notice_no"], r) for p, r in ok])
+        cur.executemany(
+            "insert into core.onbid_notices (notice_no, notice_date, name, org_name, kind_name) "
+            "values (%(notice_no)s, %(notice_date)s, %(name)s, %(org_name)s, %(kind_name)s) "
+            "on conflict (notice_no) do update set notice_date = excluded.notice_date, name = excluded.name, "
+            "org_name = excluded.org_name, kind_name = excluded.kind_name, fetched_at = now()",
+            [p for p, _ in ok],
+        )
     conn.commit()
-    return n
+    return len(ok)
 
 
 _RESULT_COLS = [
@@ -279,19 +274,12 @@ RESULT_SQL = (
 
 
 def save_results(conn: psycopg.Connection[Any], raw: list[dict[str, Any]]) -> int:
-    n = 0
+    ok = [(p, r) for r in raw if (p := parse_result(r))]
     with conn.cursor() as cur:
-        for r in raw:
-            p = parse_result(r)
-            if not p:
-                continue
-            save_raw(
-                cur, "result", f"{p['mng_no']}|{p['opened_at']:%Y%m%d%H%M}|{p['notice_no']}", r
-            )
-            cur.execute(RESULT_SQL, p)
-            n += 1
+        save_raw(cur, "result", [(f"{p['mng_no']}|{p['opened_at']:%Y%m%d%H%M}|{p['notice_no']}", r) for p, r in ok])
+        cur.executemany(RESULT_SQL, [p for p, _ in ok])
     conn.commit()
-    return n
+    return len(ok)
 
 
 def main() -> None:

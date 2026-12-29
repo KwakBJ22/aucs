@@ -164,3 +164,30 @@ def test_pull_pics_strips_and_collects() -> None:
     assert [n for n, _ in pics] == ["a.jpg", "a.jpg"]
     data, w, h = shrink(pics[0][1])
     assert (w, h) == (960, 480) and len(data) < len(buf.getvalue())
+
+
+def test_save_items_batches_rows() -> None:
+    # 12/29: 한 줄씩 넣다 DB 연결이 끊김 → 줄 수와 상관없이 묶음으로만
+    from aucs_workers.collectors import onbid
+
+    calls: list[int] = []
+
+    class Cur:
+        rowcount = 0
+
+        def __enter__(self):  # type: ignore[no-untyped-def]
+            return self
+
+        def __exit__(self, *a):  # type: ignore[no-untyped-def]
+            return None
+
+        def executemany(self, sql, rows):  # type: ignore[no-untyped-def]
+            calls.append(len(rows))
+
+        def execute(self, sql, params=None):  # type: ignore[no-untyped-def]
+            assert sql.startswith("update core.onbid_items")
+
+    conn = type("C", (), {"cursor": lambda s: Cur(), "commit": lambda s: None})()
+    rows = [{"cltrMngNo": str(i // 2), "pbctCdtnNo": str(i)} for i in range(6)]
+    assert onbid.save_items(conn, rows, complete=True)[0] == 3  # type: ignore[arg-type]
+    assert calls == [6, 3, 6]
