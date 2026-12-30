@@ -7,6 +7,9 @@ import os
 from datetime import date
 from typing import Any
 
+from psycopg.errors import UndefinedColumn
+from psycopg.types.json import Jsonb
+
 _failed = False  # 못 올림 안내는 프로세스마다 한 번
 
 
@@ -43,10 +46,12 @@ def snapshot(state: str | None = None, budget: dict[str, Any] | None = None) -> 
     b = budget or k.load_budget(today)
     # 받은 수는 받음 기록에서 셈(12/29 전 장부는 쉬는 날 한도까지 채워져 있었음)
     got = k.read_hist().get(today.isoformat(), 0)
+    day = str(b.get("date") or today.isoformat())
+    hist = dict(b.get("hist") or {})
+    if day != today.isoformat():
+        hist[day] = int(b.get("count") or 0)
     past = sum(
-        int(v)
-        for d, v in dict(b.get("hist") or {}).items()
-        if 0 < (today - date.fromisoformat(d)).days < k.SUM_DAYS
+        int(v) for d, v in hist.items() if 0 < (today - date.fromisoformat(d)).days < k.SUM_DAYS
     )
     ssid = kapa_queue.current_ssid()
     if state is None:
@@ -61,6 +66,8 @@ def snapshot(state: str | None = None, budget: dict[str, Any] | None = None) -> 
         "kapa_3day": past + got,
         "kapa_cap": int(b.get("cap") or k.START_CAP),
         "kapa_state": state,
+        "budget_date": day,
+        "hist": {**hist, today.isoformat(): got},  # 뷰가 보는 날 기준으로 다시 셈(0108)
         "queue_n": len(list(kapa_queue.QUEUE.glob("*.pdf"))) if kapa_queue.QUEUE.exists() else 0,
         "queue_mb": round(kapa_queue.size_mb(), 1),
         "ssid": ssid,
@@ -74,6 +81,16 @@ def ocr_left(conn: Any) -> int:
 
     return int(
         conn.execute(f"select count(*) from ({TARGETS_SQL}) x", (date.today(),)).fetchone()[0]
+    )
+
+
+def _upsert(conn: Any, row: dict[str, Any]) -> None:
+    cols = list(row)
+    sets = ", ".join(f"{c} = excluded.{c}" for c in cols[1:] if c != "ocr_left")
+    conn.execute(
+        f"""insert into ops.pc_status as s ({", ".join(cols)}) values ({", ".join(["%s"] * len(cols))})
+            on conflict (hostname) do update set {sets}, ocr_left = coalesce(excluded.ocr_left, s.ocr_left), state_at = now()""",
+        list(row.values()),
     )
 
 
@@ -91,13 +108,13 @@ def report(
         with connect() as conn:
             if count_ocr and pc_no() == 1:
                 row["ocr_left"] = ocr_left(conn)
-            cols = list(row)
-            sets = ", ".join(f"{c} = excluded.{c}" for c in cols[1:] if c != "ocr_left")
-            conn.execute(
-                f"""insert into ops.pc_status as s ({", ".join(cols)}) values ({", ".join(["%s"] * len(cols))})
-                    on conflict (hostname) do update set {sets}, ocr_left = coalesce(excluded.ocr_left, s.ocr_left), state_at = now()""",
-                list(row.values()),
-            )
+            if "hist" in row:
+                row["hist"] = Jsonb(row["hist"])
+            try:
+                _upsert(conn, row)
+            except UndefinedColumn:  # 이주 0108 적용 전에도 상태는 올라가게
+                conn.rollback()
+                _upsert(conn, {k: v for k, v in row.items() if k not in ("budget_date", "hist")})
             conn.commit()
     except Exception as e:  # noqa: BLE001 — 상태 올리기 때문에 수집이 멈추면 안 됨
         if not _failed:

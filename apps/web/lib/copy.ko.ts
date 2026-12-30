@@ -2538,6 +2538,8 @@ export const copy = {
       kapa: "감정평가서",
       got: "오늘 / 한도",
       got3: "최근 3일",
+      left: "오늘 남음",
+      old: (min: number) => (min < 60 ? `${min}분 전 값` : `${Math.floor(min / 60)}시간 전 값`),
       req: "오늘 요청",
       reqLine: (n: number, peak: number) => `${n.toLocaleString("ko-KR")} · 1분 ${peak}`,
       level: "속도 단계",

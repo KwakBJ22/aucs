@@ -174,6 +174,7 @@ function PcTable({ pcs }: { pcs: PcStatus[] }) {
     [s.kapa, (p) => p.kapa_state],
     [s.got, (p) => `${n(p.kapa_today)} / ${n(p.kapa_cap)}`],
     [s.got3, (p) => n(p.kapa_3day)],
+    [s.left, (p) => n(p.kapa_left ?? null)],
     [s.req, (p) => s.reqLine(p.req_today, p.peak_min)],
     [s.level, (p) => p.level],
     [s.ip, (p) => p.last_ip ?? s.none],
@@ -196,7 +197,10 @@ function PcTable({ pcs }: { pcs: PcStatus[] }) {
           <tr>
             <th />
             {pcs.map((p) => (
-              <th key={p.hostname}>{p.pc ? s.pc(p.pc) : p.hostname}</th>
+              <th key={p.hostname} className={p.stale ? "is-stale" : undefined}>
+                {p.pc ? s.pc(p.pc) : p.hostname}
+                {p.stale && p.state_age != null && <div>{s.old(p.state_age)}</div>}
+              </th>
             ))}
           </tr>
         </thead>
@@ -205,7 +209,9 @@ function PcTable({ pcs }: { pcs: PcStatus[] }) {
             <tr key={head}>
               <th>{head}</th>
               {pcs.map((p) => (
-                <td key={p.hostname}>{cell(p)}</td>
+                <td key={p.hostname} className={p.stale ? "is-stale" : undefined}>
+                  {cell(p)}
+                </td>
               ))}
             </tr>
           ))}

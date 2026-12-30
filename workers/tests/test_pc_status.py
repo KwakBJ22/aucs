@@ -36,6 +36,26 @@ def test_snapshot_counts_real_receipts_not_filled_ledger(tmp_path, monkeypatch) 
     got = pc_status.snapshot(budget={"count": 100, "cap": 100, "hist": hist})
     assert (got["kapa_today"], got["kapa_3day"], got["kapa_state"]) == (3, 402, "쉼: 3일 400")
     assert got["is_hotspot"] is True and got["queue_n"] == 0
+    assert got["budget_date"] == today.isoformat() and got["hist"][today.isoformat()] == 3
+    # 어제 날짜 장부를 그대로 받아도 어제 받은 수가 3일 합 · hist 에 남음
+    y = (today - timedelta(days=1)).isoformat()
+    old = pc_status.snapshot(budget={"date": y, "count": 128, "cap": 150, "hist": {}})
+    assert (old["budget_date"], old["kapa_today"], old["kapa_3day"], old["hist"][y]) == (
+        y,
+        3,
+        131,
+        128,
+    )
+
+
+def test_view_uses_same_limits_as_collector() -> None:
+    from pathlib import Path
+
+    sql = (
+        Path(__file__).resolve().parents[2] / "db/migrations/0108_pc_status_today.sql"
+    ).read_text(encoding="utf-8")
+    assert f"{kapa_pdf.SUM_MAX} - n.kapa_3day" in sql
+    assert f"d.today - {kapa_pdf.SUM_DAYS - 1} and d.today - 1" in sql
 
 
 def test_report_never_stops_collection_and_never_reaches_db(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]

@@ -59,6 +59,9 @@
 .adm-pcs tbody tr:nth-child(odd) {
   background: var(--panel);
 }
+.adm-pcs .is-stale {
+  color: var(--faint);
+}
 .adm-pcs .chip {
   display: inline-block;
   white-space: normal;

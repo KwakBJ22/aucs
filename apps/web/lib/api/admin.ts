@@ -91,6 +91,10 @@ export type PcStatus = {
   is_hotspot: boolean | null;
   ocr_left: number | null;
   state_at: string | null;
+  // 이주 0108: 오늘 더 받을 수 있는 수 · 상태 값 나이(분) · 지난 값인지
+  kapa_left?: number | null;
+  state_age?: number | null;
+  stale?: boolean;
 };
 export type CollectReport = {
   day: string;
