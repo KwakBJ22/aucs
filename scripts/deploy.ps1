@@ -205,6 +205,9 @@ Write-Host "  시작함($how) — 검사가 하나라도 빨강이면 손님 주
 # 2 ── 문법 검사(바뀐 쪽)
 Step "2 문법 검사"
 if ($doWeb) {
+  # 12/30: .vercelignore 의 「docs」가 서류 원본 화면 폴더까지 빼 404 였음 — 화면 코드가 제외 규칙에 걸리면 멈춤
+  $hidden = @(git ls-files -c -o -i --exclude-from=.vercelignore -- apps/web/app apps/web/components apps/web/lib apps/web/public)
+  if ($hidden) { Stop-Deploy ".vercelignore 에 걸려 배포에서 빠지는 화면 파일: $($hidden -join ', ')" }
   pnpm --filter web typecheck;                   if ($LASTEXITCODE) { Stop-Deploy "화면 타입 검사(tsc) 실패" }
   node "$webDir\check\banned.mjs";              if ($LASTEXITCODE) { Stop-Deploy "금지 꼴(기본 기능 덮어쓰기 · lookbehind · 비밀 키) — 위 줄 확인" }
   Get-ChildItem "$webDir\check" -Filter *.mjs | ForEach-Object {
