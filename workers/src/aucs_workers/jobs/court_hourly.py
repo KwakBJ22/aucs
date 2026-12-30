@@ -32,13 +32,13 @@ STEPS = [
     # 11/18: 새 사건이 첫 바퀴(입찰 가까운 순)에서 밀려 며칠씩 사진·명세서가 비었음 → 맨 앞에 40%.
     #   사진 30 → 20, 다음 회차 15 → 10, 첫 바퀴 35 → 15, 서류 보관 20 → 15. 새 사건이 없으면 그 몫은 첫 바퀴로
     # 11/24 밤 대표님: 서류 보관(현황조사서)이 하루 489번뿐 → 입찰 7일 안 84% · 8~14일 19% 로 떨어짐. 새 사건 30 → 25, 보관 10 → 15
+    ("서류 보관", ["aucs_workers.collectors.court_docs", "--archive"], 15),  # main 은 --gaps 로 바꿔 돎(12/30 입찰 임박 바로 다음)
     ("새 사건 물건상세", ["aucs_workers.collectors.court_docs", "--new"], 25),
     # 11/7: 홈은 사진 있는 물건만 띄움 → 홈에 뜰 물건 사진을 가장 크게(물건상세 한 번이라 같은 몫으로 5배쯤)
     # 11/7 오전: 물건상세 첫 바퀴(모든 진행 물건, 약 9,700번 · 일주일 남짓) — 서류 보관 35 → 20, 사진 35 → 30, 다음 회차 20 → 15
     ("홈에 뜰 물건 사진", ["aucs_workers.collectors.court_docs", "--picks"], 15),
     ("다음 회차 미리 받기", ["aucs_workers.collectors.court_docs", "--next"], 10),
     ("물건상세 첫 바퀴", ["aucs_workers.collectors.court_docs", "--details"], 10),
-    ("서류 보관", ["aucs_workers.collectors.court_docs", "--archive"], 15),
     # 11/7 대표님: 당분간 이 노트북에서 감정평가서 원본(KAPA)을 받지 않음 — KAPA 가 자동 조회로 막음. 몫 10% 는 첫 바퀴로
     #   (11/29 다시 받음 — 이 차례표가 아니라 main 이 뒤에서 kapa_pdf --hourly 를 띄움)
     ("분석(새 서류)", ["aucs_workers.jobs.analyze", "--stale"], None),
@@ -154,7 +154,7 @@ NATIONWIDE_ON = False
 NATIONWIDE_SLICE_ON = True
 NATIONWIDE_SLICE_MIN = 5  # 12/5 대표님: 15분 · 90쪽으로 늘린 다음 날 2번 PC 가 법원에 막힘 → 다시 5분 · 30쪽(순서는 지난 명세서 앞 그대로)
 # 11/27 대표님: 2번 PC 명세서 원본 몫 25분 → 50분(지난 60일 밀린 것까지 빨리) — 남는 시간은 서류 보관
-SPEC_MINUTES = 50
+SPEC_MINUTES = 30  # 12/30: 급한 명세서는 차례마다 이만큼까지(55분을 써 다음 차례가 건너뜀) — 남은 것은 다음 차례 맨 먼저
 
 
 REPORT_DONE = LOCK.parent / "collect_report.done"  # 「날짜 kind」 줄 — 하루에 아침 · 밤 한 번씩
@@ -532,6 +532,12 @@ def morning_items() -> None:
         print(f"   물건 목록 멈춤({code}) — 막힘이면 3번 PC 가 이어서", flush=True)
 
 
+def turn_end(now: datetime) -> datetime:
+    """이번 차례 마감 — 다음 정각 5분 전(12/30 · 다음 :10 차례가 건너뛰지 않게). 늦게 시작해 지났으면 다음 :05."""
+    end = now.replace(minute=55, second=0, microsecond=0)
+    return end if now < end else end + timedelta(minutes=10)
+
+
 def docs_main() -> None:
     """2번 PC: 아침 물건 목록(하루 한 번) → 감정평가서 원본(뒤에서) · 명세서 원본(입찰 7일 안) → 서류 보관."""
     heartbeat()
@@ -553,8 +559,8 @@ def docs_main() -> None:
     if DOCS_PC_KAPA_ONLY:
         # 12/2 대표님 「쉬는 동안 법원 다른 정보 수집을 돌려 — 아깝잖아, 꽉 채우도록」
         print("── 감정평가서가 쉬는 중 — 그동안 법원 다른 서류(2번 PC)", flush=True)
-    # 2번 PC 는 다음 차례(매시 10분) 2분 전까지만 — 속도는 주소 단계(12/27)
-    end = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=8)
+    # 다음 정각 5분 전까지만(12/30) — 속도는 주소 단계(12/27)
+    end = turn_end(datetime.now())
     # 11/26 밤 지시 1126a: 매각물건명세서 원본 먼저 — 한 차례 최대 SPEC_MINUTES분, 남는 시간은 서류 보관
     print("── 명세서 원본(2번 PC)", flush=True)
     # 11/27 대표님: 급한 것(오늘 ~ 7일 안) → 없어지기 직전 것(지난 60일, 오래된 것부터)
@@ -563,7 +569,7 @@ def docs_main() -> None:
     start = datetime.now()
     # 12/4 대표님: 2번 PC 가 감정평가서를 쉬는 동안은 지난 60일 명세서(오래된 것부터)를 남은 시간 내내 —
     #   다 받고 시간이 남으면 전국 보관 · 서류 보관
-    spec_end = end if DOCS_PC_KAPA_ONLY else min(end, start + timedelta(minutes=SPEC_MINUTES))
+    spec_end = min(end, start + timedelta(minutes=SPEC_MINUTES))
     # 12/19 대표님 「급하고 필요한 서류 계속」: 지난 명세서가 받는 것 없이 매시 약 50분을 써서 서류는 5분만 돌았음(12/18 밤) →
     #   급한 명세서 → 급한 서류(입찰 7일 안 · 14일 안) → 전국 목록 5분 → 서류 보관 → 새 사건 → 물건상세 → 남는 시간에 지난 명세서
     def docs(flag: str) -> int:
@@ -609,6 +615,18 @@ def kapa_main() -> None:
     finish_kapa(kapa, kapa_end)
 
 
+def close_stale_runs() -> None:
+    """죽거나 끊겨 「진행 중」으로 남은 작업 기록을 닫음(12/30). 아직 살아 있던 작업이면 끝날 때 ok 로 덮임."""
+    try:
+        from aucs_workers.db import connect
+        from aucs_workers.jobs.runlog import close_stale
+
+        with connect() as conn:
+            close_stale(conn)
+    except Exception as e:  # noqa: BLE001 — 정리 때문에 수집이 멈추면 안 됨
+        print(f"   안 닫힌 기록 정리 못 함({type(e).__name__})", flush=True)
+
+
 def main() -> None:
     # 12/17 대표님: PC 설정은 DB(ops.pc_settings)에서 — 역할 · 감정평가서 켬/끔 · 시각. 하위 작업은 이 환경을 물려받음
     from aucs_workers import pc_settings
@@ -631,6 +649,7 @@ def main() -> None:
         return
     LOCK.parent.mkdir(exist_ok=True)
     LOCK.write_text(str(os.getpid()), encoding="utf-8")
+    close_stale_runs()
     # 12/13 대표님 「꺼졌다 켜져도 법원으로 몰리지 않게」: 1번 PC 는 아침 묶음 법원 단계가 끝난 뒤에 시작
     from aucs_workers.daily_gate import wait_daily
 
@@ -659,9 +678,10 @@ def main() -> None:
         # 12/29: 급한 명세서(입찰 7일 안)가 DOCS_PC_KAPA_ONLY 일 때만 불려, 서류 PC 가 없는 동안 아무도 안 받았음 →
         #   서류 PC 가 없거나 감정평가서만 하면 main 이 매시 맨 먼저. 쓴 만큼 뒤 단계 몫을 줄여 시간당 요청은 그대로
         room = share
+        end = turn_end(datetime.now())
         if DOCS_PC_KAPA_ONLY or not docs_pc_alive():
             print("── 급한 명세서(입찰 7일 안) 맨 먼저", flush=True)
-            until = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+            until = min(end, datetime.now() + timedelta(minutes=SPEC_MINUTES))
             env = dict(os.environ, AUCS_STEP_REQ=str(share), AUCS_DEADLINE=str(until.timestamp()))
             before = court_count() or 0
             if _call([sys.executable, "-m", "aucs_workers.collectors.court_spec"], env, until) != 0:
@@ -687,7 +707,7 @@ def main() -> None:
                 continue
             kapa_watch()
             print(f"── {name}", flush=True)
-            env = dict(os.environ)
+            env = dict(os.environ, AUCS_DEADLINE=str(end.timestamp()))
             if pct:
                 env["AUCS_STEP_REQ"] = str(
                     max(7, room * pct // 100)
@@ -703,7 +723,7 @@ def main() -> None:
             except Exception:  # noqa: BLE001
                 used = share
             left = share - used
-            until = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=5)
+            until = end
             # 12/22: 남는 몫을 채우지 않음 — 지난 명세서는 하루 한 번 EXTRA_DAY_MAX 까지만(막힌 날 안 함)
             if left >= 20 and datetime.now() < until - timedelta(minutes=2) and extras_open():
                 cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"]

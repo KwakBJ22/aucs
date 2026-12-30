@@ -54,6 +54,15 @@ def run(conn: psycopg.Connection, job_id: str, name_ko: str) -> Iterator[Run]:
     conn.commit()
 
 
+def close_stale(conn: psycopg.Connection) -> None:
+    """2시간 넘게 「진행 중」인 줄 = 프로세스가 죽어 못 닫은 것(12/30)."""
+    conn.execute(
+        "update ops.job_runs set status = 'stopped', message = '기록 안 닫힘', finished_at = now() "
+        "where status = 'running' and started_at < now() - interval '2 hours'"
+    )
+    conn.commit()
+
+
 def _finish(conn: psycopg.Connection, args: tuple) -> None:
     conn.execute(
         "update ops.job_runs set finished_at = now(), status = %s, item_count = %s, message = %s "

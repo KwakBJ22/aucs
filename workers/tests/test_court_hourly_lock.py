@@ -92,10 +92,12 @@ def test_main_alone_takes_urgent_spec_first_within_share(tmp_path, monkeypatch) 
 
     used = {"n": 0, "spec": 0}
     calls: list[tuple[str, int]] = []
+    limits: list[tuple[str, float]] = []  # (단계, 마감까지 남은 초)
 
     def fake(cmd, env=None, **kw):  # type: ignore[no-untyped-def]
         step = int((env or {}).get("AUCS_STEP_REQ") or 0)
         calls.append((cmd[2].rsplit(".", 1)[-1], step))
+        limits.append((cmd[-1], float((env or {}).get("AUCS_DEADLINE") or 0) - time.time()))
         used["n"] += min(step, used["spec"]) if cmd[2].endswith("court_spec") else step
         return 0
 
@@ -120,7 +122,31 @@ def test_main_alone_takes_urgent_spec_first_within_share(tmp_path, monkeypatch) 
     for need in (0, 60, 999):
         used.update(n=0, spec=need)
         calls.clear()
+        limits.clear()
         m.main()
         assert calls[0] == ("court_spec", 165)  # 단계 3 × 55
+        assert 0 < limits[0][1] <= 30 * 60 + 5  # 명세서는 30분까지
+        courts = [x for x in limits if x[0].startswith("--") or x[0].endswith("court_spec")]
+        assert all(0 < left <= 60 * 60 for _, left in courts)  # 모두 다음 정각 5분 전 마감
+        flags = [f for f, _ in limits if f.startswith("--")]
+        if need == 0:
+            assert flags.index("--soon") + 1 == flags.index("--gaps") < flags.index("--new")
         assert used["n"] <= 165 + 7
     assert [c for c, _ in calls if c == "court_docs"] == ["court_docs"]  # 몫을 다 쓰면 관심 물건만
+
+
+def test_turn_end_is_five_minutes_before_the_hour() -> None:
+    from datetime import datetime
+
+    assert m.turn_end(datetime(2026, 12, 30, 9, 10)) == datetime(2026, 12, 30, 9, 55)
+    assert m.turn_end(datetime(2026, 12, 30, 9, 57)) == datetime(2026, 12, 30, 10, 5)
+    assert m.SPEC_MINUTES == 30
+
+
+def test_close_stale_only_old_running() -> None:
+    from aucs_workers.jobs import runlog
+
+    sql: list[str] = []
+    conn = type("C", (), {"execute": lambda s, q, *a: sql.append(q), "commit": lambda s: None})()
+    runlog.close_stale(conn)  # type: ignore[arg-type]
+    assert "status = 'running'" in sql[0] and "interval '2 hours'" in sql[0] and "'stopped'" in sql[0]
