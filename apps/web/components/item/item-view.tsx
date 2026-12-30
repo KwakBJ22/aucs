@@ -5,6 +5,7 @@ import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } fr
 import { DDay } from "@/components/dday";
 import { HeartButton } from "@/components/heart-button";
 import { PageHeader } from "@/components/layout/page-header";
+import { ReportMenu } from "@/components/report-box";
 import { CompareAdd, WsLink } from "@/components/item/actions";
 import { Body } from "@/components/item/body";
 import { CapLine, useTopCalc } from "@/components/item/cap-line";
@@ -12,7 +13,6 @@ import { answerOf } from "@/components/item/checklist";
 import { InterestLine } from "@/components/item/interest-line";
 import { SameBuilding } from "@/components/item/same-building";
 import { ItemPhotos } from "@/components/item/item-photos";
-import { ReportBox } from "@/components/item/doc-sheet";
 import { OddsLine } from "@/components/item/next-round";
 import { OutcomeBand } from "@/components/item/outcome-band";
 import type { MyReg } from "@/components/item/registry";
@@ -195,6 +195,8 @@ export function ItemView({ d, reg, pc }: { d: ItemDetail; reg: MyReg; pc: boolea
           <div className="d-flex ai-center gap-8">
             <WsLink id={d.item_id} />
             <HeartButton id={d.item_id} inline />
+            {/* 정보 알리기는 칸마다 두지 않고 여기 한 곳(12/30 대표님) */}
+            <ReportMenu id={d.item_id} />
           </div>
         }
       />
@@ -414,8 +416,6 @@ export function ItemView({ d, reg, pc }: { d: ItemDetail; reg: MyReg; pc: boolea
             {!closed && <OddsLine odds={d.next_round.fail_odds} />}
           </section>
           <p className="sub fs-xs">{t.footer(d.computed_at ? d.computed_at.slice(0, 10) : "-")}</p>
-          {/* 잘못된 정보 알리기(11/26 대표님) — 고치면 1,000P */}
-          <ReportBox id={id} section="상세" />
         </div>
         {actions}
       </div>

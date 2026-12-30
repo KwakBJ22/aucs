@@ -560,7 +560,7 @@ export const copy = {
     earnAcademy: (a: number, b: number) =>
       `옥스아카데미 — 한 단계를 끝내면 ${a.toLocaleString("ko-KR")}P${b && b !== a ? ` (중급 ${b.toLocaleString("ko-KR")}P)` : ""}`,
     earnReport: (n: number) =>
-      `잘못된 정보 알리기 — 물건 화면의 「이 값이 틀렸어요」로 알려 주시고 저희가 고치면 ${n.toLocaleString("ko-KR")}P (같은 물건 같은 칸은 처음 알린 분께)`,
+      `정보 알리기 — 물건 화면 맨 위 「⋯」나 고객센터에서 알려 주시고 저희가 고치면 ${n.toLocaleString("ko-KR")}P (같은 물건 같은 칸은 처음 알린 분께)`,
     earnGo: "옥스아카데미 가기",
     historyEmpty: "아직 내역이 없어요",
     reason: {
@@ -1464,8 +1464,12 @@ export const copy = {
       complex: "단지",
     },
     report: {
-      open: "이 값이 틀렸어요",
-      label: "어디가 원문과 다른가요?",
+      open: "정보 알리기",
+      more: "더보기",
+      login: "로그인하고 알리기",
+      label: "원문과 다른 곳이 있나요?",
+      caseLabel: "사건번호",
+      casePlaceholder: "예: 서울동부 2026타경11",
       placeholder: "예: 임차인 전입일이 원문은 2021.3.5인데 3.15로 나와요",
       hint: "확인해서 고치면 1,000P 드려요 · 보낸 사람은 남에게 보이지 않아요",
       send: "보내기",
@@ -2085,6 +2089,7 @@ export const copy = {
     noticeTitle: "공지",
     noticeNone: "지금 올라온 공지가 없어요",
     faqTitle: "자주 묻는 질문",
+    reportTitle: "물건 정보가 원문과 달라요",
     faq: [
       [
         "자료는 어디서 오고 언제 바뀌나요?",

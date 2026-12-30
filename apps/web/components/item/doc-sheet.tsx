@@ -15,8 +15,6 @@ import { OriginalLink } from "@/components/item/appraisal";
 import { PdfView } from "@/components/item/pdf-view";
 import { RegistryBox } from "@/components/item/registry";
 import { iros } from "@/lib/go-links";
-import { meApi } from "@/lib/api/me";
-import { useSession } from "@/lib/auth";
 import { t } from "@/components/item/shared";
 
 export function DocH({ children }: { children: React.ReactNode }) {
@@ -28,52 +26,6 @@ export function DocP({ children }: { children: React.ReactNode }) {
     <p className="fs-md lh-16 m-0" style={{ whiteSpace: "pre-wrap" }}>
       {children}
     </p>
-  );
-}
-
-// 「이 값이 틀렸어요」 제보(DOC-01): 우리가 뽑은 값이 원문과 다르면 알려 주세요 → 관리자 검증 대기(ADM-01)
-export function ReportBox({ id, section }: { id: string; section: string }) {
-  const r = t.report;
-  const { session } = useSession();
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState("");
-  const [state, setState] = useState<"" | "sending" | "sent" | "fail">("");
-  if (state === "sent") return <p className="sub mt-24">{r.thanks}</p>;
-  if (!open)
-    return (
-      <button
-        className="btn secondary sm mt-24"
-        onClick={() => (session ? setOpen(true) : (window.location.href = "/login"))}
-      >
-        {r.open}
-      </button>
-    );
-  const send = () => {
-    if (!session || !note.trim()) return;
-    setState("sending");
-    meApi
-      .report(session.access_token, { item_id: id, section, note: note.trim() })
-      .then(() => setState("sent"))
-      .catch(() => setState("fail"));
-  };
-  return (
-    <section className="section mt-24">
-      <label className="d-block fs-md fw-6">
-        {r.label}
-        <textarea
-          value={note}
-          maxLength={500}
-          rows={3}
-          placeholder={r.placeholder}
-          onChange={(e) => setNote(e.target.value)}
-          className="memo-box"
-        />
-      </label>
-      <p className="sub my-6 mx-0">{state === "fail" ? r.fail : r.hint}</p>
-      <button className="btn mh-44" disabled={!note.trim() || state === "sending"} onClick={send}>
-        {r.send}
-      </button>
-    </section>
   );
 }
 
@@ -251,7 +203,6 @@ export function DocSheet({
           )}
         </>
       )}
-      {court && <ReportBox id={id} section={c.names[kind] ?? kind} />}
     </div>
   );
 }

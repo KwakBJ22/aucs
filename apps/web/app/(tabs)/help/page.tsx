@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { AskBox } from "@/components/ask-box";
 import { GuestAsk } from "@/components/guest-ask";
 import { PageHeader } from "@/components/layout/page-header";
+import { ReportBox } from "@/components/report-box";
 import { fetchNotices, type PublicNotice } from "@/lib/api/items";
 import { meApi, type MyInquiry } from "@/lib/api/me";
 import { useSession } from "@/lib/auth";
@@ -63,6 +64,13 @@ export default function HelpPage() {
             <p>{a}</p>
           </details>
         ))}
+        {/* 정보 알리기(12/30 대표님) — 물건 화면 「⋯」와 같은 창, 여기서는 사건번호를 직접 */}
+        <details className="faq" id="report">
+          <summary>
+            <span>{t.reportTitle}</span>
+          </summary>
+          <ReportBox section="고객센터" />
+        </details>
       </section>
 
       <section className="section py-4 px-18" id="docs">
