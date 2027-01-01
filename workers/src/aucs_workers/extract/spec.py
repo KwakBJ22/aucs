@@ -222,6 +222,14 @@ def _fill_move_in(rows: list[dict[str, Any]], other: list[dict[str, Any]]) -> No
             r["move_in_date"] = dates.pop()
 
 
+def movein_dates(ws: list[Word]) -> set[Any]:
+    """표의 전입 칸에 적힌 날짜 전부(줄 나누기와 무관) — 자료 점검이 임차인 줄에서 빠진 전입일을 셈."""
+    tws, _ = table_words(ws)
+    cols = _header_cols(_lines(ws), movein=True)
+    found = (m for w in tws if _col(w[2] + 1, cols) == "move_in" for m in DATE.findall(w[4]))
+    return {d for m in found if (d := parse_dot_date(m))}
+
+
 def _read(ws: list[Word], movein: bool = False) -> dict[str, Any]:
     """낱말 → {"none": 임차내역 없음, "rows": [임차인 줄]}.
 

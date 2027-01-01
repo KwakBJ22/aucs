@@ -18,6 +18,10 @@
   market_odd   시세가 감정가의 절반 아래 · 두 배 위(다른 집 거래를 잡았을 수 있음)
   prior_release 「소멸되지 않는 권리」 칸에 말소 동의 글이 있는데 「인수」 신호가 남음
   doc_late     분석 뒤 6시간 넘게 지나 새 서류를 받았는데 다시 분석 안 됨
+  base_unread  명세서 「최선순위 설정」에 글이 있는데 날짜를 못 읽은 물건(대항력 판정이 빠짐)
+  movein_lost  명세서 전입 칸에 날짜가 있는데 임차인 줄의 전입일에 없는 물건
+  early_no_signal 말소기준보다 먼저 전입한 줄이 있는데 임차인 경고가 없는 물건(확약이 덮는 줄은 뺌)
+  region_ri    주소에 「리」가 있는데 지역 코드가 읍면(00)에 머문 물건(필지 조회가 빔)
   golden       사람이 원문과 맞대 본 물건(golden_items.json)의 정답과 지금 분석이 다름 — 고친 것이 다른 곳을 망가뜨림
   changes      하루 안에 다시 분석된 물건 중 신호 · 임차인 수가 바뀐 것(빨간 불 아님 — 규칙을 고친 효과를 건수로)
 결과는 ops.job_runs.message(JSON)에 — 빨간 불 판단은 ops_watch.red_lights 한 곳(LIMITS 넘으면).
@@ -37,9 +41,12 @@ from typing import Any
 import psycopg
 from aucs_rules import ENGINE_VERSION
 from aucs_rules.find_filter import VEHICLES
+from aucs_rules.risk import RULE_TYPE
 from aucs_rules.spec_facts import note_facts
+from aucs_rules.tenants import base_date_of, merge_guarantor, uncovered_tenants
 
 from aucs_workers.db import connect
+from aucs_workers.extract.spec import movein_dates
 from aucs_workers.jobs.runlog import run
 
 REAL_ESTATE = f"coalesce(i.usage_name, '') !~ '{VEHICLES}'"  # court_docs 와 같은 뜻
@@ -172,6 +179,64 @@ where {LIVE} and exists (select 1 from raw.court_doc_raw d where d.case_id = i.c
                          and d.fetched_at > r.computed_at + interval '6 hours')
 """
 
+# ── 1/1 말소기준 · 전입일 · 리 번호 ──────────────────────────────────────────
+_LATEST_DETAIL = """
+join lateral (select payload -> 'dma_result' -> 'dspslGdsDxdyInfo' as info from raw.court_doc_raw d
+              where d.case_id = i.case_id and d.doc_kind = 'item_detail_' || i.item_no
+                and d.payload -> 'dma_result' -> 'dspslGdsDxdyInfo' ->> 'gdsSpcfcWrtYmd' is not null
+              order by d.fetched_at desc limit 1) k on true
+"""
+BASE_SQL = f"""
+select i.item_id, k.info ->> 'tprtyRnkHypthcStngDts' from core.items i {_LATEST_DETAIL}
+where {LIVE} and k.info ->> 'tprtyRnkHypthcStngDts' ~ '[0-9]'
+"""
+MOVEIN_SQL = f"""
+select i.item_id, s.payload -> 'words',
+       array(select t.move_in_date from core.tenants t where t.case_id = i.case_id
+             and (t.item_id is null or t.item_id = i.item_id) and t.move_in_date is not null)
+from core.items i
+join lateral (select payload from raw.court_doc_raw d where d.case_id = i.case_id
+              and d.doc_kind = 'spec_' || i.item_no order by d.fetched_at desc limit 1) s on true
+where {LIVE} and exists (select 1 from core.tenants t where t.case_id = i.case_id
+      and (t.item_id is null or t.item_id = i.item_id) and t.source = 'spec' and t.move_in_date is null)
+"""
+EARLY_SQL = f"""
+select i.item_id, k.info ->> 'tprtyRnkHypthcStngDts',
+       concat_ws(' ', i.note_masked, k.info ->> 'gdsSpcfcRmk', k.info ->> 'ndstrcRghCtt'),
+       array(select s ->> 'rule_id' from jsonb_array_elements(a.result -> 'signals') s),
+       (select jsonb_agg(to_jsonb(t)) from core.tenants t where t.case_id = i.case_id
+          and (t.item_id is null or t.item_id = i.item_id))
+from core.items i {_LATEST_DETAIL}
+join analysis.item_latest a on a.item_id = i.item_id
+where {LIVE} and exists (select 1 from core.tenants t where t.case_id = i.case_id
+      and (t.item_id is null or t.item_id = i.item_id) and t.move_in_date is not null)
+"""
+REGION_RI_SQL = f"""
+select i.item_id from core.items i
+where {LIVE} and right(i.region_code, 2) = '00'
+  and i.address ~ '(읍|면)[[:space:]]+[가-힣0-9]+리([[:space:]]|$)'
+"""
+# 임차인 경고로 치는 신호 — 확약 · 지상권 말소(떠안지 않음) 안내는 아님, 세금 먼저(T4)는 임차인 경고를 겸함
+WARNS = {r for r, t in RULE_TYPE.items() if t == "T1"} - {
+    "risk.lease_reg_released", "risk.superficies_released"
+} | {"risk.tax_first"}
+
+
+def early_missed(base: str | None, pledge: str, rules: list[str], tenants: list[dict]) -> bool:
+    """말소기준보다 먼저 전입한 줄이 있는데 임차인 경고가 없는지(순수 함수). tenants 의 날짜는 글(YYYY-MM-DD)."""
+    day = base_date_of(base)
+    if not day or WARNS & set(rules):
+        return False
+    rows = merge_guarantor(tenants)
+    early = [r for r in rows if (r.get("move_in_date") or "9999") < day.isoformat()]
+    if early and "risk.lease_reg_released" in rules:
+        rest = uncovered_tenants(rows, pledge)
+        if rest is None:  # 누가 확약 대상인지 모름 — 한 세대면 그 사람으로 봄(analyze 와 같게)
+            return len(early) > 1
+        early = [r for r in early if r in rest]
+    return bool(early)
+
+
 GOLDEN = Path(__file__).with_name("golden_items.json")
 LATEST2_SQL = """
 select item_id, version, result from (
@@ -302,6 +367,12 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
         ("doc_late", DOC_LATE_SQL),
     ):  # fmt: skip
         q(name, partial(rows, sql))
+    q("base_unread", lambda: [i for i, b in cur.execute(BASE_SQL).fetchall() if not base_date_of(b)])
+    q("movein_lost", lambda: [i for i, ws, have in cur.execute(MOVEIN_SQL).fetchall()
+                              if movein_dates([tuple(w) for w in ws or []]) - set(have)])  # fmt: skip
+    q("early_no_signal", lambda: [i for i, b, p, r, t in cur.execute(EARLY_SQL).fetchall()
+                                  if early_missed(b, p, r, t or [])])  # fmt: skip
+    q("region_ri", lambda: rows(REGION_RI_SQL))
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     g = _latest2(cur, [k for k in expected if not k.startswith("_")])
     found["golden"] = golden_misses(expected, {k: v[0] for k, v in g.items()})

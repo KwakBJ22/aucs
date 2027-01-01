@@ -1,6 +1,6 @@
 import json
 
-from aucs_workers.jobs.data_check import note_misses
+from aucs_workers.jobs.data_check import early_missed, note_misses
 from aucs_workers.ops_watch import data_lights
 
 
@@ -62,3 +62,12 @@ def test_golden_and_changes():
         and s["tenant_count"] == 1
     )
     assert json.loads(GOLDEN.read_text(encoding="utf-8"))
+
+
+def test_early_missed():
+    t = [{"name_raw": "김", "move_in_date": "2020-01-01", "deposit_krw": 100, "has_lease_registration": False, "fixed_date": None, "claim_date": None}]
+    base = "2021. 3. 2. 근저당권"
+    assert early_missed(base, "", [], t)
+    assert not early_missed(base, "", ["risk.tenant_power"], t)
+    assert not early_missed(base, "", ["risk.lease_reg_released"], t)
+    assert not early_missed("2019.1.1. 근저당권", "", [], t)
