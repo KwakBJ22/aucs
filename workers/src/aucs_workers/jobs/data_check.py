@@ -43,7 +43,7 @@ from aucs_rules import ENGINE_VERSION
 from aucs_rules.find_filter import VEHICLES
 from aucs_rules.risk import RULE_TYPE
 from aucs_rules.spec_facts import note_facts
-from aucs_rules.tenants import base_date_of, merge_guarantor, uncovered_tenants
+from aucs_rules.tenants import base_date_of, merge_guarantor, pledger_may_be, uncovered_tenants
 
 from aucs_workers.db import connect
 from aucs_workers.extract.spec import movein_dates
@@ -218,7 +218,8 @@ where {LIVE} and right(i.region_code, 2) = '00'
 """
 # 임차인 경고로 치는 신호 — 확약 · 지상권 말소(떠안지 않음) 안내는 아님, 세금 먼저(T4)는 임차인 경고를 겸함
 WARNS = {r for r, t in RULE_TYPE.items() if t == "T1"} - {
-    "risk.lease_reg_released", "risk.superficies_released"
+    "risk.lease_reg_released",
+    "risk.superficies_released",
 } | {"risk.tax_first"}
 
 
@@ -231,8 +232,10 @@ def early_missed(base: str | None, pledge: str, rules: list[str], tenants: list[
     early = [r for r in rows if (r.get("move_in_date") or "9999") < day.isoformat()]
     if early and "risk.lease_reg_released" in rules:
         rest = uncovered_tenants(rows, pledge)
-        if rest is None:  # 누가 확약 대상인지 모름 — 한 세대면 그 사람으로 봄(analyze 와 같게)
-            return len(early) > 1
+        if (
+            rest is None
+        ):  # 누가 확약 대상인지 모름 — 확약한 사람일 수 있는 한 세대면 둠(analyze 와 같게)
+            return len(early) > 1 or not pledger_may_be(early[0], pledge)
         early = [r for r in early if r in rest]
     return bool(early)
 
@@ -367,7 +370,10 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
         ("doc_late", DOC_LATE_SQL),
     ):  # fmt: skip
         q(name, partial(rows, sql))
-    q("base_unread", lambda: [i for i, b in cur.execute(BASE_SQL).fetchall() if not base_date_of(b)])
+    q(
+        "base_unread",
+        lambda: [i for i, b in cur.execute(BASE_SQL).fetchall() if not base_date_of(b)],
+    )
     q("movein_lost", lambda: [i for i, ws, have in cur.execute(MOVEIN_SQL).fetchall()
                               if movein_dates([tuple(w) for w in ws or []]) - set(have)])  # fmt: skip
     q("early_no_signal", lambda: [i for i, b, p, r, t in cur.execute(EARLY_SQL).fetchall()

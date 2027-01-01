@@ -131,7 +131,9 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         add("risk.senior_tenant", "fatal", "선순위 임차인 보증금 인수")
     tp = f.get("tenant_power")
     # 확약(lease_reg_released)이 있으면 tenant_power 는 확약이 덮지 않는 세대만 셈해 들어옴(analyze)
-    if tp and not (f.get("senior_tenant_assumed") or f.get("lease_registration_with_power")):
+    if tp and tp.get("check"):
+        add("risk.tenant_power", "mid", "먼저 전입한 세대 1곳 — 임차인인지 · 보증금이 있는지 확인")
+    elif tp and not (f.get("senior_tenant_assumed") or f.get("lease_registration_with_power")):
         # 11/25 점검: 전입일이 말소기준보다 앞선 임차인 — 비고에 「인수」가 없어도 대항력은 있음
         dep = f" · 보증금 {man_text(tp['deposit_krw'])}" if tp.get("deposit_krw") else ""
         if dep and tp.get("unknown_n"):  # 12/3: 아는 금액만 더한 것 — 모르는 세대가 있으면 그렇다고

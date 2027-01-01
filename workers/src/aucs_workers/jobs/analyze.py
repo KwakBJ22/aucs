@@ -57,6 +57,7 @@ from aucs_rules.tenants import (
     base_date_of,
     base_dates_of,
     merge_guarantor,
+    pledger_may_be,
     power_tenants,
     tax_before_tenant,
     tenant_doubts,
@@ -531,7 +532,11 @@ def build_facts(
     cats = {e["category"] for e in events}
     # 정지·취하 표시는 그 문건이 있을 때만(1/1) — 회생·파산은 risk.rehab 이 따로 말함
     progress = judge_progress(
-        [(e["event_date"], e["category"]) for e in events if e["event_date"] and e["category"] != "회생·파산"]
+        [
+            (e["event_date"], e["category"])
+            for e in events
+            if e["event_date"] and e["category"] != "회생·파산"
+        ]
     )
     return {
         "is_share": item.get("is_share"),
@@ -941,7 +946,7 @@ def analyze_item(
                  deposit_krw=t["deposit_krw"], has_lease_registration=bool(t["has_lease_registration"]))
           for t in tenants]  # fmt: skip
     # 1/1: 확약이 있어도 덮지 않는 세대는 떠안을 수 있음 — 남은 세대로 다시 셈. 덮는 줄을 못 찾았는데 먼저 전입한
-    #   세대가 한 명뿐이면 그 사람이 확약 대상일 수 있어 내지 않음
+    #   세대가 한 명뿐이고 그 사람이 확약한 임차인일 수 있으면(pledger_may_be) 내지 않음
     rest = None
     if facts.get("lease_reg_released"):
         pledge = " ".join([facts.get("note") or "", (spec or {}).get("keep") or ""])
@@ -954,7 +959,14 @@ def analyze_item(
     if not tp and len(bases) > 1 and (tp := power_tenants(ts, bases[-1])):
         tp = {**tp, "multi_base": True}
     if tp and facts.get("lease_reg_released") and rest is None and tp["n"] == 1:
-        tp = None
+        early = [
+            r for r in named
+            if power_tenants([Tenant(move_in_date=r["move_in_date"], fixed_date=r["fixed_date"])], bases[-1])
+        ]  # fmt: skip
+        if any(pledger_may_be(r, pledge) for r in early):
+            tp = None
+        elif not any(r.get("deposit_krw") or r.get("fixed_date") for r in early):
+            tp = {**tp, "check": True}  # 임차인인지부터 모르는 세대 — 확인하라는 글로
     if tp:
         facts["tenant_power"] = {
             **tp,

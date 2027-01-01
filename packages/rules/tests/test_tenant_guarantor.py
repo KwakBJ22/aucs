@@ -2,7 +2,13 @@
 
 from datetime import date
 
-from aucs_rules.tenants import Tenant, merge_guarantor, power_tenants, uncovered_tenants
+from aucs_rules.tenants import (
+    Tenant,
+    merge_guarantor,
+    pledger_may_be,
+    power_tenants,
+    uncovered_tenants,
+)
 
 
 def test_guarantor_merged_into_tenant() -> None:
@@ -148,3 +154,13 @@ def test_uncovered_tenants_after_pledge() -> None:
     two = [{"move_in_date": d, "deposit_krw": 160, "has_lease_registration": True},
            {"move_in_date": d, "deposit_krw": 160}]  # fmt: skip
     assert uncovered_tenants(two, "") == []
+    # 1/2: 이름은 확약을 말하는 문장 안에서만 · 다른 이름이거나 보증금 · 확정일자를 모르면 확약한 사람으로 안 봄
+    other = text + "\n - 가압류채권자인 이원두가 임차권자 지위를 겸유하고 있음"
+    assert uncovered_tenants([you, lee], other) == [lee]
+    said = "주택도시보증공사(양도전:임차인 우언제)로부터 말소에 동의한다는 확약서가 제출됨"
+    assert not pledger_may_be({"name_raw": "김동석", "deposit_krw": 1}, said)
+    assert pledger_may_be({"name_raw": "우언제", "deposit_krw": 1}, said)
+    assert not pledger_may_be({"name_raw": "우언제"}, said)
+    assert pledger_may_be(
+        {"name_raw": "김율희", "deposit_krw": 1}, "신청채권자로부터 대항력을 포기한다는 확약서"
+    )

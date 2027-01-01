@@ -122,31 +122,75 @@ def merge_guarantor(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+# 확약을 말하는 문장 — 따옴표 안의 마침표(「동의한다.’」)와 날짜의 마침표에서는 끊지 않음
+_SENTENCE = re.compile(r"(?<![\d\s])[.。](?![’'”\"」』)])|\n| - |\* ")
+_PLEDGE_SAID = re.compile(r"확약|포기|동의")
+# 확약 문장에 적힌 임차인 이름 — 「임차인 우언제)」 · 「(양도전:임차인 주상연)」 · 「보증공사(이영제)」 · 「임차인 백지원으로부터」
+_PLEDGE_NAME = re.compile(
+    r"(?:(?:양도\s*전\s*:?\s*)?(?:임차인|임차권자)\s*:?\s*|양도\s*전\s*:?\s*|보증\s*공사\s*\()"
+    r"([김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반라왕금옥육인맹제모탁국어은편용][가-힣]{1,3}?)"
+    r"(?=\)|\(|으로부터|로부터|의\s|은\s|는\s|이\s|가\s|,|\s|$)"
+)
+_NOT_NAME = {
+    "임차인",
+    "임차권자",
+    "지위",
+    "주택",
+    "전원",
+    "전부",
+    "전입",
+    "지분",
+    "임대",
+    "임차",
+    "지급",
+    "배당",
+    "신청",
+    "제출",
+}
+
+
+def _name(r: dict[str, Any]) -> str:
+    return re.sub(r"\(.*?\)|\s", "", r.get("name_raw") or "")
+
+
+def _pledge_sentences(text: str) -> str:
+    """글에서 확약(대항력 포기 · 말소 동의)을 말하는 문장만."""
+    return "\n".join(s for s in _SENTENCE.split(text) if _PLEDGE_SAID.search(s))
+
+
+def pledger_may_be(r: dict[str, Any], pledge_text: str) -> bool:
+    """덮는 줄을 못 찾았고 먼저 전입한 세대가 이 하나일 때, 이 사람이 확약한 임차인일 수 있는지.
+
+    보증금이나 확정일자를 알아야 하고, 확약 문장에 다른 이름이 적혀 있으면 아님(1/2).
+    """
+    if not (r.get("deposit_krw") or r.get("fixed_date")):
+        return False
+    said = set(_PLEDGE_NAME.findall(_pledge_sentences(pledge_text))) - _NOT_NAME
+    return not said or not _name(r) or _name(r) in said
+
+
 def uncovered_tenants(rows: list[dict[str, Any]], pledge_text: str) -> list[dict[str, Any]] | None:
     """대항력 포기 · 말소동의 확약이 덮지 않는 임차인 줄(1/1 광주 2025타경53703 — 확약한 임차권자 말고 먼저 전입한
-    세대가 있는데 경고가 없었음). 덮는 줄 = 임차권등기 · 보증기관(과 묶인 줄) · 확약 글에 이름이 나온 사람.
+    세대가 있는데 경고가 없었음). 덮는 줄 = 임차권등기 · 보증기관(과 묶인 줄) · 확약을 말하는 문장에 이름이 나온 사람.
     덮는 줄을 하나도 못 찾으면 None(누가 확약 대상인지 모름). rows 는 merge_guarantor 를 거친 것."""
-
-    def name(r: dict[str, Any]) -> str:
-        return re.sub(r"\(.*?\)|\s", "", r.get("name_raw") or "")
-
+    said = _pledge_sentences(pledge_text)
     covered = [
         bool(
             r.get("has_lease_registration")
             or r.get("guarantor")
             or GUARANTOR.search(r.get("name_raw") or "")
-            or (len(name(r)) >= 2 and name(r) in pledge_text)
+            or (len(_name(r)) >= 2 and _name(r) in said)
         )
         for r in rows
     ]
     if not any(covered):
         return None
     held = [r for r, c in zip(rows, covered, strict=True) if c]
-    names = {name(r) for r in held if name(r)}
+    names = {_name(r) for r in held if _name(r)}
     return [
         r
         for r, c in zip(rows, covered, strict=True)
-        if not c and name(r) not in names and not any(_same_lease(r, h) for h in held)
+        if not c and _name(r) not in names and not any(_same_lease(r, h) for h in held)
     ]
 
 
