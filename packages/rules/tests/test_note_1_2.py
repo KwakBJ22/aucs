@@ -47,6 +47,8 @@ def test_fraud_first():
 def test_pledge_said_adds_line_only():
     note = "주택도시보증공사로부터 대항력은 포기하며 임차권등기를 말소하는 데 동의한다는 확약서가 제출됨"
     assert note_facts(note, {"prior_assumed_rights": ["x"]}).get("pledge_said")
+    said = "대항력을 행사하지 아니할 의사임을 확인하며 말소에 필요한 절차에 협조한다는 확약서가 제출됨"
+    assert note_facts(said).get("pledge_said")
     assert not note_facts("채권자의 조건부 대항력 포기서는 허가하지 아니함").get("pledge_said")
     sig = signals({"pledge_said": True, "lease_registration_with_power": True})
     assert [(s.rule_id, s.level) for s in sig] == [("risk.lease_reg", "fatal"), ("risk.pledge_said", "info")]
