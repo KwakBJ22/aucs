@@ -87,13 +87,16 @@ _RESTORE = re.compile(
 )
 
 
+EXTRA_OUT_TITLE = "땅 위 물건은 매각에서 빠져요"
+
+
 def extra_building_title(note: str) -> str:
     """제시외 건물 신호 글 — 비고에 빠지는지 들어가는지 적혀 있으면 그대로 말함."""
     out, inc = bool(_EXTRA_OUT.search(note)), bool(_EXTRA_IN.search(note))
     if not re.search(r"제시\s*외", note):
         out = bool(_THING_OUT.search(note))
     if out and not inc:
-        return "땅 위 물건은 매각에서 빠져요"
+        return EXTRA_OUT_TITLE
     if inc and not out:
         return "제시외 건물도 매각에 들어가요"
     return "제시외 건물이 있어요 — 매각에 들어가는지 확인"
@@ -260,6 +263,9 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             extra_building_title(f.get("note") or ""),
             Status.NEEDS_CHECK,
         )
+    # 1/2: 감정평가에 제시외 글이 없어도 비고에 「매각 제외」라 적혔으면 같은 글
+    elif extra_building_title(f.get("note") or "") == EXTRA_OUT_TITLE:
+        add("risk.extra_building", "mid", EXTRA_OUT_TITLE, Status.NEEDS_CHECK)
     if f.get("doc_diff_text"):
         add(
             "risk.doc_diff",
