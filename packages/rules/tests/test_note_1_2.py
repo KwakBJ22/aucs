@@ -1,0 +1,31 @@
+from aucs_rules.risk import signals
+from aucs_rules.spec_facts import note_facts, redev_level
+
+
+def test_redev_level():
+    assert redev_level("가로주택정비사업 구역 내. 매수인은 조합원의 지위를 승계하며 분담금을 납입") == "high"
+    assert redev_level("재개발 정비구역, 조합설립인가일은 2026. 2. 3.임") == "high"
+    for pre in (
+        "모아타운 가로주택정비사업 조합설립인가 준비 중임",
+        "재개발 조합설립추진위원회, 조합설립인가가 진행되지 않아 조합원 지위 승계 여부 확인",
+        "신속통합기획 재개발 후보지",
+    ):
+        assert redev_level(pre) == "info", pre
+    for none in (
+        "재정비촉진구역으로 결정되어 있지 않으므로 재건축, 재개발사업(정비사업)이 없음",
+        "재개발사업 후보지로 미선정되었다",
+        "개별 가로주택정비사업 등 사업시행구역에는 해당되지 않음",
+        "상봉6존치관리구역에 해당하며 재정비촉진사업 없음",
+        "재개발사업 추진사항 없음",
+        "도로정비사업을 실시하여 보상평가",
+    ):
+        assert redev_level(none) is None, none
+
+
+def test_redev_and_relocation_signals():
+    f = note_facts("재개발 사업구역, 분양신청. 경매로 취득하면 이주대상자에서 제외될 것으로 판단")
+    got = {s.rule_id: s.level for s in signals(f)}
+    assert got["risk.redev_note"] == "high" and got["risk.no_relocation"] == "high"
+    # 정비구역 신호가 이미 있으면 한 번만
+    got = [s.rule_id for s in signals({**f, "in_redev_zone": True})]
+    assert "risk.redev_member" in got and "risk.redev_note" not in got

@@ -173,6 +173,39 @@ def _senior_assumed(text: str) -> bool:
     return False
 
 
+# 1/2 비고의 정비사업 글 — 「사업 없음」 같은 마디는 빼고, 조합설립인가 뒤(분담금 · 조합원 자격)면 high, 그 전이면 info
+_REDEV = re.compile(r"재개발|재건축|가로\s*주택|모아\s*(타운|주택)|정비\s*(사업|구역)|재정비")
+_REDEV_NONE = re.compile(
+    r"사업\)?\s*(이|은)?\s*없|진행\s*단계가\s*없|미\s*선정|해당(되|하)지\s*(않|아니)|존치\s*(관리\s*)?구역"
+    r"|추진\s*사항\s*(은\s*)?없|이력이\s*없|진행과\s*(는\s*)?(관계|관련)\s*(가\s*)?없|정비\s*사업이\s*아"
+)
+_REDEV_PRE = re.compile(
+    r"조합\s*설립\s*(인가\s*)?이?\s*전|조합\s*설립\s*단계\s*미도래|후보지|지정\s*전|추진\s*위원회|동의서\s*징구"
+    r"|설립(\s*인가)?을?\s*(위한\s*)?준비|설립\s*인가가\s*진행되지|설립\s*인가\s*신청|조합은?\s*구성되지"
+)
+_REDEV_DONE = re.compile(
+    r"조합\s*설립\s*인가일|조합\s*설립\s*인가\s*[를을]?\s*(득|받|마친|완료|후)|사업\s*시행\s*(계획\s*)?인가|관리\s*처분"
+)
+_REDEV_HIGH = re.compile(
+    r"분담금|분양\s*신청|조합원의?\s*(지위[를의]?\s*)?승계|현금\s*청산|조합\s*설립\s*인가"
+    r"|사업\s*시행\s*(계획\s*)?인가|관리\s*처분|이주\s*(완료|준비)"
+)
+# 정비사업이 아닌 교환 · 이주 사업(B000240-2025타경843-1)
+_NO_MOVE = re.compile(r"이주\s*대상자?에서\s*제외")
+
+
+def redev_level(text: str) -> str | None:
+    """비고 글의 정비사업 단계 → 'high' / 'info' / None(사업 없음 · 말 없음)."""
+    text = re.sub(r"도로\s*정비\s*사업", "", text)
+    live = [s for s in _SENTENCE.split(text) if not _REDEV_NONE.search(s)]
+    if not any(_REDEV.search(s) for s in live):
+        return None
+    body = " ".join(live)
+    if _REDEV_PRE.search(body) and not _REDEV_DONE.search(body):
+        return "info"
+    return "high" if _REDEV_HIGH.search(body) else "info"
+
+
 def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str, Any]:
     """비고 글(법원 목록 비고 + 명세서 비고) → 신호 사실. have = 이미 모은 사실(겹침 판단용)."""
     text = re.sub(r"\s+", " ", note or "")
@@ -180,6 +213,10 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
     out: dict[str, Any] = {}
     if not text.strip():
         return out
+    if lv := redev_level(text):
+        out["redev_note"] = lv
+    if _NO_MOVE.search(text):
+        out["no_relocation"] = True
     released = bool(have.get("lease_reg_released"))
     if (
         not released

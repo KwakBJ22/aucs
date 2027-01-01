@@ -52,7 +52,7 @@ RULE_TYPE = {
     "risk.late_claim": "T2", "risk.commercial_over": "T3", "risk.tax_first": "T4",
     "risk.small_base_mortgage": "T5", "risk.stop": "T5", "risk.resale": "T6",
     "risk.duplicate": "T5", "risk.plan_facility": "T11",  # 11/15 중복경매 · 도시계획시설
-    "risk.redev_member": "T7", "risk.partial": "T8", "risk.land_right": "T8",
+    "risk.redev_member": "T7", "risk.redev_note": "T7", "risk.no_relocation": "T7", "risk.partial": "T8", "risk.land_right": "T8",
     "risk.superficies": "T8", "risk.share": "T8", "risk.farmland": "T9", "risk.special_corp": "T9",
     "risk.illegal": "T10", "risk.grave": "T8", "risk.neighborhood_villa": "T10", "risk.old": "T10", "risk.lien": "T10",
     "risk.over_cost": "T11", "risk.no_loan": "T11",
@@ -462,6 +462,18 @@ def signals(f: dict[str, Any]) -> list[Signal]:
                 Status.NEEDS_CHECK,
                 **({"zone": z} if isinstance(z, dict) else {}),
             )
+    # 1/2: 비고의 정비사업 글 — 정비구역 신호(redev_member)가 이미 있으면 두 번 내지 않음
+    if (lv := f.get("redev_note")) and not any(s.rule_id == "risk.redev_member" for s in out):
+        add(
+            "risk.redev_note",
+            lv,
+            "정비사업 구역 — 분담금과 조합원 자격을 조합에 확인하세요"
+            if lv == "high"
+            else "비고에 정비사업 글이 있어요 — 진행 단계를 구청 · 조합에 확인하세요",
+            Status.NEEDS_CHECK,
+        )
+    if f.get("no_relocation"):
+        add("risk.no_relocation", "high", "경매로 사면 이주 · 교환 대상에서 빠질 수 있어요", Status.NEEDS_CHECK)
     if f.get("special_corp_owner"):
         add(
             "risk.special_corp",
