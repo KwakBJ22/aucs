@@ -46,8 +46,9 @@ select i.item_id, i.region_code, i.lot_no, coalesce(i.usage_name, '') || ' ' || 
 from core.items i
 where i.sale_date >= current_date and i.status_code is distinct from 'gone'
   and length(i.region_code) = 10 and coalesce(i.lot_no, '') <> ''
+  -- 지역 코드가 바뀐 물건(0110 리)은 옛 코드로 받은 빈 답을 치지 않고 다시 물음
   and not exists (select 1 from raw.official_price_raw r where r.item_id = i.item_id and r.kind = 'land'
-                  and r.fetched_at > now() - interval '180 days')
+                  and left(r.pnu, 10) = i.region_code and r.fetched_at > now() - interval '180 days')
 order by exists (select 1 from app.watch_items w where w.item_id = i.item_id) desc, i.sale_date
 limit %s
 """

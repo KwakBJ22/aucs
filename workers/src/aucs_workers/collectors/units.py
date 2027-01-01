@@ -40,6 +40,7 @@ where to_regclass('core.building_units') is not null
   and length(i.region_code) = 10 and coalesce(i.lot_no, '') <> ''
   and i.building_desc ~ '[0-9]+\\s*호'
   and (u.item_id is null
+       or u.region_code is distinct from i.region_code  -- 지역 코드가 바뀜(0110 리)
        or (u.result = 'ok' and u.fetched_at < now() - interval '90 days')
        or (u.result = 'none' and u.fetched_at < now() - interval '14 days')
        -- 11/18: 지하 호인데 지상 호를 잡아 둔 것은 다시 받음
