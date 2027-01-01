@@ -18,7 +18,7 @@ _VOID = re.compile(
     r"(?:(?!(?<![\d\s])[.。]).){0,80}?(?:본건(?:과|과는)?\s*(?:관련\s*없|무관)|효력\s*(?:이\s*)?없"
     r"|말소(?:됨|되었|된\s*상태|하였)|매각으로\s*(?:인하여\s*)?소멸)"
 )
-_ILLEGAL_WORD = re.compile(r"위반\s*건축(?!물?\s*여부)|무단\s*(?:증축|증\s*·?\s*개축|개축)")
+_ILLEGAL_WORD = re.compile(r"위반\s*건축|무단\s*(?:증축|증\s*·?\s*개축|개축)")
 
 
 def _stated(rx: re.Pattern[str], text: str) -> bool:
