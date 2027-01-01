@@ -675,4 +675,6 @@ def _run(a: argparse.Namespace, polite: Polite, req_ids: list[int]) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from aucs_workers.collectors.polite import solo
+
+    solo("court_docs", main)

@@ -12,7 +12,7 @@ import pytest
 from aucs_workers.collectors import polite as m
 from aucs_workers.collectors.polite import DailyLimitReached, Polite
 
-# 12/27 대표님: 시간 450 · 1분 20 · 목록 20초는 주소 단계(요청 사이 60 ÷ 단계 초, 최대 4)가 대신함 — 아래 12/27 시험
+# 12/27 대표님: 시간 450 · 1분 20 · 목록 20초는 주소 단계(요청 사이 60 ÷ 단계 초, 최대 3)가 대신함 — 아래 12/27 시험
 HOUR_MAX, DAY_FLOOR = 450, 10000
 
 
@@ -20,7 +20,7 @@ def test_limits_not_above_stable_level() -> None:
     from aucs_workers.jobs import court_hourly
 
     assert court_hourly.PC1_HOUR_SHARE <= HOUR_MAX
-    assert m.MAX_LEVEL <= 4 and m.DEFAULT_LEVEL <= 3
+    assert m.MAX_LEVEL <= 3 and m.DEFAULT_LEVEL <= 3
     assert m.CAP_MIN == DAY_FLOOR  # 12/14 대표님: 하루 한도는 10,000 아래로 내리지 않음
     assert m.COURT_REST_SEC >= 120.0
 
@@ -291,7 +291,7 @@ def test_block_file_of_today_stops_on_any_internet(tmp_path, monkeypatch) -> Non
         Polite()
 
 
-def test_level_only_rises_after_three_clean_days_and_never_above_4() -> None:
+def test_level_only_rises_after_three_clean_days_and_never_above_3() -> None:
     from datetime import date
     from pathlib import Path
 
@@ -300,8 +300,8 @@ def test_level_only_rises_after_three_clean_days_and_never_above_4() -> None:
     today = date(2026, 12, 27)
     asked = {"2026-12-26": {"n": 10}}
     assert ap.next_level(3, 0, None, asked, today)[:2] == (3, 1)
-    assert ap.next_level(3, 2, None, asked, today)[:2] == (4, 0)
-    assert ap.next_level(4, 2, None, asked, today)[:2] == (4, 0)  # 최대 4
+    assert ap.next_level(2, 2, None, asked, today)[:2] == (3, 0)
+    assert ap.next_level(3, 2, None, asked, today)[:2] == (3, 0)  # 12/31: 사흘 무사해도 최대 3
     assert ap.next_level(3, 2, date(2026, 12, 26), asked, today)[:2] == (3, 2)  # 어제 막힘
     assert ap.next_level(3, 2, None, {}, today)[:2] == (3, 2)  # 안 물었으면 안 셈
     again = ap.next_level(3, 0, None, asked, today)[2]
@@ -309,7 +309,7 @@ def test_level_only_rises_after_three_clean_days_and_never_above_4() -> None:
     # 단계를 올리는 길은 jobs/addr_pace.py 하나뿐
     root = Path(m.__file__).resolve().parents[1]
     ups = [f.name for f in root.rglob("*.py") if re.search(r"set level = (?!greatest)", f.read_text(encoding="utf-8"))]
-    assert ups == ["addr_pace.py"] and m.MAX_LEVEL == 4
+    assert ups == ["addr_pace.py"] and m.MAX_LEVEL == 3
 
 
 def test_tests_never_reach_the_real_db() -> None:
@@ -338,3 +338,36 @@ def test_block_reason_tells_blocked_pc_from_resting_address(tmp_path, monkeypatc
     assert kapa_pdf.court_block_why().startswith("쉼")
     (tmp_path / "court_blocked.txt").write_text("x", encoding="utf-8")
     assert kapa_pdf.court_block_why().startswith("막힘")
+
+
+def test_second_court_collector_on_same_pc_is_skipped(monkeypatch, tmp_path, capsys) -> None:  # type: ignore[no-untyped-def]
+    # 12/31: 한 PC 에서 법원 수집기는 하나만 — 둘째는 기다리지 않고 「건너뜀」을 적고 끝
+    from contextlib import nullcontext
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import aucs_workers.db as db
+
+    sqls: list[str] = []
+    conn = SimpleNamespace(execute=lambda q, a=(): sqls.append(q), commit=lambda: None)
+    monkeypatch.setattr(db, "connect", lambda: nullcontext(conn))
+    monkeypatch.setattr(m, "LOGS", tmp_path)
+    ran: list[int] = []
+    with m.only_one() as first:
+        assert first
+        try:
+            m.solo("court_docs", lambda: ran.append(1))
+        except SystemExit as e:
+            assert e.code == m.BUSY_EXIT
+        else:
+            raise AssertionError("둘째가 끝나지 않음")
+    assert ran == [] and "'skipped'" in sqls[-1] and "앞 차례가 도는 중" in capsys.readouterr().out
+    m.solo("court_docs", lambda: ran.append(1))  # 앞 차례가 끝나면 돎
+    assert ran == [1]
+    # 법원에 묻는 수집기는 모두 solo 로 시작(감정평가서 창 kapa_pdf 만 하루 내내라 빠짐)
+    for f in (Path(m.__file__).parent).glob("*.py"):
+        src = f.read_text(encoding="utf-8")
+        if f.name.startswith(("court_", "probe_")) and '__name__ == "__main__"' in src and ("Polite(" in src or "CASE_PAGE" in src):
+            assert "solo(" in src.split('__name__ == "__main__"')[1], f.name
+    ps1 = Path(m.__file__).resolve().parents[4] / "scripts" / "run-job.ps1"
+    assert f"-eq {m.BUSY_EXIT}" in ps1.read_text(encoding="utf-8-sig")

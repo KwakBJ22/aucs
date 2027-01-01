@@ -30,6 +30,7 @@ $parts = $mod -split ' '
 # 공매 처음 한 번: 받아 둔 DuckDB 입찰결과(5/4~9/2)를 먼저 옮긴 뒤 수집(10/28)
 if ($Job -eq 'onbid_first') { & $uv run --with duckdb python tools/duckdb_export/export_onbid_results.py *>&1 | Tee-Object -FilePath $log }
 & $uv run python -m @parts *>&1 | Tee-Object -FilePath $log -Append
+if ($LASTEXITCODE -eq 75) { exit 75 }  # 12/31: 앞 차례가 도는 중이라 건너뜀(polite.BUSY_EXIT) — 알림창 없음
 if ($LASTEXITCODE -ne 0) {
   Add-Type -AssemblyName System.Windows.Forms
   # 11/22: 아침 묶음은 끝까지 돌고 한 단계만 실패해도 여기로 옴 → 「멈췄습니다」 대신 무엇이 빠졌는지(다음 날 아침에 다시 돎)

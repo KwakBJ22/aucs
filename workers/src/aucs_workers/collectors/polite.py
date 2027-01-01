@@ -2,7 +2,7 @@
 
 11/4 법원이 집 IP 를 「비정상 IP」로 막음 → 더 느리고 적게:
 - 요청 사이 2.5초 + 0~1초 흔들림, 사건 사이 6초 + 0~3초 (줄이지 않음)
-- 12/27 대표님: 법원 요청 사이 = 60 ÷ 그 주소(공인 IP) 단계 초(ops.addr_pace, 새 주소 3 · 최대 4). 막히면 그날 끝 ·
+- 12/27 대표님: 법원 요청 사이 = 60 ÷ 그 주소(공인 IP) 단계 초(ops.addr_pace, 새 주소 3 · 최대 3). 막히면 그날 끝 ·
   다음 날 한 단계 내려 다시, 사흘 무사하면 올림(jobs/addr_pace). 1분 20 · 시간 450 · 목록 20초 · 2·4시간 쉼은 이것이 대신함
 - 법원 전체 하루 요청 한도(모든 수집기 합): logs/court_budget.json 에 그날 센 수를 함께 씀
 - 11/4 저녁 「하루 종일 고르게」: 한도를 법원 서비스 시간(06~24시, 18시간)으로 나눠 시간마다 몫만 씀
@@ -35,7 +35,8 @@ FETCH_TRIES, FETCH_WAIT_SEC = 3, 60.0
 COURT_REST_SEC = 120.0
 # 12/27 대표님: 막히는 까닭은 늘 요청이 많아서 — 주소마다 1분 속도 단계(요청 사이 60 ÷ 단계 초). 기록된 막힘 8번의 직전 1분은
 #   모두 7~12번. 막히면 그날만 쉬고 한 단계 내림. SEED 는 단계 처음 값만 — 막힌 날은 DB 와 실제로 막힌 기록에서만.
-DEFAULT_LEVEL, MAX_LEVEL = 3, 4
+DEFAULT_LEVEL, MAX_LEVEL = 3, 3  # 12/31 대표님: 최대 4 → 3(회사 주소가 단계 4 첫날 막힘)
+BUSY_EXIT = 75  # 앞 차례가 도는 중이라 아무것도 안 하고 끝낸 수집기의 끝 코드(run-job.ps1 도 같은 값)
 SEED: dict[str, int] = {"222.117.242.156": 3, "125.178.70.62": 2}
 IP_KEEP_SEC = 600
 MIN_KEEP = 15  # 1분마다 요청 수를 최근 15분 남김(막혔을 때 직전 10분을 봄)
@@ -346,6 +347,53 @@ def _locked(f: Path) -> Iterator[None]:
         yield
     finally:
         lock.unlink(missing_ok=True)
+
+
+@contextmanager
+def only_one() -> Iterator[bool]:
+    """이 PC 의 법원 수집기 잠금 — 잡았으면 True. 프로세스가 죽으면 운영체제가 풀어 줌(남는 잠금 없음)."""
+    LOGS.mkdir(exist_ok=True)
+    with (LOGS / "court_collector.lock").open("a+b") as fh:
+        fh.seek(0)
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True  # 파일을 닫으면 잠금이 풀림
+
+
+def solo(name: str, main: Callable[[], None]) -> None:
+    """12/31 대표님: 한 PC 에서 법원 수집기는 하나만 — 이미 돌고 있으면 기다리지 않고 「건너뜀」을 적고 끝냄."""
+    with only_one() as got:
+        if got:
+            main()
+            return
+    print(f"앞 차례가 도는 중 — {name} 건너뜀", flush=True)
+    try:
+        from aucs_workers.db import connect
+
+        # 따로 둔 작업 이름 — 수집기마다의 마지막 상태(물건 목록 판단 · 빨간 불)를 건드리지 않게
+        with connect() as conn:
+            conn.execute(
+                "insert into ops.jobs (job_id, name_ko) values ('court_skip', '법원 수집 건너뜀(앞 차례)') on conflict do nothing"
+            )
+            conn.execute(
+                "insert into ops.job_runs (job_id, status, finished_at, item_count, message)"
+                " values ('court_skip', 'skipped', now(), 0, %s)",
+                (f"{pc_no()}번 PC {name} — 앞 차례가 도는 중",),
+            )
+            conn.commit()
+    except Exception as e:  # noqa: BLE001 — 기록을 못 해도 건너뛰는 것은 그대로(이주 0109 전)
+        print(f"   건너뜀 기록 못 함({type(e).__name__})", flush=True)
+    sys.exit(BUSY_EXIT)
 
 
 def _count(b: dict[str, Any], ip: str, level: int, at: datetime) -> dict[str, Any]:

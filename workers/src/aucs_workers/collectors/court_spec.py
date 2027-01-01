@@ -356,4 +356,11 @@ def targets_all(conn: psycopg.Connection, case: list[str]) -> list[dict[str, Any
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    from aucs_workers.collectors.polite import solo
+
+    if "--reparse" in sys.argv:
+        main()
+    else:
+        solo("court_spec", main)

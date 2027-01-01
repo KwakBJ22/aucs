@@ -2588,7 +2588,7 @@ export const copy = {
     fixedOk: "고친 것으로 했어요 · 다시 나면 또 보여요",
     errorSide: { web: "화면", api: "API" } as Record<string, string>,
     errorLine: (n: number, devices: number) => `${n}번 · 기기 ${devices}대`,
-    statusName: { ok: "정상", failed: "실패", stopped: "멈춤", running: "도는 중" } as Record<
+    statusName: { ok: "정상", failed: "실패", stopped: "멈춤", running: "도는 중", skipped: "건너뜀" } as Record<
       string,
       string
     >,

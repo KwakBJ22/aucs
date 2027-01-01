@@ -59,4 +59,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from aucs_workers.collectors.polite import solo
+
+    solo("probe_detail", main)
