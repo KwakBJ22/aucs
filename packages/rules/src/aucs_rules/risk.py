@@ -54,7 +54,7 @@ RULE_TYPE = {
     "risk.duplicate": "T5", "risk.plan_facility": "T11",  # 11/15 중복경매 · 도시계획시설
     "risk.redev_member": "T7", "risk.partial": "T8", "risk.land_right": "T8",
     "risk.superficies": "T8", "risk.share": "T8", "risk.farmland": "T9", "risk.special_corp": "T9",
-    "risk.illegal": "T10", "risk.neighborhood_villa": "T10", "risk.old": "T10", "risk.lien": "T10",
+    "risk.illegal": "T10", "risk.grave": "T8", "risk.neighborhood_villa": "T10", "risk.old": "T10", "risk.lien": "T10",
     "risk.over_cost": "T11", "risk.no_loan": "T11",
     # 감정평가 요항(11/4)
     "risk.greenbelt": "T9", "risk.edu_zone": "T9", "risk.permit_exempt": "T9",
@@ -176,6 +176,8 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         add("risk.land_right", "mid", "대지권미등기·토지별도등기")
     if f.get("illegal_building"):
         add("risk.illegal", "mid", "위반건축물")
+    if f.get("grave_right"):
+        add("risk.grave", "mid", "무덤이 있는 땅 — 옮기지 못할 수 있어요")
     if f.get("farmland_permit"):
         add("risk.farmland", "mid", "농지취득자격증명 필요")
     # ── 감정평가 요항(11/4): 토지 이용 계획 · 길

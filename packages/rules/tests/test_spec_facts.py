@@ -237,9 +237,15 @@ def test_senior_tenant_note_across_sentences() -> None:
         assert not note_facts(no).get("senior_tenant_assumed"), no
 
 
-def test_note_illegal_land_right():
+def test_note_illegal_land_right_grave():
     f = note_facts("집합건축물대장상 무단증축 등재. 토지 별도등기 있음")
     assert f["illegal_building"] and f["unregistered_land_right"]
     for void in ("건축물대장상 위반건축물 기재 있으나 본건과 관련 없음.", "토지 별도등기(을구5번)있으나, 효력 없음.",
                  "위반건축 여부는 관할구청 별도 확인요함"):  # fmt: skip
         assert not {"illegal_building", "unregistered_land_right"} & set(note_facts(void))
+    assert note_facts("지상에 분묘 2기 소재함. 분묘기지권 성립여부 불분명")["grave_right"]
+    for none in ("분묘는 발견하지 못하였으나, 추후 발견되면 분묘기지권이 성립할 수도 있음",
+                 "분묘의 존부 여부 불분명(분묘가 존재하는 경우 분묘기지권 성립여지 있음)",
+                 "분묘 2기 소재함"):  # fmt: skip
+        assert "grave_right" not in note_facts(none)
+    assert spec_facts({"superficies": "지상 분묘 3기 소재, 분묘기지권 성립여지 있음"})["grave_right"]

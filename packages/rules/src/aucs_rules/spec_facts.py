@@ -26,6 +26,29 @@ def _stated(rx: re.Pattern[str], text: str) -> bool:
     return any(not _VOID.match(text, m.end()) for m in rx.finditer(text))
 
 
+# 1/1 분묘: 「분묘기지권 성립 여지 · 성립여부 불분명」인데 무덤이 실제로 있다고 적힌 것만. 「분묘는 발견하지 못하였으나 …
+#   성립할 수도」 · 「존부 불분명」은 무덤이 있다고 말할 수 없어 뺌
+_GRAVE_CLAIM = re.compile(
+    r"분묘\s*기지\s*권(?:(?!(?<![\d\s])[.。]).){0,40}?(?:성립(?!하지|되지|\s*(?:여지\s*)?없)|불분명|불명)"
+    r"|분묘(?:(?!(?<![\d\s])[.。]).){0,60}?성립\s*여부[는가]?\s*(?:불분명|불명)"
+)
+_GRAVE_DOUBT = re.compile(
+    r"분묘(?:(?!(?<![\d\s])[.。]).){0,30}?(?:없|발견하지\s*못|발견되지\s*않|발견할\s*수\s*없|확인되지\s*않"
+    r"|존부|존재\s*여부|소재\s*여부|소재\s*가능|있을\s*경우|존재하는\s*경우|발견되는)"
+)
+_GRAVE_HERE = re.compile(
+    r"분묘[^.。]{0,15}?(?:\d+\s*(?:여\s*)?기|수\s*기|수십\s*여?\s*기)"
+    r"|분묘(?:가|를)?\s*(?:일부\s*)?(?:소재(?!\s*(?:여부|가능|할))|설치)"
+)
+
+
+def _grave_right(text: str) -> bool:
+    """무덤이 있고 분묘기지권이 생길 수 있다고 적힌 글인지."""
+    return bool(_GRAVE_CLAIM.search(text)) and (
+        not _GRAVE_DOUBT.search(text) or bool(_GRAVE_HERE.search(text))
+    )
+
+
 def _has(text: str | None) -> bool:
     return bool(text) and not _NONE.match(text or "")
 
@@ -57,6 +80,8 @@ def spec_facts(spec: dict[str, Any] | None) -> dict[str, Any]:
         out["illegal_building"] = True
     if _stated(_LAND_RIGHT, text):
         out["unregistered_land_right"] = True
+    if _grave_right(f"{sup or ''}. {remark}"):
+        out["grave_right"] = True
     if _LIEN.search(text):
         out["lien_reported"] = True
     if (
@@ -156,11 +181,13 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
         # 11/25 수원 2025타경58164: 임차인 본인 · 신청채권자가 낸 확약도 같음 — 화면 글만 「보증기관」이 아니게
         if not _GUARANTOR.search(text):
             out["lease_reg_released_by"] = "other"
-    # 1/1: 법원 목록 비고에만 적힌 위반건축물 · 대지권 미등기 · 별도등기
+    # 1/1: 법원 목록 비고에만 적힌 위반건축물 · 대지권 미등기 · 별도등기 · 분묘
     if _stated(_ILLEGAL_WORD, text):
         out["illegal_building"] = True
     if _stated(_LAND_RIGHT, text):
         out["unregistered_land_right"] = True
+    if _grave_right(text):
+        out["grave_right"] = True
     if _LIEN.search(text) and (_N_LIEN_OPEN.search(text) or not _N_LIEN_NO.search(text)):
         out["lien_reported"] = True
     if _N_SUP.search(text) and not _N_SUP_NO.search(text):

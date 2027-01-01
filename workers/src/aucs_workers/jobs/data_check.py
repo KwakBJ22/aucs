@@ -250,6 +250,7 @@ NOTE_RULE = {
     "lease_reg_released": "risk.lease_reg_released",
     "illegal_building": "risk.illegal",
     "unregistered_land_right": "risk.land_right",
+    "grave_right": "risk.grave",
 }
 
 
