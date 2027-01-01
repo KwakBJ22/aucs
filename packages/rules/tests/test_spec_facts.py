@@ -249,3 +249,17 @@ def test_note_illegal_land_right_grave():
                  "분묘 2기 소재함"):  # fmt: skip
         assert "grave_right" not in note_facts(none)
     assert spec_facts({"superficies": "지상 분묘 3기 소재, 분묘기지권 성립여지 있음"})["grave_right"]
+
+
+def test_wording_by_note():
+    def title(f, r):
+        return next(s.title for s in signals(f) if s.rule_id == r)
+
+    assert title({"prior_assumed_rights": ["지상권"]}, "risk.prior_rights").startswith("낙찰자가 떠안는 지상권")
+    x = {"extra_building_text": True}
+    assert title({**x, "note": "제시외 창고 매각 제외"}, "risk.extra_building") == "땅 위 물건은 매각에서 빠져요"
+    assert "들어가요" in title({**x, "note": "일괄매각. 제시외 건물 포함"}, "risk.extra_building")
+    assert "확인" in title({**x, "note": "제시외 ㉠ 매각포함, 제시외 ㉡ 매각제외"}, "risk.extra_building")
+    farm = {"farmland_permit": True}
+    assert "원상회복" in title({**farm, "note": "원상회복명령이 발하여질 가능성 있음"}, "risk.farmland")
+    assert "원상회복" not in title({**farm, "note": "원상회복명령이 발하여질 가능성 없음"}, "risk.farmland")

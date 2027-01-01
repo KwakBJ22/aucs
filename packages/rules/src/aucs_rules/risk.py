@@ -69,6 +69,28 @@ _SPECIAL_CONDITION = re.compile(r"(대항력\s*[은을]?\s*포기|주택도시�
 _RELEASED_WORDS = re.compile(r"대항력\s*[은을]?\s*포기|주택도시보증공사|HUG")
 
 
+# 1/1 제시외 — 비고가 「매각 제외」인지 「포함」인지(수목만 말한 것은 건물 이야기가 아님). 둘 다 · 둘 다 아니면 지금 글
+_EXTRA_OUT = re.compile(
+    r"제시\s*외(?!\s*수목)[^.。]{0,60}?매각\s*(?:에서\s*)?제외"
+    r"|매각\s*(?:에서\s*)?제외(?:하는|되는|한)?\s*제시\s*외(?!\s*수목)"
+)
+_EXTRA_IN = re.compile(r"제시\s*외(?!\s*수목)[^.。]{0,60}?포함(?!\s*(?:되|하)지\s*(?:않|아니))")
+# 원상회복명령(농지법 제42조) — 「가능성 없음」은 아님
+_RESTORE = re.compile(
+    r"원상\s*(?:회복|복구)\s*(?:명령|이\s*발하여|을\s*명할)(?![^.。,]{0,15}?없(?!이|고))"
+)
+
+
+def extra_building_title(note: str) -> str:
+    """제시외 건물 신호 글 — 비고에 빠지는지 들어가는지 적혀 있으면 그대로 말함."""
+    out, inc = bool(_EXTRA_OUT.search(note)), bool(_EXTRA_IN.search(note))
+    if out and not inc:
+        return "땅 위 물건은 매각에서 빠져요"
+    if inc and not out:
+        return "제시외 건물도 매각에 들어가요"
+    return "제시외 건물이 있어요 — 매각에 들어가는지 확인"
+
+
 PRIOR_KINDS = ("전세권", "가등기", "가처분", "지상권", "지역권", "임차권", "근저당")
 
 
@@ -81,6 +103,8 @@ def prior_rights_title(texts: list[str]) -> str:
     ]:  # 11/17 — 명세서 글이 「배당에서 전액 변제되지 아니하면 잔액을 매수인이 인수」
         return "선순위 임차권 — 배당에서 다 못 받은 보증금은 낙찰자가 떠안아요"
     title = f"선순위 {'·'.join(kinds)} 인수" if kinds else "매각으로 안 지워지는 권리 인수"
+    if kinds == ["지상권"]:  # 1/1: 떠안는 것이 지상권뿐이면 쉬운 말로
+        title = "낙찰자가 떠안는 지상권"
     # 11/26 대표님(한림타워 2025타경476): 지상권은 누가 · 어디까지 갖느냐(지하철 구분지상권 등)로 부담이 크게 다름
     # 12/3(성남 2024타경4973-6): 소유권이전청구권 가등기를 떠안으면 본등기 때 낙찰자가 소유권을 잃음 — 담보가등기는 아님
     if "가등기" in kinds and re.search(
@@ -179,7 +203,13 @@ def signals(f: dict[str, Any]) -> list[Signal]:
     if f.get("grave_right"):
         add("risk.grave", "mid", "무덤이 있는 땅 — 옮기지 못할 수 있어요")
     if f.get("farmland_permit"):
-        add("risk.farmland", "mid", "농지취득자격증명 필요")
+        add(
+            "risk.farmland",
+            "mid",
+            "원상회복명령이 나올 수 있는 농지 — 농지취득자격증명이 나오는지 먼저 확인"
+            if _RESTORE.search(f.get("note") or "")
+            else "농지취득자격증명 필요",
+        )
     # ── 감정평가 요항(11/4): 토지 이용 계획 · 길
     if f.get("greenbelt"):
         add("risk.greenbelt", "mid", "개발제한구역 — 새로 짓거나 용도를 바꾸기 어려워요")
@@ -217,7 +247,7 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         add(
             "risk.extra_building",
             "mid",
-            "제시외 건물이 있어요 — 매각에 들어가는지 확인",
+            extra_building_title(f.get("note") or ""),
             Status.NEEDS_CHECK,
         )
     if f.get("doc_diff_text"):
