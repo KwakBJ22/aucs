@@ -1329,6 +1329,25 @@ def daily_anchor(conn: psycopg.Connection, now: datetime) -> datetime | None:
     return ten if now >= ten else None
 
 
+# 추천 점수 매긴 때가 가장 늦은 분석보다 앞인지(점수 표가 비었어도 참)
+PICKS_STALE_SQL = """
+select coalesce((select max(computed_at) from analysis.pick_scores)
+              < (select max(computed_at) from analysis.item_latest), true)
+"""
+
+
+def picks_due(conn: psycopg.Connection, left: int, deadline: float | None) -> bool:
+    """서버 차례에 추천 점수를 매길지 — 분석을 다 끝냈고, 80초 넘게 남고, 점수가 분석보다 오래됐을 때.
+
+    1/2: 「이번에 본 것 1건 이상」이면 큰 판 마지막 차례에 시간이 모자란 뒤로 대상이 0 이라 계속 건너뛰었음.
+    """
+    if deadline is None:
+        return True
+    if left or time.monotonic() >= deadline - 80:
+        return False
+    return bool(conn.execute(PICKS_STALE_SQL).fetchone()[0])  # type: ignore[index]
+
+
 def run_server(budget_s: float = 230) -> dict[str, Any]:
     """서버(Vercel 예약 실행) 한 번: 바뀐 물건 → 오늘 전체 분석 몫을 정해진 시간 안에서만. 남은 것은 다음 차례가 이어 함."""
     t0 = time.monotonic()
@@ -1441,9 +1460,7 @@ def _analyze(
             conn.commit()
         left = len(ids) - done
         # 서버는 다 끝낸 차례에만, 150초 넘게 남을 때(한 번에 300초까지라 — 추천 점수 걸리는 시간은 아직 안 잼)
-        picks = not a.item and (
-            deadline is None or (left == 0 and done > 0 and time.monotonic() < deadline - 80)
-        )
+        picks = not a.item and picks_due(conn, left, deadline)
         if picks:  # 추천 점수를 미리 매겨 둠 — 홈은 읽기만(11/14). 여기서 탈이 나도 분석은 끝난 것
             try:
                 from aucs_workers.jobs.pick_scores import refresh

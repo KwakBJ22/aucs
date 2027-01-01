@@ -22,6 +22,7 @@
   movein_lost  명세서 전입 칸에 날짜가 있는데 임차인 줄의 전입일에 없는 물건
   early_no_signal 말소기준보다 먼저 전입한 줄이 있는데 임차인 경고가 없는 물건(확약이 덮는 줄은 뺌)
   region_ri    주소에 「리」가 있는데 지역 코드가 읍면(00)에 머문 물건(필지 조회가 빔)
+  pick_safe    추천에는 「위험 신호 없음」인데 분석에 T1 신호(심각 · 높음 · 중간)가 있는 물건
   golden       사람이 원문과 맞대 본 물건(golden_items.json)의 정답과 지금 분석이 다름 — 고친 것이 다른 곳을 망가뜨림
   changes      하루 안에 다시 분석된 물건 중 신호 · 임차인 수가 바뀐 것(빨간 불 아님 — 규칙을 고친 효과를 건수로)
 결과는 ops.job_runs.message(JSON)에 — 빨간 불 판단은 ops_watch.red_lights 한 곳(LIMITS 넘으면).
@@ -216,6 +217,15 @@ select i.item_id from core.items i
 where {LIVE} and right(i.region_code, 2) = '00'
   and i.address ~ '(읍|면)[[:space:]]+[가-힣0-9]+리([[:space:]]|$)'
 """
+PICK_SAFE_SQL = f"""
+select i.item_id from core.items i
+join analysis.item_latest a on a.item_id = i.item_id
+where {LIVE}
+  and jsonb_path_exists(a.result,
+        '$.signals[*] ? (@.ftype == "T1" && (@.level == "fatal" || @.level == "high" || @.level == "mid"))')
+  and (exists (select 1 from analysis.pick_scores p where p.item_id = i.item_id and p.reasons::text like '%위험 신호 없음%')
+       or exists (select 1 from analysis.collection_items c where c.item_id = i.item_id and c.key = 'safe'))
+"""
 # 임차인 경고로 치는 신호 — 확약 · 지상권 말소(떠안지 않음) 안내는 아님, 세금 먼저(T4)는 임차인 경고를 겸함
 WARNS = {r for r, t in RULE_TYPE.items() if t == "T1"} - {
     "risk.lease_reg_released",
@@ -379,6 +389,7 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
     q("early_no_signal", lambda: [i for i, b, p, r, t in cur.execute(EARLY_SQL).fetchall()
                                   if early_missed(b, p, r, t or [])])  # fmt: skip
     q("region_ri", lambda: rows(REGION_RI_SQL))
+    q("pick_safe", lambda: rows(PICK_SAFE_SQL))
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     g = _latest2(cur, [k for k in expected if not k.startswith("_")])
     found["golden"] = golden_misses(expected, {k: v[0] for k, v in g.items()})

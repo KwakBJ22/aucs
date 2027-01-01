@@ -102,7 +102,7 @@ DATA_LIMITS = {"list_diff": 20, "note_signal": 0, "soon_docs": 299, "stale": 50,
                "tenant_dup": 100, "tenant_name": 10, "tenant_date": 15, "deposit_big": 110, "market_odd": 40,
                "prior_release": 0, "doc_late": 30, "golden": 0,
                # 1/1: 날짜 오타 6건 · 전입 칸 날짜 13건 · 리 못 맞춘 46건이 있어 그 위로 늘면 · 먼저 전입 경고 없음은 새 분석 뒤 0 가까이
-               "base_unread": 10, "movein_lost": 20, "early_no_signal": 10, "region_ri": 70}  # fmt: skip  # over_market: 11/26 294건 — 크게 늘면 시세나 낙찰가율 셈이 틀어진 것
+               "base_unread": 10, "movein_lost": 20, "early_no_signal": 10, "region_ri": 70, "pick_safe": 0}  # fmt: skip  # over_market: 11/26 294건 — 크게 늘면 시세나 낙찰가율 셈이 틀어진 것
 DATA_TEXT = {
     "list_diff": "법원 목록 원문과 최저가 · 감정가 · 기일이 다른 물건",
     "note_signal": "비고에 적힌 위험(농취증 · 유치권 · 대항력 있는 임차인 등)인데 신호가 없는 물건",
@@ -121,6 +121,7 @@ DATA_TEXT = {
     "base_unread": "명세서 최선순위 설정의 날짜를 못 읽은 물건(대항력 판정이 빠짐)",
     "movein_lost": "명세서 전입 칸 날짜가 임차인 줄에 없는 물건",
     "early_no_signal": "말소기준보다 먼저 전입한 줄이 있는데 임차인 경고가 없는 물건",
+    "pick_safe": "추천에는 「위험 신호 없음」인데 분석에는 임차인 위험 신호가 있는 물건",
     "region_ri": "주소에 「리」가 있는데 지역 코드가 읍면에 머문 물건(필지 조회가 빔)",
     "golden": "사람이 원문과 맞대 본 물건의 정답과 지금 분석이 다름(고친 것이 다른 곳을 망가뜨림)",
 }
