@@ -178,27 +178,33 @@ def priority_date(t: Tenant) -> RuleResult:
     return RuleResult(d, Status.ESTIMATED, "tenants.priority", [{"priority_date": str(d)}])
 
 
-_BASE_DATE = re.compile(r"(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})")
+# 「2021.8.13.」 말고도 「2021년8월13일」 · 「2023 5. 19.」 · 「2019. 8 6.」 · 「2024.12..04.」 · 「22.04.12.」(1/1 — 못 읽어
+# 먼저 전입 경고가 빠졌음). 「2025.117.27.」 · 「20241.25.」 같은 오타는 날짜를 정할 수 없어 읽지 않음(짐작하지 않음)
+_BASE_DATE = re.compile(
+    r"(?<!\d)(?:"  # 앞이 점이어도 읽음(목록 번호 「1.2011.4.26.」)
+    r"((?:19|20)\d{2})(?:\s*[.년]\s*\.?\s*|\s+)(\d{1,2})(?:\s*[.월]\s*\.?\s*|\s+)(\d{1,2})(?!\d)"
+    # 두 자리 해(「22.04.12.」 · 「01. 12. 5.」)는 점 셋이 다 있고 뒤에 숫자가 안 올 때만 — 목록 번호 「10. 11. 12. 2015…」는 아님
+    r"|(?<![\d.])(\d{2})\.\s?(\d{1,2})\.\s?(\d{1,2})\.(?!\s*\d)"
+    r")"
+)
 TAX_NEAR_DAYS = 183  # 기준일 뒤 6개월 안 교부청구는 법정기일이 앞설 가능성이 매우 높음
 
 
 def base_date_of(text: str | None) -> date | None:
-    """명세서 「최선순위 설정」 글(「2022.05.04. 근저당권」) → 날짜. 못 읽으면 None."""
-    m = _BASE_DATE.search(text or "")
-    if not m:
-        return None
-    try:
-        return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-    except ValueError:
-        return None
+    """명세서 「최선순위 설정」 글(「2022.05.04. 근저당권」) → 첫 날짜. 못 읽으면 None."""
+    found = base_dates_of(text)
+    return found[0] if found else None
 
 
 def base_dates_of(text: str | None) -> list[date]:
     """명세서 최선순위 글의 날짜 모두(11/25) — 「목록1. 2020.2.13. 근저당 / 목록2. 2021.2.10. 근저당」처럼 목록마다 다를 수 있음."""
     out = []
     for m in _BASE_DATE.finditer(text or ""):
+        y, mo, d = (int(x) for x in m.groups() if x is not None)
+        if y < 100:
+            y += 2000 if y <= 50 else 1900
         try:
-            out.append(date(int(m.group(1)), int(m.group(2)), int(m.group(3))))
+            out.append(date(y, mo, d))
         except ValueError:
             continue
     return out
