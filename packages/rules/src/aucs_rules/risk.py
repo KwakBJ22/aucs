@@ -75,6 +75,12 @@ _EXTRA_OUT = re.compile(
     r"|매각\s*(?:에서\s*)?제외(?:하는|되는|한)?\s*제시\s*외(?!\s*수목)"
 )
 _EXTRA_IN = re.compile(r"제시\s*외(?!\s*수목)[^.。]{0,60}?포함(?!\s*(?:되|하)지\s*(?:않|아니))")
+# 1/2 「제시외」 말 없이 「컨테이너 1동, 묘목 … 각 매각 제외」로만 적는 곳(B000252-2025타경485-1)
+_THING = r"(?:컨테이너|묘목|비닐\s*하우스|농막|적치물|창고|정자(?!동)|화장실)"
+_THING_OUT = re.compile(
+    _THING + r"[^.。]{0,80}?매각\s*(?:에서\s*)?제외(?!\s*(?:하|되)지)"
+    r"|매각\s*(?:에서\s*)?제외(?:하는|되는|한)?[^.。]{0,40}?" + _THING
+)
 # 원상회복명령(농지법 제42조) — 「가능성 없음」은 아님
 _RESTORE = re.compile(
     r"원상\s*(?:회복|복구)\s*(?:명령|이\s*발하여|을\s*명할)(?![^.。,]{0,15}?없(?!이|고))"
@@ -84,6 +90,8 @@ _RESTORE = re.compile(
 def extra_building_title(note: str) -> str:
     """제시외 건물 신호 글 — 비고에 빠지는지 들어가는지 적혀 있으면 그대로 말함."""
     out, inc = bool(_EXTRA_OUT.search(note)), bool(_EXTRA_IN.search(note))
+    if not re.search(r"제시\s*외", note):
+        out = bool(_THING_OUT.search(note))
     if out and not inc:
         return "땅 위 물건은 매각에서 빠져요"
     if inc and not out:
