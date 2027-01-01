@@ -382,6 +382,17 @@ export function Body({ q, d }: { q: Question; d: ItemDetail }) {
                     )
                     .join(" · ")}
                 </div>
+                {b.market.dropped && (
+                  <div className="sub m-0 fs-xs">
+                    {t.droppedTrades}{" "}
+                    {b.market.dropped
+                      .map(
+                        (x: { date: string; floor: number | null; price_krw: number }) =>
+                          `${x.date.slice(2).replaceAll("-", ".")} ${x.floor ?? "-"}층 ${won(x.price_krw)}`,
+                      )
+                      .join(" · ")}
+                  </div>
+                )}
               </>
             )}
             {b.near_market && (

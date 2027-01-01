@@ -55,6 +55,10 @@ def is_under(desc: str | None) -> bool | None:
     return bool(_UNDER.search(desc)) if desc else None
 
 
+def _ev(t: Trade) -> dict[str, object]:
+    return {"date": str(t.deal_date), "floor": t.floor, "price_krw": t.price_krw}
+
+
 def market_price(
     trades: list[Trade],
     *,
@@ -95,9 +99,13 @@ def market_price(
         if len(used) >= need:
             ppm = median(t.price_krw / t.area_m2 for t in used)
             value = {"price_krw": int(ppm * area_m2), "level": level, "n": len(used)}
-            ev = [
-                {"date": str(t.deal_date), "floor": t.floor, "price_krw": t.price_krw} for t in used
-            ]
+            # 1/2(B000253-2024타경4825-45): 최근 1년 거래가 튀는 값으로 모두 빠지고 1년 넘은 거래만 남으면 한 단계
+            # 낮추고 빠진 거래를 보임 — 이 시세로는 「싸다」고 하지 않음
+            year = as_of - timedelta(days=365)
+            if level == 2 and not any(t.deal_date >= year for t in used):
+                if gone := [t for t in pool if t.deal_date >= year and t not in used]:
+                    value |= {"level": 3, "stale": True, "dropped": [_ev(t) for t in gone]}
+            ev = [_ev(t) for t in used]
             return RuleResult(value, status, f"price.level{level}", ev)
     return RuleResult(None, Status.UNKNOWN, "price.none", [])
 

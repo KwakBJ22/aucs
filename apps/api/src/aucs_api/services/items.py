@@ -34,7 +34,7 @@ select i.item_id, c.court_code, c.case_no, i.sale_date, i.usage_name, i.sido, i.
        i.building_desc, i.building_area_m2, i.appraisal_krw, i.min_price_krw, i.failed_count, i.price_round, i.is_share,
        i.court_interest, st_y(i.geom::geometry) as lat, st_x(i.geom::geometry) as lon,
        a.result -> 'top' as top, a.result -> 'signals' as signals, a.result -> 'bid_deposit' as bid_deposit,
-       (a.result -> 'market' ->> 'price_krw')::numeric as market_krw,
+       case when a.result -> 'market' ->> 'stale' is null then (a.result -> 'market' ->> 'price_krw')::numeric end as market_krw,
        coalesce((select json_object_agg(d.data_kind, d.status) from analysis.item_data_status d where d.item_id = i.item_id), '{{}}') as data_status,
        (select p.path from core.item_photos p where p.case_id = i.case_id order by p.seq limit 1) as photo,
        (a.result -> 'cash_need') ? 'notax' as cash_notax,
