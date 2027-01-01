@@ -186,6 +186,8 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         add("risk.share_part", lv, "일부 목록은 지분만 팔려요 — 매각물건명세서 확인", Status.NEEDS_CHECK)
     if f.get("share_unsure"):
         add("risk.share_unsure", "mid", "지분 매각일 수 있어요 — 매각물건명세서 확인", Status.NEEDS_CHECK)
+    if f.get("fraud_first"):  # 전세사기피해자 지원 및 주거안정에 관한 특별법 제20조 · 제25조
+        add("risk.fraud_first", "mid", "전세사기 피해자(또는 LH)가 같은 값에 먼저 살 수 있어요", Status.NEEDS_CHECK)
     if f.get("lease_registration_with_power"):
         add("risk.lease_reg", "fatal", "대항력 있는 임차권등기")
     if f.get("prior_assumed_rights"):

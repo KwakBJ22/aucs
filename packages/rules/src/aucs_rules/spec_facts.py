@@ -194,6 +194,13 @@ _REDEV_HIGH = re.compile(
 _NO_MOVE = re.compile(r"이주\s*대상자?에서\s*제외")
 
 
+# 1/2 전세사기 피해자 · LH 우선매수 — 공유자 우선매수와 섞지 않음(그 말이 사이에 끼면 안 봄)
+_GAP = r"(?:(?!공유자).){0,150}?"
+_FRAUD_FIRST = re.compile(
+    rf"전세\s*사기{_GAP}우선\s*매수|우선\s*매수{_GAP}(?:전세\s*사기|토지\s*주택\s*공사)|(?:토지\s*주택\s*공사|LH){_GAP}우선\s*매수"
+)
+
+
 def redev_level(text: str) -> str | None:
     """비고 글의 정비사업 단계 → 'high' / 'info' / None(사업 없음 · 말 없음)."""
     text = re.sub(r"도로\s*정비\s*사업", "", text)
@@ -213,6 +220,8 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
     out: dict[str, Any] = {}
     if not text.strip():
         return out
+    if _FRAUD_FIRST.search(text):
+        out["fraud_first"] = True
     if lv := redev_level(text):
         out["redev_note"] = lv
     if _NO_MOVE.search(text):

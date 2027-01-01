@@ -29,3 +29,16 @@ def test_redev_and_relocation_signals():
     # 정비구역 신호가 이미 있으면 한 번만
     got = [s.rule_id for s in signals({**f, "in_redev_zone": True})]
     assert "risk.redev_member" in got and "risk.redev_note" not in got
+
+
+def test_fraud_first():
+    for yes in (
+        "전세사기피해자의 우선매수권은 1회에 한함",
+        "임차인으로부터 우선매수권리를 양도받은 한국토지주택공사가 우선매수신고서를 제출함",
+    ):
+        assert note_facts(yes).get("fraud_first"), yes
+    for no in (
+        "공유자의 우선매수신고는 1회에 한함",
+        "한국토지주택공사가 전세사기 피해주택 매입요청 사실을 통보함",
+    ):
+        assert not note_facts(no).get("fraud_first"), no
