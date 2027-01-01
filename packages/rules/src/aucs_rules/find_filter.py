@@ -65,7 +65,7 @@ EXCLUDE_RULES = {
     "share": ["risk.share"],
     "special": ["risk.special_condition"],
     "villa": ["risk.neighborhood_villa"],
-    "stop": ["risk.stop", "risk.withdraw"],
+    "stop": ["risk.stop", "risk.withdraw", "risk.rehab"],
     "lien": ["risk.lien"],
     # 11/29: 먼저 전입한 세대(대항력, risk.tenant_power)도 선순위 임차인 — 빼기에서 빠져 있었음
     "senior": ["risk.senior_tenant", "risk.prior_rights", "risk.lease_reg", "risk.tenant_power"],
@@ -166,7 +166,8 @@ def court_where(f: dict[str, Any], today: date) -> tuple[str, dict[str, Any]]:
     rules = [r for k in f.get("exclude") or [] for r in EXCLUDE_RULES.get(k, [])]
     if rules:
         sql += """ and not exists (select 1 from jsonb_array_elements(coalesce(a.result -> 'signals', '[]'::jsonb)) s
-                   where s ->> 'rule_id' = any(%(ex_rules)s) and s ->> 'status' <> '모름')"""
+                   where s ->> 'rule_id' = any(%(ex_rules)s) and s ->> 'status' <> '모름'
+                     and not (s ->> 'rule_id' = 'risk.rehab' and s ->> 'level' = 'info'))"""
         p["ex_rules"] = rules
     only = [r for k in f.get("only") or [] for r in ONLY_RULES.get(k, [])]
     if only:

@@ -96,6 +96,10 @@ def test_rehab_resumed():
     ]
     assert rehab_resumed(ev)
     assert not rehab_resumed(ev[:1])
+    assert rehab_resumed(ev[:1], _d(2026, 12, 2)) and not rehab_resumed(ev[:1], _d(2026, 1, 1))
+    one = {**ev[0], "text": "파산선고결정사실통지 및 경매속행 요청"}
+    assert rehab_resumed([one])
+    assert not rehab_resumed([{**one, "text": "회생절차개시에 따른 경매속행 중지 요청"}])
 
 
 def test_status_report_tenants_have_unit():

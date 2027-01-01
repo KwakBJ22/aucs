@@ -91,6 +91,7 @@ class Pre:
     events: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     tenants: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     status_reports: set[str] = field(default_factory=set)
+    held: dict[str, date] = field(default_factory=dict)  # 사건 → 마지막으로 열린 기일
     possession: dict[str, str] = field(
         default_factory=dict
     )  # 사건 → 현황조사서 점유 관계 글(가짜 임차인 의심)
@@ -188,6 +189,18 @@ def _land_use_ready(cur: Any) -> bool:
     return _LAND_USE_TABLE[0]
 
 
+HELD_SQL = """
+select i.case_id, max(r.sale_date) as held from core.rounds r join core.items i using (item_id)
+where i.case_id = any(%s) and r.result in ('failed', 'sold') group by 1
+"""
+
+
+def held_date(cur: Any, case_id: str) -> date | None:
+    """그 사건에서 기일이 실제로 열린(유찰 · 매각) 마지막 날."""
+    row = cur.execute(HELD_SQL, ([case_id],)).fetchone()
+    return (row or {}).get("held")
+
+
 def preload(
     conn: psycopg.Connection,
     ids: list[str],
@@ -205,6 +218,7 @@ def preload(
         (cases,),
     ).fetchall():
         pre.events.setdefault(r.pop("case_id"), []).append(r)
+    pre.held = {r["case_id"]: r["held"] for r in cur.execute(HELD_SQL, (cases,)).fetchall()}
     for r in cur.execute(
         "select case_id, item_id, name_raw, move_in_date, fixed_date, claim_date, deposit_krw, monthly_rent_krw, has_lease_registration"
         " from core.tenants where case_id = any(%s)",
@@ -511,10 +525,14 @@ def build_facts(
     commercial_over_limit: bool = False,
     case_tenants: bool | None = None,
     case_names: list[str] | None = None,
+    held: date | None = None,
 ) -> dict[str, Any]:
     """물건·문건·임차인 → 위험 신호 규칙이 읽는 사실 묶음 (순수 함수)."""
     cats = {e["category"] for e in events}
-    progress = judge_progress([(e["event_date"], e["category"]) for e in events if e["event_date"]])
+    # 정지·취하 표시는 그 문건이 있을 때만(1/1) — 회생·파산은 risk.rehab 이 따로 말함
+    progress = judge_progress(
+        [(e["event_date"], e["category"]) for e in events if e["event_date"] and e["category"] != "회생·파산"]
+    )
     return {
         "is_share": item.get("is_share"),
         "usage_code": item.get("usage_code"),
@@ -522,7 +540,7 @@ def build_facts(
         "note": item.get("note_masked"),
         "lien_reported": "유치권 신고" in cats,
         "rehab_or_bankrupt": "회생·파산" in cats,
-        "rehab_resumed": rehab_resumed(events),
+        "rehab_resumed": rehab_resumed(events, held),
         "duplicate_auction": "중복경매" in cats,
         "stop_attempts": progress.value == "기일이 바뀔 수 있음",
         "creditor_changed": "채권자 바뀜" in cats,
@@ -551,17 +569,26 @@ def _doc_facts(
     return {"doc_tenants": dt | {"pre": not has_sr}} if dt else {}
 
 
-def rehab_resumed(events: list[dict[str, Any]]) -> bool:
-    """회생 · 파산 문건 뒤에 속행 신청이나 입찰이 있었나(11/24 수원 2025타경57005 — 파산선고 뒤 속행 · 두 번 매각)."""
-    last = max(
-        (e["event_date"] for e in events if e["category"] == "회생·파산" and e["event_date"]),
-        default=None,
-    )
-    return bool(last) and any(
-        e["event_date"]
-        and e["event_date"] > last
-        and e["category"] in ("경매 속행 신청", "입찰 진행")
-        for e in events
+# 「속행 중지 · 정지 요청」은 속행이 아님
+_GO_ON = re.compile(r"속행(?!\s*(?:의\s*)?(?:중지|정지|금지|불가))")
+
+
+def rehab_resumed(events: list[dict[str, Any]], held: date | None = None) -> bool:
+    """회생 · 파산 문건 뒤에 경매가 다시 갔나(11/24 수원 2025타경57005 — 파산선고 뒤 속행 · 두 번 매각).
+    1/1 이천 2025타경485: 「파산선고결정사실통지 및 경매속행 요청」 한 문건 · 그 뒤 기일이 실제로 열림(held = 마지막 유찰·매각일)."""
+    rehab = [e for e in events if e["category"] == "회생·파산" and e["event_date"]]
+    if not rehab:
+        return False
+    last = max(e["event_date"] for e in rehab)
+    return (
+        any(e["event_date"] == last and _GO_ON.search(e.get("text") or "") for e in rehab)
+        or (held is not None and held > last)
+        or any(
+            e["event_date"]
+            and e["event_date"] > last
+            and e["category"] in ("경매 속행 신청", "입찰 진행")
+            for e in events
+        )
     )
 
 
@@ -819,6 +846,7 @@ def analyze_item(
         has_sr or sr_due,
         over,
         case_tenants=case_tenants,
+        held=pre.held.get(item["case_id"]) if pre is not None else held_date(cur, item["case_id"]),
         case_names=case_names,
     )
     for k, v in (*af.items(), *pf.items()):
