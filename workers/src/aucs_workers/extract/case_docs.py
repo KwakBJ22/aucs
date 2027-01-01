@@ -262,7 +262,7 @@ def parse_krw(text: Any) -> int | None:
 
 def parse_dot_date(text: Any) -> date | None:
     """「2025.05.15.」「2025.05.15.(전입세대확인서)」 → 날짜. 「미전입」「미상」 → None."""
-    m = re.match(r"(\d{4})\.(\d{1,2})\.(\d{1,2})", str(text or ""))
+    m = re.match(r"(\d{4})(?:\.|/|년\s*)(\d{1,2})(?:\.|/|월\s*)(\d{1,2})", str(text or ""))
     return _ymd(m)
 
 

@@ -25,6 +25,9 @@ COLS = [
 MONEY = re.compile(r"^\d{1,3}(,\d{3})+$|^\d+$")
 # 앞에 숫자가 붙은 것은 날짜로 안 읽음 — 12/20 법원 원문 오타 「20202.09.14.」를 0202년으로 읽었음(서울중앙 2026타경101330)
 DATE = re.compile(r"(?<!\d)\d{4}\.\d{1,2}\.\d{1,2}")
+# 빗금(「2015/01/21.」) · 「2016년2월25일」 → 점 날짜로 바꿔 한 번 더 읽는 데 씀(1/1)
+OTHER_DATE = re.compile(r"(?<!\d)(\d{4})\s*[/년]\s*(\d{1,2})\s*[/월]\s*(\d{1,2})일?\.?")
+DATE_KEYS = ("move_in_date", "fixed_date", "claim_date")
 HEAD_WORDS = {"성", "명", "부분", "구", "분", "권", "원", "(점유기간)", "보", "증", "금", "차", "임", "록", "신청일자", "배당",
               "(배당요구일자)", "확정일자", "요구여부"}  # fmt: skip
 SOURCES = ("현황조사", "권리신고", "등기사항", "임차권", "부증명서", "전입세대", "주민등록")
@@ -198,6 +201,39 @@ def table_words(ws: list[Word]) -> tuple[list[Word], bool]:
 
 
 def parse_tenants(ws: list[Word]) -> dict[str, Any]:
+    """낱말 → 임차인 줄. 빗금 · 년월일로 적힌 날짜는 점 날짜로 바꿔 다시 읽어 빈 날짜 칸만 채움(1/1).
+
+    바꾼 글로 통째로 읽으면 줄 수 · 있던 날짜까지 바뀌어(명세서 16장) 줄과 다른 값은 처음 읽은 그대로 둠.
+    """
+    res = _read_filled(ws)
+    dotted = _dotted(ws)
+    if dotted != ws and any(r[k] is None for r in res["rows"] for k in DATE_KEYS):
+        _fill_dates(res["rows"], _read_filled(dotted)["rows"])
+    return res
+
+
+def _dotted(ws: list[Word]) -> list[Word]:
+    """빗금 · 년월일 날짜를 점 날짜로 바꾼 낱말."""
+    return [(*w[:4], OTHER_DATE.sub(r"\1.\2.\3.", w[4]), *w[5:]) for w in ws]
+
+
+def _fill_dates(rows: list[dict[str, Any]], other: list[dict[str, Any]]) -> None:
+    """같은 자리(줄 수가 같을 때) 또는 같은 이름 줄에서 날짜가 하나로 정해질 때만 빈 칸을 채움."""
+    for i, r in enumerate(rows):
+        who = (r.get("name"), r["deposit_krw"])
+        if len(other) == len(rows) and (other[i].get("name"), other[i]["deposit_krw"]) == who:
+            cand = [other[i]]
+        else:
+            cand = [o for o in other if r.get("name") and o.get("name") == r["name"]]
+            if r["deposit_krw"] is not None:
+                cand = [o for o in cand if o["deposit_krw"] in (r["deposit_krw"], None)]
+        for k in DATE_KEYS:
+            dates = {o[k] for o in cand if o[k]}
+            if r[k] is None and len(dates) == 1:
+                r[k] = dates.pop()
+
+
+def _read_filled(ws: list[Word]) -> dict[str, Any]:
     """낱말 → 임차인 줄. 읽은 뒤 전입일이 빈 줄만, 전입 칸을 머리 자리에 맞춰 다시 읽은 값으로 채움(1/1).
 
     서울중앙 양식은 머리 370 · 날짜 374 라 기본값 378 이면 날짜가 차임 칸으로 들어가 전입일이 사라졌음. 칸을 옮겨
@@ -226,7 +262,9 @@ def movein_dates(ws: list[Word]) -> set[Any]:
     """표의 전입 칸에 적힌 날짜 전부(줄 나누기와 무관) — 자료 점검이 임차인 줄에서 빠진 전입일을 셈."""
     tws, _ = table_words(ws)
     cols = _header_cols(_lines(ws), movein=True)
-    found = (m for w in tws if _col(w[2] + 1, cols) == "move_in" for m in DATE.findall(w[4]))
+    found = (
+        m for w in _dotted(tws) if _col(w[2] + 1, cols) == "move_in" for m in DATE.findall(w[4])
+    )
     return {d for m in found if (d := parse_dot_date(m))}
 
 
