@@ -495,6 +495,14 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             "현황조사서가 법원에 올라오면 임차인을 정리해 드려요",
             Status.UNKNOWN,
         )
+    # 1/2: 인수 경고만 나오는데 확약 글이 있으면 사실 한 줄 — 경고는 끄지도 낮추지도 않음
+    if f.get("pledge_said") and not f.get("lease_reg_released") and any(
+        s.rule_id in ("risk.senior_tenant", "risk.tenant_power", "risk.lease_reg")
+        or (s.rule_id == "risk.prior_rights" and "임차" in s.title)
+        for s in out
+    ):
+        add("risk.pledge_said", "info", "대항력을 포기한다는 확약서가 나와 있어요 — 이 임차인 것인지 명세서로 확인",
+            Status.NEEDS_CHECK)  # fmt: skip
     return sorted(out, key=lambda s: LEVEL_ORDER[s.level])
 
 

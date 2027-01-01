@@ -201,6 +201,14 @@ _FRAUD_FIRST = re.compile(
 )
 
 
+# 1/2 확약(대항력 포기 · 말소 동의)이 적혔는데 말소동의로는 못 본 글 — 경고는 그대로 두고 사실만 더함
+_PLEDGE_ANY = re.compile(
+    r"대항력\s*[은을]?\s*포기|말소\s*에?\s*동의|말소\s*하는\s*(것|데)\s*에?\s*동의"
+    r"|반환\s*(청구권|채권)\s*[을은]?\s*포기"
+)
+_PLEDGE_VOID = re.compile(r"허가하지\s*(아니|않)|불허|포기하지")
+
+
 def redev_level(text: str) -> str | None:
     """비고 글의 정비사업 단계 → 'high' / 'info' / None(사업 없음 · 말 없음)."""
     text = re.sub(r"도로\s*정비\s*사업", "", text)
@@ -220,6 +228,8 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
     out: dict[str, Any] = {}
     if not text.strip():
         return out
+    if any(_PLEDGE_ANY.search(s) and not _PLEDGE_VOID.search(s) for s in _SENTENCE.split(text)):
+        out["pledge_said"] = True
     if _FRAUD_FIRST.search(text):
         out["fraud_first"] = True
     if lv := redev_level(text):
