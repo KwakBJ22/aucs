@@ -83,7 +83,8 @@ def pick_area(areas: list[dict[str, Any]], item_area: float | None, want: int | 
     if item_area:
         near = [a for a in have if abs(a - item_area) <= 3]
         if near:
-            return min(near, key=lambda a: abs(a - item_area))
+            closest: int | None = min(near, key=lambda a: abs(a - item_area))
+            return closest
     return max(areas, key=lambda a: a["n"])["area"] if areas else None
 
 

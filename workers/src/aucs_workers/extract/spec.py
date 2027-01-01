@@ -296,11 +296,11 @@ def _parse_tenants(ws: list[Word], retry: bool) -> dict[str, Any]:
                     )
                 )
             ):
-                for k, v in row.items():
-                    if v is not None and prev.get(k) is None:
-                        prev[k] = v
-                    elif k in ("title", "period") and v and prev.get(k) and v not in prev[k]:
-                        prev[k] = prev[k] + v
+                for key, v in row.items():
+                    if v is not None and prev.get(key) is None:
+                        prev[key] = v
+                    elif key in ("title", "period") and v and prev.get(key) and v not in prev[key]:
+                        prev[key] = prev[key] + v
                 continue
             row["name_shared"] = (
                 True  # 이름 칸이 여러 줄을 한 칸으로 묶은 경우 — 이름은 아래 _borrow_names 가 정함
