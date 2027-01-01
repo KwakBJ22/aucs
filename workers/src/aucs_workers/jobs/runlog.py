@@ -48,8 +48,11 @@ def run(conn: psycopg.Connection, job_id: str, name_ko: str) -> Iterator[Run]:
             except Exception:  # noqa: BLE001 — 기록을 못 남겨도 원래 오류를 올림
                 pass
         raise
+    # 1/1: r.message 가 비었으면 작업이 먼저 적어 둔 글을 그대로 둠 — 12/25부터 빈 값으로 덮어써 서버 분석 「서버 · …」가
+    #   지워졌고, PC 가 서버가 안 돈 줄 알고 분석을 다시 돌렸음(analyze · 감정평가서 · 자료 점검 등 7곳이 글을 따로 적음)
     conn.execute(
-        "update ops.job_runs set finished_at = now(), status = 'ok', item_count = %s, message = %s where run_id = %s",
+        "update ops.job_runs set finished_at = now(), status = 'ok', item_count = %s,"
+        " message = coalesce(%s, message) where run_id = %s",
         (r.count, r.message, r.run_id),
     )
     conn.commit()
