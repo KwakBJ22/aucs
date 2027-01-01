@@ -229,9 +229,9 @@ def shadow_market(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 )
             )
     dates: dict[tuple[str, int], list[Any]] = {}
-    for k, v in pool.items():
+    for pk, v in pool.items():
         v.sort(key=lambda x: x[0])
-        dates[k] = [x[0] for x in v]
+        dates[pk] = [x[0] for x in v]
     acc: dict[tuple[str, str], dict[str, Any]] = defaultdict(
         lambda: {"cur": [], "sh": [], "excluded": 0}
     )
@@ -324,7 +324,7 @@ def factor_table(rows: list[dict[str, Any]], months: list[str]) -> list[dict[str
     for r in rows:
         base[(r["u"], r["g"])].append(r["ratio"])
     gmed = {k: median(v) for k, v in base.items()}
-    total = defaultdict(int)
+    total: defaultdict[str, int] = defaultdict(int)
     acc: dict[tuple[str, str], dict[str, Any]] = {}
     for r in rows:
         total[r["u"]] += 1
@@ -373,7 +373,7 @@ def screen() -> dict[str, Any]:
         rows = c.execute(_ROWS_SQL, (list(HOUSING),)).fetchall()
         split_rows = c.execute(_SPLIT_SQL).fetchall()
     months = sorted({r["month"] for r in rows})
-    counts = defaultdict(int)
+    counts: defaultdict[str, int] = defaultdict(int)
     for r in rows:
         counts[r["u"]] += 1
     return {

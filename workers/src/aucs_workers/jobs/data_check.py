@@ -30,6 +30,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -284,7 +285,9 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
             errs[name] = "시간 초과"
         ms[name] = int((time.monotonic() - t) * 1000)
 
-    rows = lambda sql, *a: [r[0] for r in cur.execute(sql, a or None).fetchall()]  # noqa: E731
+    def rows(sql: str, *a: Any) -> list[str]:
+        return [r[0] for r in cur.execute(sql, a or None).fetchall()]
+
     q("list_diff", lambda: rows(LIST_DIFF_SQL))
     q("note_signal", lambda: note_misses(cur.execute(NOTE_SQL).fetchall()))
     q("soon_docs", lambda: [f"{c}-{n}" for c, n in soon_targets(conn, today)])
@@ -295,7 +298,7 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
         ("deposit_big", DEPOSIT_BIG_SQL), ("market_odd", MARKET_ODD_SQL), ("prior_release", PRIOR_RELEASE_SQL),
         ("doc_late", DOC_LATE_SQL),
     ):  # fmt: skip
-        q(name, lambda s=sql: rows(s))
+        q(name, partial(rows, sql))
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     g = _latest2(cur, [k for k in expected if not k.startswith("_")])
     found["golden"] = golden_misses(expected, {k: v[0] for k, v in g.items()})

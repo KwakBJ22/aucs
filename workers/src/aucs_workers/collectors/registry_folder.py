@@ -13,6 +13,7 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 from aucs_rules.address_match import _lot, compare
 
@@ -33,7 +34,8 @@ def _text(raw: bytes) -> tuple[str, str]:
 
     try:
         r = PdfReader(io.BytesIO(raw))
-        title = str((r.metadata or {}).get("/Title") or "")
+        meta: Any = r.metadata or {}
+        title = str(meta.get("/Title") or "")
         return "\n".join((p.extract_text() or "") for p in r.pages[:3]), title
     except Exception:  # noqa: BLE001
         return "", ""
@@ -78,7 +80,7 @@ def from_downloads(root: Path) -> int:
     return moved
 
 
-def find_item(conn, address: str | None, file_stem: str) -> tuple[str | None, str]:  # noqa: ANN001
+def find_item(conn: Any, address: str | None, file_stem: str) -> tuple[str | None, str]:
     """(물건, 까닭). 파일 이름에 물건 번호가 있으면 그 사건 안에서, 없으면 지번이 같은 진행 물건 중 동 · 호까지 같은 하나."""
     m = _ITEM.search(file_stem.replace(" ", ""))
     if m:

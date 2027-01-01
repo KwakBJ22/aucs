@@ -47,12 +47,12 @@ def loan_limit(
     if (
         kind != "house"
     ):  # 11/17 — 기준표는 주택담보대출 비율. 상가 · 오피스텔 · 땅은 은행마다 달라 셈하지 않음
-        note = (
+        note: str | None = (
             "대출 없이 계산했어요 — 주택이면 「바꾸기」로 받을 금액을 넣어 주세요"
             if kind == "unknown"
             else "상가·오피스텔·땅 대출은 은행마다 달라요 — 「바꾸기」로 받을 금액을 넣어 주세요"
         )
-        value = {"loan_krw": 0, "pct": None, "cap_krw": None, "basis_krw": basis,
+        value: dict[str, Any] = {"loan_krw": 0, "pct": None, "cap_krw": None, "basis_krw": basis,
                  "who": "unknown" if kind == "unknown" else "non_house", "note": note}  # fmt: skip
         return RuleResult(value, Status.UNKNOWN, f"calc.loan.{cls}", [{"kind": kind}])
     if homes >= 1:

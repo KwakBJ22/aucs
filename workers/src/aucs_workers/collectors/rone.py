@@ -75,7 +75,7 @@ def fetch(
         body = d.get("SttsApiTblData")
         if not body:
             return rows  # 그 시점 자료 없음(RESULT 만 옴)
-        part = next((x["row"] for x in body if "row" in x), [])
+        part: list[Any] = next((x["row"] for x in body if "row" in x), [])
         total = next((h.get("list_total_count") for x in body if "head" in x for h in x["head"]
                       if "list_total_count" in h), 0)  # fmt: skip
         rows += part
@@ -120,7 +120,7 @@ def main() -> None:
         return dry(key)
     today = date.today()
     with connect() as conn, run(conn, "rone", "R-ONE 지역 평균") as job:
-        if not conn.execute("select to_regclass('ref.region_stats')").fetchone()[0]:
+        if not conn.execute("select to_regclass('ref.region_stats')").fetchone()[0]:  # type: ignore[index]
             raise SystemExit("ref.region_stats 표가 없습니다 — 이주 0060 을 먼저 적용하세요.")
         with httpx.Client(timeout=60, follow_redirects=True) as client:
             for name, (table, cycle, word, col) in TABLES.items():

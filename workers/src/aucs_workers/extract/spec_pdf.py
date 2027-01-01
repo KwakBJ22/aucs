@@ -29,7 +29,8 @@ def pages_from_pdf(data: bytes) -> dict[int, list[dict[str, Any]]]:
         for p in range(min(len(doc), MAX_PAGES)):
             tp = doc[p].get_textpage()
             segs: list[dict[str, Any]] = []
-            text, rects, base = "", [], None
+            rects: list[Any] = []
+            text, base = "", None
             for i in range(tp.count_chars()):
                 ch = tp.get_text_range(i, 1)
                 if ch in ("\r", "\n", "\x00", ""):
@@ -75,7 +76,7 @@ def pages_from_pdf(data: bytes) -> dict[int, list[dict[str, Any]]]:
 
 
 def store_upload(
-    conn: psycopg.Connection, item: dict[str, Any], data: bytes, file_name: str
+    conn: psycopg.Connection[Any], item: dict[str, Any], data: bytes, file_name: str
 ) -> dict[str, Any]:
     """올린 PDF → raw 'spec_<물건번호>'(법원 원본과 같은 칸) + core.tenants(source='spec').
     item = {item_id, case_id, item_no, sale_date}. 현황조사서 임차인 줄은 court_spec 과 같이 지움(두 번 세지 않게).

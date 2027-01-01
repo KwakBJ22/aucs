@@ -18,6 +18,7 @@ import json
 import time
 from datetime import date
 from statistics import median
+from typing import Any
 
 from aucs_rules.price import Trade, _drop_outliers
 
@@ -29,7 +30,7 @@ COLS = ["prop_type", "region_code", "lot_no", "area_m2", "y", "names", "build_ye
         "n_all", "n", "mid_krw", "low_krw", "high_krw"]  # fmt: skip
 
 
-def summarize(prop: str, key: tuple[str, str, int, int], got: list[dict]) -> list:
+def summarize(prop: str, key: tuple[str, str, int, int], got: list[dict[str, Any]]) -> list[Any]:
     """한 (지역, 지번, 면적, 연도)의 거래들 → 요약 한 줄(순수 함수)."""
     rc, lot, area, y = key
     trades = [Trade(r["deal_date"], r["price_krw"], r["area_m2"], r["floor"], None) for r in got]
@@ -72,7 +73,7 @@ def main() -> None:
                         sgg = f.name[:5]
                         if sgg not in sggs:
                             continue
-                        groups: dict[tuple[str, str, int, int], list[dict]] = {}
+                        groups: dict[tuple[str, str, int, int], list[dict[str, Any]]] = {}
                         with gzip.open(f, "rt", encoding="utf-8") as g:
                             for line in g:
                                 read += 1

@@ -383,21 +383,21 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         if isinstance(z, dict) and (z.get("biz_type") or z.get("stage")):
             kind = "(" + " · ".join(x for x in (z.get("biz_type"), z.get("stage")) if x) + ")"
         # 규제지역이면 낙찰자가 조합원이 되는지까지(REDEV-01, 11/13) — 아니거나 모르면 예전 한 줄
-        m = (
+        mt = (
             member_transfer(
                 z.get("biz_type"), z.get("stage"), f.get("regulated_area"), z.get("dates")
             )
             if isinstance(z, dict)
             else None
         )
-        if m and m.value:
+        if mt and mt.value:
             add(
                 "risk.redev_member",
-                "high" if m.value["blocked"] else "mid",
-                m.value["title"],
-                m.status,
+                "high" if mt.value["blocked"] else "mid",
+                mt.value["title"],
+                mt.status,
                 zone=z,
-                member=m.value,
+                member=mt.value,
             )
         else:
             add(

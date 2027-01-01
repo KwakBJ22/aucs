@@ -87,7 +87,7 @@ def fetch(key: str) -> list[dict[str, Any]]:
             if not d:
                 msg = (body.get("RESULT") or {}).get("MESSAGE") or str(body)[:200]
                 raise SystemExit(f"경기데이터드림 응답 오류: {msg.replace(key, '***')}")
-            part = next((x["row"] for x in d if "row" in x), [])
+            part: list[Any] = next((x["row"] for x in d if "row" in x), [])
             total = next((h["list_total_count"] for x in d if "head" in x for h in x["head"]
                           if "list_total_count" in h), 0)  # fmt: skip
             rows += part

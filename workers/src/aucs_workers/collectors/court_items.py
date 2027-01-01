@@ -53,7 +53,7 @@ def mark_gone(
 def left_courts(conn: psycopg.Connection) -> dict[str, str]:
     """12/23: 오늘 이어 받을 법원 — 아직 안 받은 곳과, 받다 멈췄을 수 있는 마지막 법원(그 법원은 1쪽부터).
     법원은 차례로 받으므로 마지막에 받던 곳보다 앞서 받은 곳은 끝까지 받은 것."""
-    got = dict(
+    got: dict[str, datetime] = dict(
         conn.execute(
             """select c.court_code, max(i.fetched_at) from core.items i join core.cases c using (case_id)
                where i.fetched_at >= current_date group by 1"""

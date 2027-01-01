@@ -141,8 +141,8 @@ def today() -> dict[str, Any]:
         ).fetchall()
         red = red_lights(c)  # 빨간 불 판단은 한 곳(PC 휴대폰 알림과 같음, 11/12)
         # 상세 열람 한도(11/17, services/access) — 표가 없으면(0068 전) 넘어감
-        if c.execute("select to_regclass('app.detail_views') is not null as ok").fetchone()["ok"]:
-            n = {**n, "view_capped": c.execute(VIEW_CAPPED_SQL).fetchone()["n"]}
+        if c.execute("select to_regclass('app.detail_views') is not null as ok").fetchone()["ok"]:  # type: ignore[index]
+            n = {**n, "view_capped": c.execute(VIEW_CAPPED_SQL).fetchone()["n"]}  # type: ignore[index]
     by = {j["job_id"]: j for j in last}
     bk = by.get("backup")
     rt = by.get("restore_test")
@@ -547,7 +547,7 @@ def users(q: str = "", f: str = "all", sort: str = "joined", offset: int = 0) ->
 def member_summary() -> dict[str, Any]:
     """회원 화면 맨 위 숫자(걸러 보기 단추와 같은 기준)."""
     with connect() as c:
-        return c.execute(
+        return c.execute(  # type: ignore[return-value]
             f"""select count(*) as total,
                   count(*) filter (where u.created_at >= {KST_DAY}) as today,
                   count(*) filter (where u.created_at >= now() - interval '7 days') as week_new,

@@ -108,13 +108,13 @@ def num(x: Any) -> float:
         return 0.0
 
 
-def unit_rows(rows: list, area: float | None) -> tuple[list, list]:
+def unit_rows(rows: list[Any], area: float | None) -> tuple[list[Any], list[Any]]:
     """그 호 하나의 전유 · 공용 줄(11/25 점검). 같은 호 이름이 여러 동(동 이름 없는 물건 · 「(2동)」)이나
     대장 두 장(같은 호가 두 번)으로 와서 전유를 모두 더해 2배 · 20배가 됐음(진행 물건 30여 건) →
     대장 · 동마다 묶어 법원 면적에 가장 가까운 한 묶음만."""
     own = [r for r in rows if r.get("exposPubuseGbCdNm") == "전유"]
     com = [r for r in rows if r.get("exposPubuseGbCdNm") == "공용"]
-    groups: dict[tuple[str, str], list] = {}
+    groups: dict[tuple[str, str], list[Any]] = {}
     for r in own:
         groups.setdefault(
             (str(r.get("dongNm") or "").strip(), str(r.get("mgmBldrgstPk") or "")), []
@@ -132,7 +132,7 @@ def unit_rows(rows: list, area: float | None) -> tuple[list, list]:
 
 
 def save(
-    conn: psycopg.Connection, item_id: str, code: str, lot: str, name: str | None, rows: list
+    conn: psycopg.Connection, item_id: str, code: str, lot: str, name: str | None, rows: list[Any]
 ) -> None:
     area = conn.execute(
         "select building_area_m2 from core.items where item_id = %s", (item_id,)
@@ -184,7 +184,7 @@ def main() -> None:
     if not key:
         raise SystemExit("DATA_GO_KR_SERVICE_KEY 가 비어 있습니다 (.env)")
     with connect() as conn:
-        if not conn.execute("select to_regclass('core.building_units')").fetchone()[0]:
+        if not conn.execute("select to_regclass('core.building_units')").fetchone()[0]:  # type: ignore[index]
             print("core.building_units 가 아직 없음(이주 0061 적용 전) — 건너뜀")
             return
         with run(conn, "units", "건축물대장 전유공용면적") as job:

@@ -77,7 +77,8 @@ def sgg_codes(client: httpx.Client, key: str) -> list[str]:
     """전국 시군구 코드 5자리(구가 있는 시는 구 단위). sgg.json 이 있으면 그것을 씀."""
     f = ROOT / "sgg.json"
     if f.exists():
-        return json.loads(f.read_text(encoding="utf-8"))["codes"]
+        codes: list[str] = json.loads(f.read_text(encoding="utf-8"))["codes"]
+        return codes
     codes: dict[str, str] = {}
     for sido in SIDO_ALL:
         page = 1

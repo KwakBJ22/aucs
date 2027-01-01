@@ -99,7 +99,7 @@ order by started_at desc limit 8
 def ledger(day: date) -> dict[str, Any] | None:
     """이 PC 장부에서 그날 법원 장부(오늘 파일, 없으면 지난날 기록)."""
     try:
-        b = json.loads((LOGS / "court_budget.json").read_text(encoding="utf-8"))
+        b: dict[str, Any] = json.loads((LOGS / "court_budget.json").read_text(encoding="utf-8"))
         if str(b.get("date")) == day.isoformat():
             return b
     except Exception:  # noqa: BLE001

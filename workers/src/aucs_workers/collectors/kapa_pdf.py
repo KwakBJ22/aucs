@@ -258,7 +258,8 @@ def load_budget(today: date) -> dict[str, Any]:
     if b.get("date") == today.isoformat():
         b["cap"] = fixed_cap() or min(int(b.get("cap") or START_CAP), CAP_MAX)
         b["hist"] = hist
-        return b
+        kept: dict[str, Any] = b
+        return kept
     if b.get("date"):
         hist[str(b["date"])] = max(hist.get(str(b["date"]), 0), int(b.get("count") or 0))
     hist = {k: v for k, v in hist.items() if (today - date.fromisoformat(k)).days < 7}
@@ -298,7 +299,7 @@ def load_missed(today: date) -> dict[str, dict[str, Any]]:
         return {}
     out: dict[str, dict[str, Any]] = {}
     for k, v in m.items():
-        rec = (
+        rec: dict[str, Any] = (
             {"at": f"{v}T00:00:00", "n": 1, "kind": "none"} if isinstance(v, str) else v
         )  # 11/30 전 기록(날짜만)
         if (today - datetime.fromisoformat(rec["at"]).date()).days < MISS_KEEP_DAYS:
@@ -906,7 +907,7 @@ def main() -> None:
     # 12/4: 윈도 오류 글(한글)이 깨진 글자로 섞여 와 화면에 찍다가 「utf-8 can't encode … surrogates」로 창이 통째로 끝났음 → 못 찍는 글자는 ? 로
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(errors="replace")  # type: ignore[attr-defined]
+            stream.reconfigure(errors="replace")  # type: ignore[union-attr]
         except Exception:  # noqa: BLE001
             pass
     ap = argparse.ArgumentParser()
@@ -1129,7 +1130,7 @@ def main() -> None:
                     case_down0 = DOWN[0]
                     try:
                         res = polite.call(
-                            lambda i=info, k=n: {
+                            lambda i=info, k=n: {  # type: ignore[misc]
                                 "ok": True,
                                 "url": open_and_catch(page, i, k, probe, a.assist),
                             },
@@ -1227,7 +1228,7 @@ def main() -> None:
                         page.wait_for_timeout(30000)
                         try:
                             again = polite.call(
-                                lambda i=info, k=n: {
+                                lambda i=info, k=n: {  # type: ignore[misc]
                                     "ok": True,
                                     "url": open_and_catch(page, i, k + 10000, probe, False),
                                 },

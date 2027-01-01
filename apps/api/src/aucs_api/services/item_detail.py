@@ -306,8 +306,8 @@ def restart_note(x: dict[str, Any], spec_txt: str = "") -> str | None:
     if why:
         m = _PLEDGE_KIND.search(why.get("text") or "")
         kind = re.sub(r"\s+", " ", m.group(0).strip()) if m else "확약서"
-        d = str(why.get("date") or "")[5:].replace("-", "/")
-        return f"{d} {kind} 제출 — {RESTARTED}"
+        day = str(why.get("date") or "")[5:].replace("-", "/")
+        return f"{day} {kind} 제출 — {RESTARTED}"
     if spec_txt and _SPEC_PLEDGE.search(spec_txt):
         kind = _spec_pledge_kind(spec_txt)
         prev, cur = x.get("prev_date"), x.get("sale_date")
@@ -550,7 +550,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         events = q_events.fetchall()
         tenants = q_tenants.fetchall()
         sp = q_spec.fetchone()
-        ended = bool(q_end.fetchone()["ended"])
+        ended = bool(q_end.fetchone()["ended"])  # type: ignore[index]
         if ended and r and r.get("note_masked"):
             r = {**r, "note_masked": mask_names(r["note_masked"])}
         apr = {x["doc_kind"]: x["payload"] or {} for x in q_apr.fetchall()}
@@ -559,7 +559,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         hol = [x["holiday_date"] for x in q_hol.fetchall()]
         trades = q_trades.fetchall()
         peers = q_peers.fetchall()
-        hist = q_hist.fetchone()["n"]
+        hist = q_hist.fetchone()["n"]  # type: ignore[index]
         near = q_near.fetchone()
         sale = q_sale.fetchone()
         stations = q_stn.fetchall()
@@ -599,7 +599,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
                 off, c_area(r), r.get("appraisal_krw"), r.get("address")
             )
             q["body"]["nearby_ok"] = (
-                not hist and near["n"] >= NEAR_MIN_N and near["lots"] >= NEAR_MIN_LOTS
+                not hist and near["n"] >= NEAR_MIN_N and near["lots"] >= NEAR_MIN_LOTS  # type: ignore[index]
             )
     out["same_house"] = same_house(item_id)
     out["same_building"] = same_building(item_id)

@@ -143,7 +143,8 @@ def _item(c: Any, item_id: str, check: bool = True) -> dict[str, Any]:
         raise HTTPException(404, "물건을 찾지 못했어요")
     if check and (not r["until_day"] or r["until_day"] < date.today()):
         raise HTTPException(409, "매각기일이 지났거나 정해지지 않은 물건이에요")
-    return r
+    found: dict[str, Any] = r
+    return found
 
 
 def _amount(plan: str, period: str) -> int:
@@ -255,7 +256,7 @@ def _customer_key(uid: str) -> str:
         r = c.execute(
             "select customer_key from app.billing_cards where user_id = %s", (uid,)
         ).fetchone()
-    return str(r["customer_key"])
+    return str(r["customer_key"])  # type: ignore[index]
 
 
 # ---------- 결제 후 ----------
@@ -312,15 +313,15 @@ def _grant(order_id: str, toss: dict[str, Any], auto_renew: bool = False, start:
             """update app.pay_orders set status = 'paid', payment_key = %s, payment_id = %s, done_at = now()
                where order_id = %s returning """
             + _O,
-            (toss.get("paymentKey"), pay["payment_id"], order_id),
+            (toss.get("paymentKey"), pay["payment_id"], order_id),  # type: ignore[index]
         ).fetchone()
-        if o["user_id"]:
-            link = f"/item/{o['item_id']}" if o["item_id"] else "/more/billing"
+        if o["user_id"]:  # type: ignore[index]
+            link = f"/item/{o['item_id']}" if o["item_id"] else "/more/billing"  # type: ignore[index]
             c.execute(
                 "insert into app.notifications (user_id, title, body, link) values (%s,%s,%s,%s)",
-                (o["user_id"], "결제를 마쳤어요", f"{o['order_name']} · {int(o['amount_krw']):,}원 · {until:%m/%d}까지", link),
+                (o["user_id"], "결제를 마쳤어요", f"{o['order_name']} · {int(o['amount_krw']):,}원 · {until:%m/%d}까지", link),  # type: ignore[index]
             )  # fmt: skip
-    return dict(o)
+    return dict(o)  # type: ignore[arg-type]
 
 
 def _charge_points(c: Any, o: dict[str, Any], toss: dict[str, Any]) -> dict[str, Any]:
@@ -357,7 +358,7 @@ def _mark(order_id: str, status: str, **cols: Any) -> dict[str, Any]:
             o = c.execute(
                 "select " + _O + " from app.pay_orders where order_id = %s", (order_id,)
             ).fetchone()
-    return dict(o)
+    return dict(o)  # type: ignore[arg-type]
 
 
 def _apply(order_id: str, toss: dict[str, Any]) -> dict[str, Any]:

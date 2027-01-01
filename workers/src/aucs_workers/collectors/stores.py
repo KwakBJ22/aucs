@@ -135,7 +135,7 @@ def main() -> None:
     if not key:
         raise SystemExit("DATA_GO_KR_SERVICE_KEY 가 비어 있습니다 (.env)")
     with connect() as conn:
-        if not conn.execute("select to_regclass('core.item_stores')").fetchone()[0]:
+        if not conn.execute("select to_regclass('core.item_stores')").fetchone()[0]:  # type: ignore[index]
             print("core.item_stores 가 아직 없음(이주 0063 적용 전) — 건너뜀")
             return
         with run(conn, "stores", "상가 주변 가게") as job:

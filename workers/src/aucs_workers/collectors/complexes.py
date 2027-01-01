@@ -73,7 +73,7 @@ def _int(v: Any) -> int | None:
         return None
 
 
-def to_rows(apts: list[dict[str, Any]], dongs: list[dict[str, Any]]) -> list[tuple]:
+def to_rows(apts: list[dict[str, Any]], dongs: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
     """API 줄 → ref.complexes 줄 (순수 함수). 수도권 필지번호만."""
     by: dict[str, list[dict[str, Any]]] = {}
     for d in dongs:
@@ -105,7 +105,7 @@ def main() -> None:
     if not key:
         raise SystemExit("DATA_GO_KR_SERVICE_KEY 가 비어 있습니다 (.env)")
     with connect() as conn:
-        if not conn.execute("select to_regclass('ref.complexes')").fetchone()[0]:
+        if not conn.execute("select to_regclass('ref.complexes')").fetchone()[0]:  # type: ignore[index]
             raise SystemExit("ref.complexes 가 아직 없음(이주 0062 적용 전)")
         with run(conn, "complexes", "공동주택 단지 식별정보") as job:
             with httpx.Client(timeout=60, headers={"Accept": "application/json"}) as c:

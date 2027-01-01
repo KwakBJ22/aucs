@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Any
 
 import psycopg
 
@@ -63,7 +64,7 @@ def close_stale(conn: psycopg.Connection) -> None:
     conn.commit()
 
 
-def _finish(conn: psycopg.Connection, args: tuple) -> None:
+def _finish(conn: psycopg.Connection, args: tuple[Any, ...]) -> None:
     conn.execute(
         "update ops.job_runs set finished_at = now(), status = %s, item_count = %s, message = %s "
         "where run_id = %s",

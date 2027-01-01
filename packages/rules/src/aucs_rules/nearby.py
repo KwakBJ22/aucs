@@ -23,7 +23,7 @@ def nearby_stores(row: dict[str, Any] | None) -> dict[str, Any] | None:
     )
     # 11/17: 상권정보 API 는 자료 기준일을 주지 않음(공공데이터포털 업데이트 주기 「실시간」). 파일판 이름의 날짜
     # (as_of)가 API 와 같은 시점이라는 확인이 없어 화면에는 받은 날을 「받음」으로 냄
-    got = row.get("fetched_at")
+    got: Any = row.get("fetched_at")
     return {
         "radius_m": row.get("radius_m") or 300,
         "total": int(row["total"]),

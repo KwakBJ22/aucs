@@ -400,7 +400,7 @@ def make_area_alerts(conn: psycopg.Connection) -> int:
     for uid, sg, since in conn.execute(
         "select user_id, sigungu, checked_at from app.upcoming_areas"
     ).fetchall():
-        cnt, last = conn.execute(
+        cnt, last = conn.execute(  # type: ignore[misc]
             AREA_SQL, {"since": since, "kinds": UP_KINDS, "sg": list(sg)}
         ).fetchone()
         if not cnt:

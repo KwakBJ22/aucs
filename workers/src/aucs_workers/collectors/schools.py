@@ -62,9 +62,9 @@ def _day(v: str) -> str | None:
         return None
 
 
-def to_rows(items: list[dict[str, Any]]) -> list[tuple]:
+def to_rows(items: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
     """API 줄 → ref.schools 줄(순수 함수). 좌표가 없거나 나라 밖이면 뺌 · 같은 학교 ID 는 한 줄."""
-    out: dict[str, tuple] = {}
+    out: dict[str, tuple[Any, ...]] = {}
     for x in items:
         sid, name = _get(x, "id"), _get(x, "name")
         try:
@@ -132,7 +132,7 @@ def main() -> None:
         raise SystemExit("DATA_GO_KR_SERVICE_KEY 가 비어 있습니다 (.env)")
     with connect() as conn:
         if a.if_old:
-            last = conn.execute("select max(fetched_at)::date from ref.schools").fetchone()[0]
+            last = conn.execute("select max(fetched_at)::date from ref.schools").fetchone()[0]  # type: ignore[index]
             if last and (date.today() - last).days < a.if_old:
                 print(f"학교 위치는 {last} 에 받음 — 건너뜀")
                 return

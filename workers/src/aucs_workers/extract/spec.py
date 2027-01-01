@@ -88,7 +88,7 @@ def _header_cols(lines: list[list[Word]], shifted: bool = False) -> list[tuple[s
     12/20: 앞 칸이 오른쪽으로 밀린 양식(서울북부 2025타경5735 — 성명 63 · 부분 131)이 있어 앞 다섯 칸도 머리에서 읽음.
     빼는 값은 기본 양식(성명 36 · 부분 78 · 구 120 · 권 169 · (점유기간) 212)에서 기본값이 그대로 나오게 맞춤.
     """
-    cols = dict(COLS)
+    cols: dict[str, float] = dict(COLS)
     for ln in lines:
         t = {w[4]: w for w in ln}
         # 다시 읽기(shifted)에서만, 성명 머리가 오른쪽(55 넘게)으로 밀린 양식만 — 다른 양식은 기본값이 더 잘 맞음
@@ -226,7 +226,7 @@ def _parse_tenants(ws: list[Word], retry: bool) -> dict[str, Any]:
     for k, m in enumerate(mains):
         lo = mains[k - 1] + 1 if k else 0
         if k:
-            prev = mains[k - 1]
+            prev_m = mains[k - 1]
             gaps = [
                 (
                     lines[j][0][1] - lines[j + 1][0][1]
@@ -234,7 +234,7 @@ def _parse_tenants(ws: list[Word], retry: bool) -> dict[str, Any]:
                     else 99,
                     j,
                 )
-                for j in range(prev, m)
+                for j in range(prev_m, m)
             ]
             cut = max(gaps)[1]  # cut 줄까지 앞 본 줄, 그다음부터 이 본 줄
             for j in range(lo, m + 1):
@@ -279,7 +279,7 @@ def _parse_tenants(ws: list[Word], retry: bool) -> dict[str, Any]:
             "_k": k_rec,
         }
         if not row["name"]:
-            prev = rows[-1] if rows else {}
+            prev: dict[str, Any] = rows[-1] if rows else {}
             # 한 사람 칸이 두 본 줄로 잡힌 경우(출처 줄 · 금액 줄이 따로) — 서로 비는 칸만 채우면 합침
             if (
                 prev
@@ -361,7 +361,8 @@ def _borrow_names(
     def dist(i: int, j: int) -> float:
         if not at or not name_at or name_at[j] is None or at[i][0] != name_at[j][0]:  # type: ignore[index]
             return 999.0
-        return abs(at[i][1] - name_at[j][1])  # type: ignore[index]
+        gap: float = abs(at[i][1] - name_at[j][1])  # type: ignore[index]
+        return gap
 
     for i, r in enumerate(rows):
         if named[i] or not r.get("name_shared"):
@@ -393,7 +394,10 @@ def merge_fragments(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for r in rows:
         prev = out[-1] if out else None
         if prev is not None:
-            part = lambda x: not (x.get("name") and x.get("part") and x.get("source"))  # noqa: E731
+
+            def part(x: dict[str, Any]) -> bool:
+                return not (x.get("name") and x.get("part") and x.get("source"))
+
             clash = any(
                 prev.get(k) is not None and r.get(k) is not None and prev[k] != r[k] for k in _KEYS
             )

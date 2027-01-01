@@ -45,7 +45,7 @@ def spec_items(q: str, offset: int = 0) -> dict[str, Any]:
                     order by i.sale_date desc, c.court_code, c.case_no, i.item_no limit %s offset %s""",
                 (PAGE, max(0, offset)),
             ).fetchall()
-            total = c.execute(
+            total = c.execute(  # type: ignore[index]
                 f"""select count(*) n from core.items i where {_PAST} and not exists (
                       select 1 from raw.court_doc_raw r where r.case_id = i.case_id and r.doc_kind = 'spec_' || i.item_no
                         and coalesce((r.payload->>'pages')::int, 0) > 0)"""

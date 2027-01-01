@@ -254,7 +254,7 @@ def preload(
             pre.near.setdefault((r["region_code"], r["prop_type"]), []).append(
                 (r["deal_date"], r["price_krw"], r["area_m2"], r["lot_no"], r["build_year"])
             )
-    bk = sorted({k for i in pre.items.values() if (k := _building_key(i))})
+    bk = sorted({bkey for i in pre.items.values() if (bkey := _building_key(i))})
     if bk:
         for r in cur.execute(
             """select region_code, lot_no, kind, data from core.building_register
@@ -397,7 +397,8 @@ def load_near_market(
         trades, as_of=today, area_m2=float(item["building_area_m2"]),
         build_year=int(approved[:4]) if approved else None,
     )  # fmt: skip
-    return res.value
+    value: dict[str, Any] | None = res.value
+    return value
 
 
 def commercial_over(
@@ -639,7 +640,8 @@ def load_land_value(
         build_year=int(approved[:4]) if approved else None, trades=trades,
         court_units=[float(r["u"]) for r in court if r["u"]], as_of=today, table=table,
     )  # fmt: skip
-    return res.value
+    value: dict[str, Any] | None = res.value
+    return value
 
 
 _TABLES: dict[str, bool] = {}
@@ -1270,7 +1272,8 @@ def daily_anchor(conn: psycopg.Connection, now: datetime) -> datetime | None:
         (day,),
     ).fetchone()
     if row and row[0]:
-        return row[0]
+        done: datetime = row[0]
+        return done
     ten = day + timedelta(hours=10)
     return ten if now >= ten else None
 

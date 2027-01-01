@@ -48,7 +48,7 @@ def main() -> None:
             )
             conn.commit()
         # 상세 연 기록(app.detail_views)은 3개월만(접속 기록 3개월, 11/17). 표가 없으면(0068 전) 넘어감
-        if conn.execute("select to_regclass('app.detail_views')").fetchone()[0]:
+        if conn.execute("select to_regclass('app.detail_views')").fetchone()[0]:  # type: ignore[index]
             conn.execute("delete from app.detail_views where at < now() - interval '3 months'")
             conn.commit()
     print(f"끝난 사건 {len(closed):,}건 실명 비움 (원문 · 사진 · 올린 등기부 원본은 남김)")

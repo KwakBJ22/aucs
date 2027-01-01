@@ -116,7 +116,8 @@ def rates_from_view(view: dict[str, Any], appraisal_krw: int | None) -> dict[str
     ref = view["ref_krw"]
 
     def pct(x: float) -> float:
-        return round(ref * x / appraisal_krw, 1)
+        r: float = round(ref * x / appraisal_krw, 1)
+        return r
 
     return {"p25": pct(g["lo"]), "p50": pct(g["mid"]), "p75": pct(g["hi"]), "n": g["n"],
             "scope": "market", "relaxed": [], "small_sample": False}  # fmt: skip

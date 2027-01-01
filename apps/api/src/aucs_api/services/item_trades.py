@@ -62,7 +62,7 @@ NEAR_MIN_N, NEAR_MIN_LOTS = 5, 2
 
 def near_value(
     rows: list[dict[str, Any]], prices: list[dict[str, Any]], area: float
-) -> dict | None:
+) -> dict[str, Any] | None:
     """같은 동네 비슷한 집 → 참고값(순수 함수): 튀는 거래를 시세와 같은 규칙으로 빼고 ㎡당 중간값 × 이 면적."""
     if len(prices) < NEAR_MIN_N or len(rows) < NEAR_MIN_LOTS:
         return None
@@ -150,9 +150,9 @@ def item_trades(item_id: str, want: int | None, today: date) -> dict[str, Any] |
         ).fetchall()
         peers = c.execute(PEERS_SQL, (item_id,)).fetchall()
     return {
-        "name": " · ".join(sorted({x for x in (head["name"] or "").split(" · ") if x})) or None,
-        "built": head["built"],
-        "last": head["last"].isoformat()[:7] if head["last"] else None,
+        "name": " · ".join(sorted({x for x in (head["name"] or "").split(" · ") if x})) or None,  # type: ignore[index]
+        "built": head["built"],  # type: ignore[index]
+        "last": head["last"].isoformat()[:7] if head["last"] else None,  # type: ignore[index]
         "areas": areas,
         "area": area,
         "years": years,

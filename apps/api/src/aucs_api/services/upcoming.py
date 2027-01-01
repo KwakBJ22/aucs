@@ -95,7 +95,7 @@ def timing_table(rows: list[dict[str, Any]], min_n: int = MIN_N) -> dict[str, di
 
 def expect(
     ordered: date | None, court: str, table: dict[str, dict[str, int]], today: date
-) -> dict | None:
+) -> dict[str, Any] | None:
     """(순수 함수) 첫 매각기일이 올 만한 달 — 이미 지났으면 late."""
     t = table.get(court) or table.get("*")
     if not ordered or not t:
@@ -109,9 +109,11 @@ def expect(
     }
 
 
-def market_by_lot(rows: list[dict[str, Any]], top: int = 2) -> dict[tuple[str, str], list[dict]]:
+def market_by_lot(
+    rows: list[dict[str, Any]], top: int = 2
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
     """(순수 함수) 지번마다 거래 많은 면적 top 개 — {area, mid, n}, 면적 작은 것부터."""
-    by: dict[tuple[str, str], list[dict]] = {}
+    by: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in rows:
         by.setdefault((r["region_code"], r["lot_no"]), []).append(r)
     out = {}
@@ -140,7 +142,7 @@ def upcoming(*, sigungu: list[str], page: int, today: date) -> dict[str, Any]:
     }
     with connect() as c:
         cur_rows, cur_n = batch(c, [(LIST_SQL, p), (COUNT_SQL, p)])
-        rows, total = cur_rows.fetchall(), int(cur_n.fetchone()["n"])
+        rows, total = cur_rows.fetchall(), int(cur_n.fetchone()["n"])  # type: ignore[index]
         keys = [(r["region_code"][:8] + "00", r["lot_no"]) for r in rows
                 if r["list_kind"] == "03" and r["region_code"] and r["lot_no"]]  # fmt: skip
         market = {}
@@ -326,7 +328,7 @@ def home_add(
     u = unit_of(unit)
     d = dong_key(dong) if dong and dong.strip() else None
     with connect() as c:
-        n = c.execute(
+        n = c.execute(  # type: ignore[index]
             "select count(*) as n from app.lot_watches where user_id = %s and kind = 'home'", (uid,)
         ).fetchone()["n"]
         if n >= HOME_MAX:

@@ -444,7 +444,8 @@ def _count(b: dict[str, Any], ip: str, level: int, at: datetime) -> dict[str, An
     elif a["min_n"] == a["peak"]:
         a["cur"] = a["cur"] + 1 if a["top"] == minute - 1 else 1
         a["top"], a["run"] = minute, max(a["run"], a["cur"])
-    return a
+    out: dict[str, Any] = a
+    return out
 
 
 class Polite:

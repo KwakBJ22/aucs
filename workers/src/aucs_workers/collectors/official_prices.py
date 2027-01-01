@@ -233,7 +233,7 @@ def main() -> None:
         raise SystemExit("VWORLD_API_KEY 가 비어 있습니다 (.env)")
     if a.try_:
         with connect() as conn:
-            code, lot = conn.execute(
+            code, lot = conn.execute(  # type: ignore[misc]
                 "select region_code, lot_no from core.items where usage_name = '대지,임야,전답'"
                 " and sale_date >= current_date and length(region_code) = 10 and lot_no is not null limit 1"
             ).fetchone()

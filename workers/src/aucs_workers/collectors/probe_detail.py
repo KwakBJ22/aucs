@@ -11,6 +11,7 @@ import json
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from aucs_workers.collectors.browser import launch_chrome, lean_context
 from aucs_workers.collectors.court_docs import CASE_PAGE, JS_POST, internal_no
@@ -19,7 +20,7 @@ from aucs_workers.collectors.polite import pc_no
 LOGS = Path(__file__).resolve().parents[4] / "logs"
 
 
-def shape(res: dict) -> str:
+def shape(res: dict[str, Any]) -> str:
     data = res.get("data")
     keys = sorted(data.keys()) if isinstance(data, dict) else type(data).__name__
     dr = data.get("dma_result") if isinstance(data, dict) else None
