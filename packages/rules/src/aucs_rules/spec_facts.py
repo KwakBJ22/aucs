@@ -98,15 +98,30 @@ _N_FARM = re.compile(r"농지\s*취득\s*자격\s*증명|농취증")
 #   4. … 해당될 경우 농지취득자격증명 불필요」 — 4번 때문에 3번까지 꺼져 신호가 없었음, 진행 약 10건)
 _N_FARM_NO = re.compile(r"[^.。\n]{0,15}?(불요|불필요|필요\s*(하지\s*)?(없|않)|미발급\s*대상)")
 _N_RESALE = re.compile(r"재\s*매각")
-_N_SENIOR = re.compile(
-    r"(대항력\s*(이\s*)?있는\s*임차인|선순위\s*임차인)[^.。\n]{0,80}(인수|매수인)"
-)
+# 1/1: 「대항력과 우선변제권 있는 임차인 있음. 매각대금으로 … 전액 변제되지 않으면 매수인이 … 인수함」 — 말 사이에 다른 말이
+#   끼고 마침표 뒤에 인수가 나옴(진행 수도권 광주 등)
+_N_SENIOR = re.compile(r"대항력[^.。\n]{0,20}?있는\s*(?:주택\s*)?임차인|선순위\s*임차인")
+_N_ASSUME = re.compile(r"인수(?!\s*(?:(?:하|되)지\s*(?:않|아니)|사항\s*없|할\s*\S{0,6}\s*없))")
 _N_PLEDGE_KIND = re.compile(r"확약|포기\s*조건\s*매각|포기서|조건\s*으로\s*매각")
 # 보증기관 말고 확약을 내는 쪽(11/25 수원 2025타경58164 「신청채권자로부터 … 대항력은 포기하며 … 말소해 주겠다는 확약서」)
 _N_PLEDGER = re.compile(r"임차인|임차권자|신청채권자|채권자")
 _N_WAIVE_SALE = re.compile(
     r"대항력\s*포기\s*조건"
 )  # 「특별매각조건(대항력포기조건)」 · 「대항력 포기조건 매각」
+
+
+def _senior_assumed(text: str) -> bool:
+    """대항력 있는 임차인을 낙찰자가 떠안는다는 글인지 — 「인수하지 않음 · 인수되지 않음」은 아님."""
+    for m in _N_SENIOR.finditer(text):
+        rest = text[m.end() : m.end() + 150]
+        if re.match(r"\s*(?:은|이)?\s*없", rest):
+            continue
+        if "인수" in rest:
+            if _N_ASSUME.search(rest):
+                return True
+        elif "매수인" in re.split(r"[.。]", rest)[0][:80]:
+            return True
+    return False
 
 
 def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -139,6 +154,6 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
         out["farmland_permit"] = True
     if _N_RESALE.search(text):
         out["resale"] = True
-    if not released and _N_SENIOR.search(text):
+    if not released and _senior_assumed(text):
         out["senior_tenant_assumed"] = True
     return out

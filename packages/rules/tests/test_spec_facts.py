@@ -226,3 +226,12 @@ def test_prior_rights_kinds_from_whole_text() -> None:
     assert len(f["prior_assumed_rights"][0]) == 80
     title = next(s.title for s in signals(f) if s.rule_id == "risk.prior_rights")
     assert title.startswith("선순위 가등기·가처분 인수") and "소유권을 잃을 수" in title
+
+
+def test_senior_tenant_note_across_sentences() -> None:
+    # 1/1 B000250-2026타경50943-1
+    t = "대항력과 우선변제권 있는 임차인 있음. 매각대금으로 임차인의 임차보증금이 전액 변제되지 않으면 매수인이 임차보증금 잔액을 인수함"
+    assert note_facts(t).get("senior_tenant_assumed")
+    for no in ("대항력 있는 임차인 있으나 매수인이 인수하지 않음", "선순위 임차인 있음. 보증금은 인수되지 않음",
+               "대항력 있는 임차인 없음. 매수인이 지상권을 인수함"):  # fmt: skip
+        assert not note_facts(no).get("senior_tenant_assumed"), no
