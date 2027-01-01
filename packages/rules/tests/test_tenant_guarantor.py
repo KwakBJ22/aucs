@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from aucs_rules.tenants import Tenant, merge_guarantor, power_tenants
+from aucs_rules.tenants import Tenant, merge_guarantor, power_tenants, uncovered_tenants
 
 
 def test_guarantor_merged_into_tenant() -> None:
@@ -129,3 +129,22 @@ def test_guarantor_part_of_deposit_and_bank() -> None:
         },
     ]
     assert len(merge_guarantor(rows)) == 2
+
+
+def test_uncovered_tenants_after_pledge() -> None:
+    # 1/1 광주 2025타경53703: 확약한 임차권자 말고 먼저 전입한 세대가 남음
+    text = "주택도시보증공사(양도전:임차인 유미진) … 대항력을 포기 … 확약서"
+    you = {"name_raw": "유미진", "has_lease_registration": True}
+    lee = {"name_raw": "이원두"}
+    assert uncovered_tenants([you, lee], text) == [lee]
+    assert uncovered_tenants([you], text) == []  # 확약 1명뿐
+    assert uncovered_tenants([{"name_raw": "유미진"}, lee], text) == [lee]  # 이름만으로
+    assert uncovered_tenants(merge_guarantor([
+        {"name_raw": "유미진", "deposit_krw": 1}, {"name_raw": "주택도시보증공사", "deposit_krw": 1},
+    ]), "") == []  # 보증기관 · 원래 임차인 두 줄  # fmt: skip
+    assert uncovered_tenants([lee], text) is None  # 덮는 줄을 못 찾음
+    # 수원 2026타경100088: 이름이 빈 같은 임대차 두 줄(임차권등기 줄 · 배당요구 줄)
+    d = date(2022, 3, 4)
+    two = [{"move_in_date": d, "deposit_krw": 160, "has_lease_registration": True},
+           {"move_in_date": d, "deposit_krw": 160}]  # fmt: skip
+    assert uncovered_tenants(two, "") == []

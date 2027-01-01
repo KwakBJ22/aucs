@@ -106,8 +106,8 @@ def signals(f: dict[str, Any]) -> list[Signal]:
     if f.get("senior_tenant_assumed"):
         add("risk.senior_tenant", "fatal", "선순위 임차인 보증금 인수")
     tp = f.get("tenant_power")
-    if tp and not (f.get("senior_tenant_assumed") or f.get("lease_reg_released")
-                   or f.get("lease_registration_with_power")):  # fmt: skip
+    # 확약(lease_reg_released)이 있으면 tenant_power 는 확약이 덮지 않는 세대만 셈해 들어옴(analyze)
+    if tp and not (f.get("senior_tenant_assumed") or f.get("lease_registration_with_power")):
         # 11/25 점검: 전입일이 말소기준보다 앞선 임차인 — 비고에 「인수」가 없어도 대항력은 있음
         dep = f" · 보증금 {man_text(tp['deposit_krw'])}" if tp.get("deposit_krw") else ""
         if dep and tp.get("unknown_n"):  # 12/3: 아는 금액만 더한 것 — 모르는 세대가 있으면 그렇다고
@@ -236,7 +236,7 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         )
         add("risk.tenant_unlisted", "mid", title, Status.NEEDS_CHECK, n=dt["n"])
     # 12/3(강서 2026타경4644): 보증기관이 잔액 반환청구권을 포기 · 말소에 동의해 떠안지 않으면 가짜 임차인 · 세금 순위는
-    # 낙찰자 몫이 아님 — tenant_power 와 같게 뺌(진행 수도권: 세금 1,389 · 가짜 의심 1,450물건이 함께 떴음)
+    # 낙찰자 몫이 아님(tenant_power 는 남은 세대로 따로 셈)(진행 수도권: 세금 1,389 · 가짜 의심 1,450물건이 함께 떴음)
     released = bool(f.get("lease_reg_released"))
     if (
         doubt := f.get("tenant_doubt")

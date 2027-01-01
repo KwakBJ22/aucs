@@ -60,6 +60,7 @@ from aucs_rules.tenants import (
     power_tenants,
     tax_before_tenant,
     tenant_doubts,
+    uncovered_tenants,
 )
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -786,9 +787,9 @@ def analyze_item(
     case_names = [str(t["name_raw"]) for t in tenants if t.get("name_raw")]
     tenants = [t for t in tenants if t.get("item_id") in (None, item["item_id"])]
     # 보증기관이 넘겨받은 보증금은 원래 임차인과 한 사람(11/27 — 두 번 더하고 「배당요구 없음」으로 셈, 진행 67건)
+    named = merge_guarantor(tenants)  # 이름은 확약이 덮는 줄을 가릴 때만 씀
     tenants = [
-        {k: v for k, v in t.items() if k not in ("item_id", "name_raw")}
-        for t in merge_guarantor(tenants)
+        {k: v for k, v in t.items() if k not in ("item_id", "name_raw", "guarantor")} for t in named
     ]
     detail = load_detail(cur, item, pre)
     # 감정평가 요항(11/4 사용 허락): 화면 요점 + 맹지·좁은 길·개발제한·교육환경·토지거래허가·과밀억제 사실
@@ -911,11 +912,21 @@ def analyze_item(
     ts = [Tenant(move_in_date=t["move_in_date"], fixed_date=t["fixed_date"], claim_date=t.get("claim_date"),
                  deposit_krw=t["deposit_krw"], has_lease_registration=bool(t["has_lease_registration"]))
           for t in tenants]  # fmt: skip
+    # 1/1: 확약이 있어도 덮지 않는 세대는 떠안을 수 있음 — 남은 세대로 다시 셈. 덮는 줄을 못 찾았는데 먼저 전입한
+    #   세대가 한 명뿐이면 그 사람이 확약 대상일 수 있어 내지 않음
+    rest = None
+    if facts.get("lease_reg_released"):
+        pledge = " ".join([facts.get("note") or "", (spec or {}).get("keep") or ""])
+        if (rest := uncovered_tenants(named, pledge)) is not None:
+            ts = [Tenant(move_in_date=t["move_in_date"], fixed_date=t["fixed_date"], claim_date=t.get("claim_date"),
+                         deposit_krw=t["deposit_krw"]) for t in rest]  # fmt: skip
     # 11/25: 목록마다 말소기준이 다르면(여러 필지 · 건물) 가장 이른 날보다 먼저면 확실, 늦은 날보다만 먼저면 「확인」
     bases = sorted(set(base_dates_of(base_txt)))
     tp = power_tenants(ts, bases[0] if bases else None)
     if not tp and len(bases) > 1 and (tp := power_tenants(ts, bases[-1])):
         tp = {**tp, "multi_base": True}
+    if tp and facts.get("lease_reg_released") and rest is None and tp["n"] == 1:
+        tp = None
     if tp:
         facts["tenant_power"] = {
             **tp,

@@ -116,7 +116,51 @@ def merge_guarantor(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 twin[k] = r[k]
         if r.get("has_lease_registration"):
             twin["has_lease_registration"] = True
+        twin["guarantor"] = (
+            True  # 남는 이름이 원래 임차인이어도 보증기관과 묶인 줄임을 남김(확약이 덮는 줄)
+        )
     return out
+
+
+def uncovered_tenants(rows: list[dict[str, Any]], pledge_text: str) -> list[dict[str, Any]] | None:
+    """대항력 포기 · 말소동의 확약이 덮지 않는 임차인 줄(1/1 광주 2025타경53703 — 확약한 임차권자 말고 먼저 전입한
+    세대가 있는데 경고가 없었음). 덮는 줄 = 임차권등기 · 보증기관(과 묶인 줄) · 확약 글에 이름이 나온 사람.
+    덮는 줄을 하나도 못 찾으면 None(누가 확약 대상인지 모름). rows 는 merge_guarantor 를 거친 것."""
+
+    def name(r: dict[str, Any]) -> str:
+        return re.sub(r"\(.*?\)|\s", "", r.get("name_raw") or "")
+
+    covered = [
+        bool(
+            r.get("has_lease_registration")
+            or r.get("guarantor")
+            or GUARANTOR.search(r.get("name_raw") or "")
+            or (len(name(r)) >= 2 and name(r) in pledge_text)
+        )
+        for r in rows
+    ]
+    if not any(covered):
+        return None
+    held = [r for r, c in zip(rows, covered, strict=True) if c]
+    names = {name(r) for r in held if name(r)}
+    return [
+        r
+        for r, c in zip(rows, covered, strict=True)
+        if not c and name(r) not in names and not any(_same_lease(r, h) for h in held)
+    ]
+
+
+def _same_lease(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """법원 표에 같은 임대차가 두 줄(임차권등기 줄 · 배당요구 줄, 이름이 빈 것도 있음)인지 — 전입일이 같고 보증금이
+    같거나 한쪽이 비었거나, 보증금과 확정일자가 둘 다 같으면 같은 것."""
+    dep = a.get("deposit_krw"), b.get("deposit_krw")
+    if a.get("move_in_date") and a.get("move_in_date") == b.get("move_in_date"):
+        return None in dep or dep[0] == dep[1]
+    if not dep[0] or dep[0] != dep[1]:
+        return False
+    if a.get("move_in_date") is None or b.get("move_in_date") is None:
+        return True
+    return bool(a.get("fixed_date")) and a.get("fixed_date") == b.get("fixed_date")
 
 
 def priority_date(t: Tenant) -> RuleResult:
