@@ -124,7 +124,6 @@ def test_heavy_failed_not_mixed_with_light_and_capped_by_last_fail():
     assert adjusted_rates({"p25": 50, "p50": 60, "p75": 70}, None, 100, 100)["capped"] is False
 
 
-
 def test_low_appraisal_needs_trusted_market() -> None:
     """11/30: 같은 단지 1년 3건이 안 되는 시세로는 「감정가가 시세보다 낮아요」를 내지 않음(수원 2025타경57301)."""
     f = {"appraisal_krw": 90, "market_price_krw": 100, "as_of": D,

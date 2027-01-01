@@ -60,7 +60,13 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     monkeypatch.setattr(m, "_cap", lambda: 1800)
     monkeypatch.setattr(m.subprocess, "call", lambda cmd, **kw: calls.append(cmd) or 0)
     # 11/29: 1번 PC 는 감정평가서 원본(kapa_pdf)을 뒤에서 띄움 — 시험에서는 띄우지 않고 기록만
-    monkeypatch.setattr(m.subprocess, "Popen", lambda cmd, **kw: calls.append(cmd) or type("P", (), {"wait": lambda self, timeout=None: 0})())
+    monkeypatch.setattr(
+        m.subprocess,
+        "Popen",
+        lambda cmd, **kw: (
+            calls.append(cmd) or type("P", (), {"wait": lambda self, timeout=None: 0})()
+        ),
+    )
     monkeypatch.setenv("AUCS_ROLE", "docs")
     m.main()
     # 11/26 밤: 2번 PC 는 명세서 원본 → 서류 보관
@@ -149,4 +155,6 @@ def test_close_stale_only_old_running() -> None:
     sql: list[str] = []
     conn = type("C", (), {"execute": lambda s, q, *a: sql.append(q), "commit": lambda s: None})()
     runlog.close_stale(conn)  # type: ignore[arg-type]
-    assert "status = 'running'" in sql[0] and "interval '2 hours'" in sql[0] and "'stopped'" in sql[0]
+    assert (
+        "status = 'running'" in sql[0] and "interval '2 hours'" in sql[0] and "'stopped'" in sql[0]
+    )

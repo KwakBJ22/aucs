@@ -73,10 +73,18 @@ def test_overvalued_without_market_not_picked() -> None:
 def test_assumed_debt_not_picked_and_unknown_not_safe() -> None:
     """11/9 강남 논현동: 선순위 임차권 인수 물건이 「시세보다 2억 싸게」로 추천 1위였음."""
     t1 = {"ftype": "T1", "level": "high", "status": "추정", "title": "선순위 임차권 인수"}
-    a = {"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80}, "signals": [t1]}
+    a = {
+        "market": {"price_krw": 520_000_000, "level": 1, "n": 5},
+        "sale_rate": {"p50": 80},
+        "signals": [t1],
+    }
     assert pick_score(_x(analysis=a)).value["excluded"] == "떠안는 돈 있음"
     unk = {"level": "info", "status": "모름", "title": "임차인 자료 미확인"}
-    b = {"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80}, "signals": [unk]}
+    b = {
+        "market": {"price_krw": 520_000_000, "level": 1, "n": 5},
+        "sale_rate": {"p50": 80},
+        "signals": [unk],
+    }
     assert "위험 신호 없음" not in pick_score(_x(analysis=b)).value["reasons"]
 
 
@@ -115,7 +123,11 @@ def test_market_trust_and_possession_11_29() -> None:
     assert market_trust({"price_krw": 1, "level": 2, "n": 2}) == 0.6
     assert market_trust({"price_krw": 1, "level": 2, "n": 1}) == 0.5
     assert market_trust(None) == 0.0
-    weak = {"market": {"price_krw": 520_000_000, "level": 2, "n": 2}, "sale_rate": {"p50": 80}, "signals": []}
+    weak = {
+        "market": {"price_krw": 520_000_000, "level": 2, "n": 2},
+        "sale_rate": {"p50": 80},
+        "signals": [],
+    }
     strong = {**weak, "market": {"price_krw": 520_000_000, "level": 1, "n": 5}}
     w, s = pick_score(_x(analysis=weak)).value, pick_score(_x(analysis=strong)).value
     assert s["score"] > w["score"]
@@ -135,7 +147,9 @@ def test_complex_key_same_complex_once_11_29() -> None:
     """11/29: 연천 백의리아느칸빌 204호 · 104호가 다른 단지로 셈돼 메인에 두 번 나왔음."""
     from aucs_rules.pick import complex_key
 
-    assert complex_key("백의리아느칸빌아파트 104동 2층 204호") == complex_key("백의리아느칸빌아파트 104동 1층 104호")
+    assert complex_key("백의리아느칸빌아파트 104동 2층 204호") == complex_key(
+        "백의리아느칸빌아파트 104동 1층 104호"
+    )
     assert complex_key("송학레미안2차 다동 4층 403호") == "송학레미안2차"
     assert complex_key("제5층 제503호") == "" and complex_key("3층201호") == ""
     rows = [{"court": "의정부", "case_no": "a", "place": "연천군", "building": "백의리아느칸빌아파트 104동 2층 204호"},
@@ -148,6 +162,9 @@ def test_prior_tenant_unknown_deposit_not_picked_11_29() -> None:
     base = {"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80}}
     unk = {"ftype": "T1", "level": "mid", "status": "확인 필요", "rule_id": "risk.tenant_power",
            "title": "말소기준보다 먼저 전입한 세대 1곳 — 임차인인지 · 보증금이 있는지 매각물건명세서 · 전입세대로 확인"}  # fmt: skip
-    assert pick_score(_x(analysis={**base, "signals": [unk]})).value["excluded"] == "먼저 전입 세대 보증금 모름"
+    assert (
+        pick_score(_x(analysis={**base, "signals": [unk]})).value["excluded"]
+        == "먼저 전입 세대 보증금 모름"
+    )
     known = {**unk, "title": "말소기준보다 먼저 전입한 임차인 1명 · 보증금 5,000만 원 — 배당에서 다 못 받은 보증금은 떠안아요 · 매각물건명세서 확인"}  # fmt: skip
     assert pick_score(_x(analysis={**base, "signals": [known]})).value["excluded"] is None

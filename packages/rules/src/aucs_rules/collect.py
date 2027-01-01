@@ -60,18 +60,26 @@ def collect(x: CollectInput) -> RuleResult:
     live = [s for s in signals if s.get("status") not in ("없음", "모름")]
     fatal = any(s.get("level") == "fatal" for s in live)
     # 11/29: 먼저 전입한 세대의 보증금을 모르면(prior_tenant_unknown) 「싸다」도 맞지 않음 — 메인 추천과 같게
-    debt = assumes_debt(signals) or prior_tenant_unknown(signals)  # 떠안는 돈이 있으면 「싸다」·「시세 올랐다」가 맞지 않음(11/9)
+    debt = assumes_debt(signals) or prior_tenant_unknown(
+        signals
+    )  # 떠안는 돈이 있으면 「싸다」·「시세 올랐다」가 맞지 않음(11/9)
     out: dict[str, dict[str, Any]] = {}
     if not app or not mn:
         return RuleResult(out, Status.UNKNOWN, RULE_ID, [{"note": "금액 모름"}])
 
     market = (a.get("market") or {}).get("price_krw")
     expect = expected_price(app, mn, a)
-    deep = overvalued(app, mn, x.failed_count, a)  # 11/26: 많이 유찰된 물건은 「싸게 살 여지」에서도 뺌
+    deep = overvalued(
+        app, mn, x.failed_count, a
+    )  # 11/26: 많이 유찰된 물건은 「싸게 살 여지」에서도 뺌
     if market and not fatal and not debt:
         gap = market - expect
         # 11/29: 같은 단지 1년 3건 이상 시세일 때만 「싸게 살 여지」
-        if not deep and market_trust(a.get("market")) >= 1.0 and gap >= max(10_000_000, market * 0.1):
+        if (
+            not deep
+            and market_trust(a.get("market")) >= 1.0
+            and gap >= max(10_000_000, market * 0.1)
+        ):
             pct = round(gap * 100 / market)  # 비율 순으로 늘어놓으므로 이유에도 비율을(11/7)
             out["cheap"] = {
                 "reason": f"시세보다 {_won_short(gap)}({pct}%) 낮게 살 여지",
@@ -82,7 +90,9 @@ def collect(x: CollectInput) -> RuleResult:
             out["rising"] = {"reason": f"감정가보다 지금 시세가 {pct}% 높아요", "sort": pct}
 
     risky = [s for s in live if s.get("level") in ("fatal", "high", "mid")]
-    unknown = any(s.get("status") == "모름" for s in signals) or bool(a.get("tenants_missing"))  # 11/27
+    unknown = any(s.get("status") == "모름" for s in signals) or bool(
+        a.get("tenants_missing")
+    )  # 11/27
     if (
         not risky
         and not unknown
@@ -93,7 +103,8 @@ def collect(x: CollectInput) -> RuleResult:
         tenants = a.get("tenant_count") or 0
         out["safe"] = {
             # 11/26: 폐문부재 · 점유 미상이면 「임차인 없음」이라 하지 않음(법원도 못 만났음)
-            "reason": "위험 신호 없음 · 점유는 현장 확인" if a.get("possession_unknown")
+            "reason": "위험 신호 없음 · 점유는 현장 확인"
+            if a.get("possession_unknown")
             else ("위험 신호 없음 · 임차인 없음" if tenants == 0 else "위험 신호 없음"),
             "sort": (app - mn) / app,
         }

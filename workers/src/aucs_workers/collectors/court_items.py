@@ -71,7 +71,11 @@ def main() -> None:
     ap.add_argument(
         "--court", help="이 법원 코드만(예: B000240 인천) — 새로 더한 법원 채우기(11/4)"
     )
-    ap.add_argument("--resume", action="store_true", help="오늘 받다 멈춘 데부터 이어서(12/23 아침 목록 나눠 받기)")
+    ap.add_argument(
+        "--resume",
+        action="store_true",
+        help="오늘 받다 멈춘 데부터 이어서(12/23 아침 목록 나눠 받기)",
+    )
     a = ap.parse_args()
     courts = {"B000210": COURTS["B000210"]} if a.test else COURTS
     if a.court:
@@ -100,7 +104,10 @@ def main() -> None:
             print(f"  {COURTS[court]} +{len(rows)}")
             seen.add(court)
         # 모든 법원을 끝까지 받았을 때만(중간에 멈추면 여기까지 오지 않음)
-        gone = sum(mark_gone(conn, cd, d_from, d_to, started) for cd in sorted(COURTS if a.resume else seen))
+        gone = sum(
+            mark_gone(conn, cd, d_from, d_to, started)
+            for cd in sorted(COURTS if a.resume else seen)
+        )
         conn.commit()
     print(f"끝: {job.count:,}건 · 법원 목록에서 빠진 물건 {gone:,}건")
 

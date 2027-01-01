@@ -51,7 +51,8 @@ def bid_check(item_id: str, bid_krw: int) -> dict[str, Any] | None:
 
     with connect() as c:
         r = c.execute(
-            "select i.min_price_krw, i.note_masked, bd.bid_deposit from core.items i " + _DEP_JOIN
+            "select i.min_price_krw, i.note_masked, bd.bid_deposit from core.items i "
+            + _DEP_JOIN
             + " where i.item_id = %s and i.display_policy = 'public'",
             (item_id,),
         ).fetchone()

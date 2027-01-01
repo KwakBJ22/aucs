@@ -106,7 +106,14 @@ def _report_points(c: Any, report_id: int, item_id: str, section: str, uid: str)
     c.execute(
         """insert into app.point_ledger (user_id, delta, reason, item_id, ref_id, expires_at)
            values (%s, %s, 'report', %s, %s, case when %s then null else now() + make_interval(days => %s) end)""",
-        (uid, pts, item_id, report_id, bool(table.get("free_period")), int(table.get("expire_days") or 365)),
+        (
+            uid,
+            pts,
+            item_id,
+            report_id,
+            bool(table.get("free_period")),
+            int(table.get("expire_days") or 365),
+        ),
     )
     return pts
 

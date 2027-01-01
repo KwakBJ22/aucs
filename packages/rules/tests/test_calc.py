@@ -170,11 +170,17 @@ def test_non_house_tax():
     assert tax_kind("기타 블리스타운2차 1동 2층205호") == "unknown"  # 설명만으로는 주택인지 모름
     assert tax_kind("기타 나동 공장 공장(지식산업센터)") == "other"
     assert tax_kind("기타 단독주택 단독주택") == "house"
-    u = acquisition_tax(100_000_000, homes_after=1, cls="metro", area_m2=None, table=TAX, kind="unknown").value
+    u = acquisition_tax(
+        100_000_000, homes_after=1, cls="metro", area_m2=None, table=TAX, kind="unknown"
+    ).value
     assert u["tax_krw"] == 0 and u["total_pct"] is None
-    v = acquisition_tax(1_000_000_000, homes_after=3, cls="regulated", area_m2=44, table=TAX, kind="other").value
+    v = acquisition_tax(
+        1_000_000_000, homes_after=3, cls="regulated", area_m2=44, table=TAX, kind="other"
+    ).value
     assert v["total_pct"] == 4.6 and v["tax_krw"] == 46_000_000 and not v["heavy"]
-    f = acquisition_tax(100_000_000, homes_after=1, cls="metro", area_m2=None, table=TAX, kind="farm").value
+    f = acquisition_tax(
+        100_000_000, homes_after=1, cls="metro", area_m2=None, table=TAX, kind="farm"
+    ).value
     assert f["total_pct"] == 3.4
 
 
@@ -194,11 +200,17 @@ def test_usage_for_kind_order():
                        "업무시설 2종근린생활시설,공동주택(다세대-원룸형 도시형생활주택)")  # fmt: skip
     assert tax_kind(u) == "other"
     # 근생빌라 호: 그 호 전유 용도가 근린생활시설이면 주택 아님
-    assert tax_kind(usage_for_kind("다세대", "빌라 3층301호", "제2종근린생활시설", "공동주택")) == "other"
+    assert (
+        tax_kind(usage_for_kind("다세대", "빌라 3층301호", "제2종근린생활시설", "공동주택"))
+        == "other"
+    )
     # 법원 「기타」 + 설명 없음 → 대장 주용도로
     assert tax_kind(usage_for_kind("기타", None, None, "공장")) == "other"
     assert tax_kind(usage_for_kind("기타", None, None, None)) == "unknown"
     assert tax_kind(usage_for_kind("아파트", "래미안 101동", None, None)) == "house"
     # 0.19.5: 그 호 대장은 주택인데 법원은 상가 · 오피스텔 → 주택 아닌 쪽(둘 다 주택이어야 주택 세율)
-    assert tax_kind(usage_for_kind("상가,오피스텔,근린시설", "8층805호", "다세대주택", "공동주택")) == "other"
+    assert (
+        tax_kind(usage_for_kind("상가,오피스텔,근린시설", "8층805호", "다세대주택", "공동주택"))
+        == "other"
+    )
     assert tax_kind(usage_for_kind("아파트", "101동", "아파트", "공동주택")) == "house"

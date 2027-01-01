@@ -30,7 +30,9 @@ def _step(value: float, steps: list[list[Any]]) -> float:
     return float(steps[-1][1])
 
 
-def property_tax_home(official_krw: int, one_home: bool, table: dict[str, Any], urban: bool = True) -> RuleResult:
+def property_tax_home(
+    official_krw: int, one_home: bool, table: dict[str, Any], urban: bool = True
+) -> RuleResult:
     """주택 재산세 한 해치(지방세법 §110·§111·§111의2·§112·§151). one_home: 1세대 1주택."""
     if official_krw <= 0:
         return RuleResult(None, Status.UNKNOWN, "holding.property.none", [])
@@ -41,7 +43,14 @@ def property_tax_home(official_krw: int, one_home: bool, table: dict[str, Any], 
     urban_tax = base * float(table["urban_rate"]) / 100 if urban else 0.0
     edu = tax * float(table["edu_rate_of_tax"]) / 100
     total = int(round(tax + urban_tax + edu, -3))
-    ev = [{"official_krw": official_krw, "ratio_pct": ratio, "base_krw": int(base), "special_rate": special}]
+    ev = [
+        {
+            "official_krw": official_krw,
+            "ratio_pct": ratio,
+            "base_krw": int(base),
+            "special_rate": special,
+        }
+    ]
     return RuleResult(
         {"total_krw": total, "tax_krw": int(tax), "urban_krw": int(urban_tax), "edu_krw": int(edu),
          "base_krw": int(base), "ratio_pct": ratio, "special_rate": special},
@@ -50,14 +59,20 @@ def property_tax_home(official_krw: int, one_home: bool, table: dict[str, Any], 
 
 
 def comprehensive_tax_home(
-    official_total_krw: int, one_home: bool, homes: int, table: dict[str, Any], prop: dict[str, Any] | None
+    official_total_krw: int,
+    one_home: bool,
+    homes: int,
+    table: dict[str, Any],
+    prop: dict[str, Any] | None,
 ) -> RuleResult:
     """주택 종합부동산세 한 해치(종합부동산세법 §8·§9, 농특세 20%). official_total_krw: 가진 집 공시가격 합계.
 
     재산세 중복분은 「재산세 × 종부세 과세표준 ÷ 재산세 과세표준」으로 어림해 뺌(비율이 같을 때의 법정 산식과 같음)."""
     deduct = int(table["deduct_one_home_krw"] if one_home else table["deduct_krw"])
     if official_total_krw <= deduct:
-        return RuleResult({"total_krw": 0, "base_krw": 0}, Status.ESTIMATED, "holding.comprehensive.none", [])
+        return RuleResult(
+            {"total_krw": 0, "base_krw": 0}, Status.ESTIMATED, "holding.comprehensive.none", []
+        )
     base = (official_total_krw - deduct) * float(table["ratio"]) / 100
     rates = table["rates_three_plus"] if homes >= 3 else table["rates"]
     tax = _progressive(base, rates)

@@ -23,7 +23,9 @@ def shape(res: dict) -> str:
     data = res.get("data")
     keys = sorted(data.keys()) if isinstance(data, dict) else type(data).__name__
     dr = data.get("dma_result") if isinstance(data, dict) else None
-    dr_s = f"dma_result 칸 {len(dr)}개" if isinstance(dr, dict) else f"dma_result={type(dr).__name__}"
+    dr_s = (
+        f"dma_result 칸 {len(dr)}개" if isinstance(dr, dict) else f"dma_result={type(dr).__name__}"
+    )
     return f"ok {res.get('ok')} · status {res.get('status')} · msg {str(res.get('msg') or '')[:120]!r} · data 칸 {keys} · {dr_s}"
 
 
@@ -48,7 +50,9 @@ def main() -> None:
                 if not res.get("ok") or not (res.get("data") or {}).get("dma_result"):
                     out.append("   원문 앞부분: " + json.dumps(res, ensure_ascii=False)[:600])
             except Exception as e:  # noqa: BLE001
-                out.append(f"{court} {case_no} 물건상세1 실패({time.time() - t0:.1f}초) {type(e).__name__}: {' '.join(str(e).split())[:300]}")
+                out.append(
+                    f"{court} {case_no} 물건상세1 실패({time.time() - t0:.1f}초) {type(e).__name__}: {' '.join(str(e).split())[:300]}"
+                )
             page.wait_for_timeout(6000)
         browser.close()
     text = "\n".join(out)

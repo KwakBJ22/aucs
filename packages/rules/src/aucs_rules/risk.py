@@ -76,12 +76,16 @@ def prior_rights_title(texts: list[str]) -> str:
     """명세서 「소멸되지 않는 권리」 글에 실제로 나온 권리만(11/1 — 예전엔 넷을 다 늘어놓았음)."""
     t = " ".join(texts or [])
     kinds = [k for k in PRIOR_KINDS if k in t]
-    if kinds == ["임차권"]:  # 11/17 — 명세서 글이 「배당에서 전액 변제되지 아니하면 잔액을 매수인이 인수」
+    if kinds == [
+        "임차권"
+    ]:  # 11/17 — 명세서 글이 「배당에서 전액 변제되지 아니하면 잔액을 매수인이 인수」
         return "선순위 임차권 — 배당에서 다 못 받은 보증금은 낙찰자가 떠안아요"
     title = f"선순위 {'·'.join(kinds)} 인수" if kinds else "매각으로 안 지워지는 권리 인수"
     # 11/26 대표님(한림타워 2025타경476): 지상권은 누가 · 어디까지 갖느냐(지하철 구분지상권 등)로 부담이 크게 다름
     # 12/3(성남 2024타경4973-6): 소유권이전청구권 가등기를 떠안으면 본등기 때 낙찰자가 소유권을 잃음 — 담보가등기는 아님
-    if "가등기" in kinds and re.search(r"소유권\s*이전\s*(청구권)?\s*가등기|소유권\s*[을를]?\s*상실", t):
+    if "가등기" in kinds and re.search(
+        r"소유권\s*이전\s*(청구권)?\s*가등기|소유권\s*[을를]?\s*상실", t
+    ):
         title += " — 가등기가 본등기되면 낙찰자가 소유권을 잃을 수 있어요"
     if "지상권" in kinds:
         title += " — 지상권자 · 범위는 등기부를 봐야 정확히 알 수 있어요"
@@ -110,7 +114,11 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             dep += f"(그 밖 {tp['unknown_n']}명은 보증금 모름)"
         # 12/3(부천 2025타경33015 — 보증금 7,900만 · 최저가 5,810만): 보증금이 최저가보다 많으면 어느 값에 사도
         # 보증금만큼은 들어감 → 떠안는 돈이 거의 확실해 「높음」(추천 · 가진 현금에서도 빠짐)
-        over_min = bool(tp.get("deposit_krw") and tp.get("min_price_krw") and tp["deposit_krw"] >= tp["min_price_krw"])
+        over_min = bool(
+            tp.get("deposit_krw")
+            and tp.get("min_price_krw")
+            and tp["deposit_krw"] >= tp["min_price_krw"]
+        )
         if tp.get("multi_base"):
             title, lv = (f"목록마다 말소기준이 달라 먼저 전입했을 수 있는 임차인 {tp['n']}명{dep} — "
                          "매각물건명세서로 그 건물의 말소기준 확인"), "mid"  # fmt: skip
@@ -118,9 +126,15 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             title, lv = (f"말소기준보다 먼저 전입한 세대 {tp['n']}곳 — 임차인인지 · 보증금이 있는지 "
                          "매각물건명세서 · 전입세대로 확인"), "mid"  # fmt: skip
         elif tp.get("unclaimed"):
-            title, lv = f"말소기준보다 먼저 전입한 임차인 {tp['n']}명{dep} — 배당요구가 없어 보증금을 떠안을 수 있어요 · 매각물건명세서 확인", "high"
+            title, lv = (
+                f"말소기준보다 먼저 전입한 임차인 {tp['n']}명{dep} — 배당요구가 없어 보증금을 떠안을 수 있어요 · 매각물건명세서 확인",
+                "high",
+            )
         else:
-            title, lv = f"말소기준보다 먼저 전입한 임차인 {tp['n']}명{dep} — 배당에서 다 못 받은 보증금은 떠안아요 · 매각물건명세서 확인", "mid"
+            title, lv = (
+                f"말소기준보다 먼저 전입한 임차인 {tp['n']}명{dep} — 배당에서 다 못 받은 보증금은 떠안아요 · 매각물건명세서 확인",
+                "mid",
+            )
             if over_min:
                 title, lv = (f"말소기준보다 먼저 전입한 임차인 {tp['n']}명{dep} — 보증금이 최저가보다 많아 낙찰가와 상관없이 "
                              "보증금만큼은 들어가요(모자란 돈은 낙찰자가 떠안음) · 매각물건명세서 확인"), "high"  # fmt: skip
@@ -137,7 +151,9 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         add(
             "risk.prior_rights",
             "high",
-            prior_rights_title([f.get("prior_assumed_text") or ""] + list(f["prior_assumed_rights"])),
+            prior_rights_title(
+                [f.get("prior_assumed_text") or ""] + list(f["prior_assumed_rights"])
+            ),
             rights=f["prior_assumed_rights"],
         )
     if f.get("lease_reg_released"):  # 11/17 — 보증기관 말소동의: 떠안지 않음, 확인만
@@ -222,7 +238,9 @@ def signals(f: dict[str, Any]) -> list[Signal]:
     # 12/3(강서 2026타경4644): 보증기관이 잔액 반환청구권을 포기 · 말소에 동의해 떠안지 않으면 가짜 임차인 · 세금 순위는
     # 낙찰자 몫이 아님 — tenant_power 와 같게 뺌(진행 수도권: 세금 1,389 · 가짜 의심 1,450물건이 함께 떴음)
     released = bool(f.get("lease_reg_released"))
-    if (doubt := f.get("tenant_doubt")) and not released:  # 가짜 임차인 의심(11/15) — 단정하지 않고 확인 필요로만
+    if (
+        doubt := f.get("tenant_doubt")
+    ) and not released:  # 가짜 임차인 의심(11/15) — 단정하지 않고 확인 필요로만
         add(
             "risk.tenant_doubt",
             doubt["level"],
@@ -250,13 +268,20 @@ def signals(f: dict[str, Any]) -> list[Signal]:
     bd = f.get("bid_deposit") or {}
     if f.get("resale") or bd.get("resale") or (bd.get("pct") or 10) > 10:
         # 11/29: 비율은 법원 글에 적힌 대로 · 앞 낙찰자 대금 미납(기일 목록)도 재매각
-        head = "재매각(앞 낙찰자가 대금을 안 냈어요)" if bd.get("unpaid") else (
-            "재매각" if (f.get("resale") or bd.get("resale")) else "특별매각조건")
+        head = (
+            "재매각(앞 낙찰자가 대금을 안 냈어요)"
+            if bd.get("unpaid")
+            else ("재매각" if (f.get("resale") or bd.get("resale")) else "특별매각조건")
+        )
         if bd.get("stated"):
             title = f"{head} — 입찰보증금이 최저가의 {bd['pct']}%예요 · 10%만 가져가면 무효"
             add("risk.resale", "mid", title, Status.CONFIRMED)
         else:
-            add("risk.resale", "mid", f"{head} — 입찰보증금은 보통 최저가의 20~30% · 매각공고로 비율 확인")
+            add(
+                "risk.resale",
+                "mid",
+                f"{head} — 입찰보증금은 보통 최저가의 20~30% · 매각공고로 비율 확인",
+            )
     if f.get("creditor_changed"):
         add("risk.npl", "info", "채권자 바뀜")
     if f.get("claim_much_smaller_than_min"):
@@ -283,7 +308,11 @@ def signals(f: dict[str, Any]) -> list[Signal]:
     elif villa != "clear" and usage_code == "21101" and _HOUSING_WORDS.search(usage_text):
         add("risk.neighborhood_villa", "mid", "근생빌라 의심 — 대출·위반건축물·세금 확인")
     # 0.19.5(11/17): 그 호 대장은 주택인데 법원 용도는 상가 · 오피스텔 등 — 취득세 · 대출은 주택 아닌 쪽으로 셈(calc.usage_for_kind)
-    if (uu := f.get("unit_use")) and tax_kind(uu) == "house" and tax_kind(usage_text) in ("other", "farm"):
+    if (
+        (uu := f.get("unit_use"))
+        and tax_kind(uu) == "house"
+        and tax_kind(usage_text) in ("other", "farm")
+    ):
         add(
             "risk.use_mismatch", "mid",
             "건축물대장은 주택, 법원 용도는 주택 아님 — 실제 쓰임에 따라 취득세 · 대출이 달라요(주택 아닌 쪽으로 셈했어요)",
@@ -308,7 +337,13 @@ def signals(f: dict[str, Any]) -> list[Signal]:
     # 11/25: 지분 물건은 감정가가 지분 몫이라 단지 시세와 견주지 않음(진행 7건 — 시세의 7~30%로 「저평가」가 떴음)
     # 11/30 대표님(메인 검증 수원 2025타경57301): 같은 단지 실거래 1건(4,500만)으로 「더 높게 팔릴 수 있어요」를 냈는데
     #   3,900만 · 2,730만 회차에 아무도 안 씀 — 확실하지 않으면 내지 않음. 「시세보다 ○ 낮게」와 같은 기준(같은 단지 1년 3건+)
-    if (app := f.get("appraisal_krw")) and (mkt := f.get("market_price_krw")) and app < mkt * 0.95 and not f.get("is_share") and f.get("market_trust", 1.0) >= 1.0:
+    if (
+        (app := f.get("appraisal_krw"))
+        and (mkt := f.get("market_price_krw"))
+        and app < mkt * 0.95
+        and not f.get("is_share")
+        and f.get("market_trust", 1.0) >= 1.0
+    ):
         ad, as_of0 = f.get("appraisal_date"), f.get("as_of")
         old = isinstance(ad, date) and isinstance(as_of0, date) and (as_of0 - ad).days >= 365
         if old or ad is None:
@@ -376,7 +411,11 @@ def signals(f: dict[str, Any]) -> list[Signal]:
                 **({"zone": z} if isinstance(z, dict) else {}),
             )
     if f.get("special_corp_owner"):
-        add("risk.special_corp", "high", "학교·복지·의료법인 소유 — 관청 허가서를 못 내면 보증금을 잃을 수 있어요(특별매각조건 확인)")
+        add(
+            "risk.special_corp",
+            "high",
+            "학교·복지·의료법인 소유 — 관청 허가서를 못 내면 보증금을 잃을 수 있어요(특별매각조건 확인)",
+        )
     if f.get("assumed_krw"):
         add("risk.no_loan", "mid", "떠안는 돈이 있어 대출이 어려워요 — 전액 현금 확인")
     if (cost := f.get("total_cost_krw")) and (mkt := f.get("market_price_krw")) and cost > mkt:

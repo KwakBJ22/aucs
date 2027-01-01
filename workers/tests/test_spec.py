@@ -74,7 +74,12 @@ def test_fix_split_guarantor_names() -> None:
         {**base, "name": "변병림", "deposit_krw": 30_000_000, "move_in_date": date(2018, 9, 27)},
     ]  # fmt: skip
     fixed = fix_names(rows)
-    assert [r["name"] for r in fixed] == ["유현성", "한국주택금융공사(임차인:유현성)", "변병림", "변병림"]
+    assert [r["name"] for r in fixed] == [
+        "유현성",
+        "한국주택금융공사(임차인:유현성)",
+        "변병림",
+        "변병림",
+    ]
     out = merge_same(fixed)
     assert [r["name"] for r in out] == ["유현성", "변병림"]
     assert out[0]["claim_date"] == date(2025, 8, 22)
@@ -91,7 +96,10 @@ def test_same_name_unknown_deposit_merged() -> None:
             {**base, "name": "변병림", "deposit_krw": 30_000_000, "move_in_date": d, "source": "권리신고"},
             {**base, "name": "장소희", "deposit_krw": None, "move_in_date": date(2025, 3, 4)}]  # fmt: skip
     out = merge_same(fix_names(rows))
-    assert [(r["name"], r["deposit_krw"]) for r in out] == [("변병림", 30_000_000), ("장소희", None)]
+    assert [(r["name"], r["deposit_krw"]) for r in out] == [
+        ("변병림", 30_000_000),
+        ("장소희", None),
+    ]
 
 
 def test_lists_to_items() -> None:
@@ -111,7 +119,9 @@ def test_two_rows_in_one_cell() -> None:
     assert _money(["18,000,000"]) == 18_000_000 and _money([]) is None
     base = {"part": None, "source": None, "title": None, "period": None, "monthly_rent_krw": None,
             "fixed_date": None, "claim_date": None, "claim_text": None, "move_in_date": None}  # fmt: skip
-    rows = fix_names([{**base, "name": "박종민주택도시보증공사(박종민)", "deposit_krw": 226_000_000}])
+    rows = fix_names(
+        [{**base, "name": "박종민주택도시보증공사(박종민)", "deposit_krw": 226_000_000}]
+    )
     assert rows[0]["name"] == "박종민"
 
 
@@ -154,8 +164,16 @@ def test_guarantor_fragment_after_full_name() -> None:
     # 서울북부 2025타경52151: 「주택도시보증공사주택도」 + 「시보증공사(박성희)」 → 앞 줄 조각을 뒤 줄로
     from aucs_workers.extract.spec import fix_names
 
-    base = {"part": "503호", "deposit_krw": 215_000_000, "fixed_date": None, "claim_date": None, "move_in_date": None}
-    rows = fix_names([{**base, "name": "주택도시보증공사주택도"}, {**base, "name": "시보증공사(박성희)"}])
+    base = {
+        "part": "503호",
+        "deposit_krw": 215_000_000,
+        "fixed_date": None,
+        "claim_date": None,
+        "move_in_date": None,
+    }
+    rows = fix_names(
+        [{**base, "name": "주택도시보증공사주택도"}, {**base, "name": "시보증공사(박성희)"}]
+    )
     assert [r["name"] for r in rows] == ["주택도시보증공사", "주택도시보증공사(박성희)"]
 
 
@@ -165,8 +183,17 @@ def test_same_name_same_unit_no_dates_merged() -> None:
 
     base = {"move_in_date": None, "fixed_date": None, "claim_date": None, "monthly_rent_krw": None,
             "period": None, "source": "x", "claim_text": None, "name": "재단법인우체국물류지원단", "part": "413호"}  # fmt: skip
-    out = merge_same([{**base, "deposit_krw": 145_000_000}, {**base, "deposit_krw": None, "claim_date": date(2025, 7, 22)}])
-    assert len(out) == 1 and out[0]["deposit_krw"] == 145_000_000 and out[0]["claim_date"] == date(2025, 7, 22)
+    out = merge_same(
+        [
+            {**base, "deposit_krw": 145_000_000},
+            {**base, "deposit_krw": None, "claim_date": date(2025, 7, 22)},
+        ]
+    )
+    assert (
+        len(out) == 1
+        and out[0]["deposit_krw"] == 145_000_000
+        and out[0]["claim_date"] == date(2025, 7, 22)
+    )
 
 
 def test_guarantor_and_tenant_names_not_joined() -> None:

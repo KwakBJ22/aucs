@@ -18,12 +18,21 @@ import psycopg
 
 STEPS = [
     ("매각결과", ["aucs_workers.collectors.court_results"]),
-    ("낙찰 순간 기록", ["aucs_workers.jobs.sale_snapshot"]),  # 11/21 — 입찰 전 분석을 얼려 둠(요인표)
-    ("물건 수집", ["aucs_workers.collectors.court_items", "--resume"]),  # 12/23: 2번 PC 가 받고, 없거나 막혔으면 이 PC 가 이어서(items_step)
+    (
+        "낙찰 순간 기록",
+        ["aucs_workers.jobs.sale_snapshot"],
+    ),  # 11/21 — 입찰 전 분석을 얼려 둠(요인표)
+    (
+        "물건 수집",
+        ["aucs_workers.collectors.court_items", "--resume"],
+    ),  # 12/23: 2번 PC 가 받고, 없거나 막혔으면 이 PC 가 이어서(items_step)
     ("건축물대장", ["aucs_workers.collectors.buildings"]),
     ("건축물대장 호", ["aucs_workers.collectors.units"]),  # 11/16 — 전유 용도 · 면적
     # 공시가격(11/11, 재산세·종부세 바탕) → 11/25 대표님: 아침마다 브이월드 응답이 늦어 실패 → 15시 뒤 매시 차례(court_hourly)로
-    ("토지이용계획", ["aucs_workers.collectors.land_use", "--cap", "3000"]),  # 11/14 — 정비구역 안인지
+    (
+        "토지이용계획",
+        ["aucs_workers.collectors.land_use", "--cap", "3000"],
+    ),  # 11/14 — 정비구역 안인지
     ("상가 주변 가게", ["aucs_workers.collectors.stores"]),  # 11/16 — 반경 300m 업종
     ("공매", ["aucs_workers.collectors.onbid"]),
     # 11/24 대표님 「빠뜨리지 않게」: 아침 분석은 날마다 전체(약 20분) — 물건이 그대로여도 새 실거래 · 새 낙찰 사례가
@@ -50,12 +59,18 @@ def steps_for(today: date) -> list[tuple[str, list[str]]]:
     return STEPS
 
 
-COURT_STEPS = ("매각결과", "낙찰 순간 기록", "물건 수집")  # 법원에 접속하는 단계 — 이 동안 매시 차례 · 감정평가서는 기다림(12/13)
+COURT_STEPS = (
+    "매각결과",
+    "낙찰 순간 기록",
+    "물건 수집",
+)  # 법원에 접속하는 단계 — 이 동안 매시 차례 · 감정평가서는 기다림(12/13)
 
 
 # 12/23 대표님: 아침 목록을 두 주소로 — 3번(main)은 매각결과, 2번(docs)은 물건 목록(court_hourly.morning_items)
 PEER_ALIVE_MIN = 30  # 2번 PC 신호(ops.pc_settings last_seen_at)가 이보다 오래면 꺼진 것으로 봄
-LIST_FRESH_MIN = 10  # 목록은 20초에 한 쪽(법원 사이 2분)씩 저장됨 — 이만큼 새 줄이 없으면 받다 죽은 것으로 봄
+LIST_FRESH_MIN = (
+    10  # 목록은 20초에 한 쪽(법원 사이 2분)씩 저장됨 — 이만큼 새 줄이 없으면 받다 죽은 것으로 봄
+)
 WAIT_HOURS = 2.5  # 06:00 시작이면 08:30 까지 — 넘으면 있는 것으로 진행하고 관리자 알림
 ITEMS_STEP = "물건 수집"
 

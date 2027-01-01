@@ -44,7 +44,9 @@ def loan_limit(
     selling: 1주택자가 기존 집을 처분하는 조건(처분 조건부) — 표에 owner_sell 이 있으면 그 비율.
     """
     basis = min(x for x in (bid_krw, appraisal_krw, market_krw) if x)
-    if kind != "house":  # 11/17 — 기준표는 주택담보대출 비율. 상가 · 오피스텔 · 땅은 은행마다 달라 셈하지 않음
+    if (
+        kind != "house"
+    ):  # 11/17 — 기준표는 주택담보대출 비율. 상가 · 오피스텔 · 땅은 은행마다 달라 셈하지 않음
         note = (
             "대출 없이 계산했어요 — 주택이면 「바꾸기」로 받을 금액을 넣어 주세요"
             if kind == "unknown"
@@ -84,7 +86,10 @@ def loan_limit(
 
 # 주택 아닌 것의 유상취득(지방세법 §11①7: 농지 3% · 그 밖 4%) — 본세 · 지방교육세 · 농특세(11/16).
 # 기준표 acquisition_tax.non_house 가 있으면 그것을 씀
-NON_HOUSE = {"other": {"rate": 4.0, "edu": 0.4, "farm": 0.2}, "farm": {"rate": 3.0, "edu": 0.2, "farm": 0.2}}
+NON_HOUSE = {
+    "other": {"rate": 4.0, "edu": 0.4, "farm": 0.2},
+    "farm": {"rate": 3.0, "edu": 0.2, "farm": 0.2},
+}
 _HOUSE = re.compile(r"(아파트|다세대|연립|빌라|단독|다가구|주택|주거용)")  # 공매 「기타주거용건물」
 
 
@@ -145,7 +150,9 @@ def acquisition_tax(
     temporary_two: 일시적 2주택(새 집을 사고 3년 안에 기존 집 처분) → 중과 대신 기본 세율 (지방세법 시행령 §28의5).
     relief: 생애최초 감면 표(지방세특례제한법 §36의3) — 넣으면 취득세 본세에서 한도까지 뺍니다.
     """
-    if kind == "unknown":  # 용도 확인 안 됨 — 세율을 짐작하지 않음(필요한 현금에서 빠짐, 화면에 그렇게 적음)
+    if (
+        kind == "unknown"
+    ):  # 용도 확인 안 됨 — 세율을 짐작하지 않음(필요한 현금에서 빠짐, 화면에 그렇게 적음)
         return RuleResult(
             {"tax_krw": 0, "relief_krw": 0, "rate": None, "total_pct": None, "heavy": False,
              "temporary_two": False, "kind": "unknown"},
@@ -174,7 +181,11 @@ def acquisition_tax(
         # 11/25: 기본 세율 구간도 기준표(basic)에서 — 세법이 바뀌면 새 줄만 넣으면 됨(전엔 코드에 1 · 공식 · 3% 고정)
         eok = price_krw / 100_000_000
         rate = 3.0
-        for upper, r in table.get("basic") or [[600_000_000, 1.0], [900_000_000, "formula"], [None, 3.0]]:
+        for upper, r in table.get("basic") or [
+            [600_000_000, 1.0],
+            [900_000_000, "formula"],
+            [None, 3.0],
+        ]:
             if upper is None or price_krw <= int(upper):
                 # 지방세법 §11①8: 6억 초과 9억 이하 = 취득가(억) × 2/3 − 3, 소수점 다섯째 자리에서 반올림
                 rate = round(eok * 2 / 3 - 3, 4) if r == "formula" else float(r)
@@ -262,7 +273,9 @@ def cash_needed(
     loan_krw = loan["loan_krw"] if loan_override_krw is None else min(loan_override_krw, bid_krw)
     if assumed_krw > 0 and loan_override_krw is None:
         loan_krw = 0
-    relief = tables.get("first_home_relief") if first_time and homes == 0 and kind == "house" else None
+    relief = (
+        tables.get("first_home_relief") if first_time and homes == 0 and kind == "house" else None
+    )
     tax = acquisition_tax(
         bid_krw + assumed_krw, homes_after=homes + 1, cls=cls, area_m2=area_m2,
         table=tables["acquisition_tax"], temporary_two=selling, relief=relief, kind=kind,
@@ -294,7 +307,9 @@ def bid_cases(
     """세 경우: 예상 낙찰 범위의 아래·가운데·위 (만 원 단위로 끝자리 정리, 최저가 미만이면 최저가)."""
     out = []
     for key, pct, chance in (("low", p25, "낮음"), ("mid", p50, "보통"), ("high", p75, "높음")):
-        bid = max(round(appraisal_krw * pct / 100) // 10_000 * 10_000, min_price_krw)  # 11/25: 87.1% 가 1만 원 모자라게 셈됨(부동소수)
+        bid = max(
+            round(appraisal_krw * pct / 100) // 10_000 * 10_000, min_price_krw
+        )  # 11/25: 87.1% 가 1만 원 모자라게 셈됨(부동소수)
         out.append({"key": key, "bid_krw": bid, "rate": pct, "chance": chance})
     return out
 

@@ -734,7 +734,8 @@ def ask_guest(kind: str, name: str, contact: str, case_no: str, body: str) -> in
             + f"\n\n{body}"
         )[:2000]
         r = c.execute(
-            "insert into app.inquiries (user_id, body) values (null, %s) returning inquiry_id", (text,)
+            "insert into app.inquiries (user_id, body) values (null, %s) returning inquiry_id",
+            (text,),
         ).fetchone()
     return int(r["inquiry_id"]) if r else 0
 
@@ -750,7 +751,9 @@ def my_inquiries(uid: str) -> list[dict[str, Any]]:
 # ── 6 공지 ────────────────────────────────────────────
 
 
-@memo(ttl=300, size=4)  # 11/30: 홈 · 공지가 열 때마다 묻던 것 — 관리자가 고치면 cache.clear() 로 비워짐
+@memo(
+    ttl=300, size=4
+)  # 11/30: 홈 · 공지가 열 때마다 묻던 것 — 관리자가 고치면 cache.clear() 로 비워짐
 def notices(active_only: bool) -> list[dict[str, Any]]:
     with connect() as c:
         return c.execute(

@@ -33,7 +33,9 @@ def current_ssid() -> str | None:
                              check=False).stdout.decode("utf-8", "replace")  # fmt: skip
     except Exception:  # noqa: BLE001
         return None
-    m = re.search(r"^\s*SSID\s*:\s*(.+?)\s*$", out, re.M)  # 「BSSID」 줄은 SSID 앞에 글자가 있어 맞지 않음
+    m = re.search(
+        r"^\s*SSID\s*:\s*(.+?)\s*$", out, re.M
+    )  # 「BSSID」 줄은 SSID 앞에 글자가 있어 맞지 않음
     return m.group(1) if m else None
 
 
@@ -49,7 +51,9 @@ def put(case_id: str, data: dict[str, Any], pdf: bytes) -> Path:
     """올리기를 미룸 — PDF 와 올릴 때 필요한 작은 기록을 큐에 둠."""
     QUEUE.mkdir(parents=True, exist_ok=True)
     stem = f"{safe_name(case_id)}_{hashlib.sha1(case_id.encode()).hexdigest()[:8]}"  # 한글은 safe_name 이 지워 이름이 겹칠 수 있어 해시를 붙임
-    (QUEUE / f"{stem}.json").write_text(json.dumps({"case_id": case_id, "data": data}, ensure_ascii=False), encoding="utf-8")
+    (QUEUE / f"{stem}.json").write_text(
+        json.dumps({"case_id": case_id, "data": data}, ensure_ascii=False), encoding="utf-8"
+    )
     p = QUEUE / f"{stem}.pdf"
     p.write_bytes(pdf)
     return p
@@ -72,7 +76,9 @@ def flush(conn: Any, now: float | None = None) -> tuple[int, int]:
             rec = json.loads(meta.read_text(encoding="utf-8"))
             raw = pdf.read_bytes()
             upload(conn, rec["case_id"], rec["data"], raw)
-            done = conn.execute("select 1 from core.appraisal_files where case_id = %s", (rec["case_id"],)).fetchone()
+            done = conn.execute(
+                "select 1 from core.appraisal_files where case_id = %s", (rec["case_id"],)
+            ).fetchone()
         except Exception as e:  # noqa: BLE001 — 못 올리면 큐에 그대로 두고 다음 차례에
             print(f"   [올리기 큐] {meta.stem} 못 올림({type(e).__name__})", flush=True)
             continue

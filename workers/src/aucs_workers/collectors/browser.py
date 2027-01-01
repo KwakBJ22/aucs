@@ -26,7 +26,12 @@ def _cached(route: Any) -> bool:
     """화면 파일이면 보관한 것으로 답함(없으면 받아서 보관) — 처리했으면 True."""
     req = route.request
     path = req.url.split("?")[0].lower()
-    if req.method != "GET" or req.resource_type not in CACHE_TYPES or not path.endswith((".js", ".css")) or ";jsessionid" in path:
+    if (
+        req.method != "GET"
+        or req.resource_type not in CACHE_TYPES
+        or not path.endswith((".js", ".css"))
+        or ";jsessionid" in path
+    ):
         return False  # 이름이 .js · .css 인 고정 파일만(그때그때 만드는 화면은 그대로 받음)
     key = hashlib.sha1(req.url.encode()).hexdigest()
     body_f, meta_f = CACHE_DIR / key, CACHE_DIR / f"{key}.type"
@@ -64,7 +69,9 @@ def save_data(ctx: Any, keep_images: tuple[str, ...] = ()) -> None:
 
     def handle(route: Any) -> None:
         req = route.request
-        if is_ad(req.url) or (req.resource_type in LEAN_TYPES and not any(k in req.url for k in keep_images)):
+        if is_ad(req.url) or (
+            req.resource_type in LEAN_TYPES and not any(k in req.url for k in keep_images)
+        ):
             route.abort()
             return
         if _cached(route):

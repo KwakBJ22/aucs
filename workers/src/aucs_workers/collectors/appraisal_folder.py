@@ -236,7 +236,11 @@ def _to_registry(f: Path) -> bool:
             return False
         reg = Path(os.getenv("REGISTRY_INBOX", "").strip() or rf.INBOX)
         reg.mkdir(parents=True, exist_ok=True)
-        t = reg / f.name if not (reg / f.name).exists() else reg / f"{f.stem}-{int(time.time())}{f.suffix}"
+        t = (
+            reg / f.name
+            if not (reg / f.name).exists()
+            else reg / f"{f.stem}-{int(time.time())}{f.suffix}"
+        )
         shutil.move(str(f), str(t))
         print(f"   감정평가서 폴더 → 등기부등본 폴더: {f.name}", flush=True)
         return True

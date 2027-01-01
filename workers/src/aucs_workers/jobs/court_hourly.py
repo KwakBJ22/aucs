@@ -32,7 +32,11 @@ STEPS = [
     # 11/18: 새 사건이 첫 바퀴(입찰 가까운 순)에서 밀려 며칠씩 사진·명세서가 비었음 → 맨 앞에 40%.
     #   사진 30 → 20, 다음 회차 15 → 10, 첫 바퀴 35 → 15, 서류 보관 20 → 15. 새 사건이 없으면 그 몫은 첫 바퀴로
     # 11/24 밤 대표님: 서류 보관(현황조사서)이 하루 489번뿐 → 입찰 7일 안 84% · 8~14일 19% 로 떨어짐. 새 사건 30 → 25, 보관 10 → 15
-    ("서류 보관", ["aucs_workers.collectors.court_docs", "--archive"], 15),  # main 은 --gaps 로 바꿔 돎(12/30 입찰 임박 바로 다음)
+    (
+        "서류 보관",
+        ["aucs_workers.collectors.court_docs", "--archive"],
+        15,
+    ),  # main 은 --gaps 로 바꿔 돎(12/30 입찰 임박 바로 다음)
     ("새 사건 물건상세", ["aucs_workers.collectors.court_docs", "--new"], 25),
     # 11/7: 홈은 사진 있는 물건만 띄움 → 홈에 뜰 물건 사진을 가장 크게(물건상세 한 번이라 같은 몫으로 5배쯤)
     # 11/7 오전: 물건상세 첫 바퀴(모든 진행 물건, 약 9,700번 · 일주일 남짓) — 서류 보관 35 → 20, 사진 35 → 30, 다음 회차 20 → 15
@@ -176,7 +180,14 @@ def report_due(started: datetime | None = None) -> None:
     if stamp in done:
         return
     print(f"── 수집 보고({'밤' if kind == 'night' else '아침'})", flush=True)
-    cmd = [sys.executable, "-m", "aucs_workers.jobs.collect_report", f"--{kind}", "--day", at.date().isoformat()]
+    cmd = [
+        sys.executable,
+        "-m",
+        "aucs_workers.jobs.collect_report",
+        f"--{kind}",
+        "--day",
+        at.date().isoformat(),
+    ]
     if _call(cmd, dict(os.environ), now + timedelta(minutes=5)) == 0:
         REPORT_DONE.write_text("\n".join([*done[-6:], stamp]), encoding="utf-8")
 
@@ -282,7 +293,10 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     #   쉬는 중에는 매시 감정평가서 창을 아예 띄우지 않음(창이 떴다 「쉼」만 찍고 닫혀 시험하는 것처럼 보였음). 아침 첫 차례 한 번만 시험
     # 12/16 대표님: 2번 PC 는 대표님이 곁에 없어 캡차를 못 풂 — 감정평가서 받지 않음(1번 · 3번이 나눔).
     #   12/16 20:30 대표님 「지금만 받아 — 내일은 안 돼」 → AUCS_KAPA_ON=날짜(예 2026-12-16)면 그날만 받음
-    if role() == "docs" and (os.environ.get("AUCS_KAPA_ON") or "").strip() != datetime.now().date().isoformat():
+    if (
+        role() == "docs"
+        and (os.environ.get("AUCS_KAPA_ON") or "").strip() != datetime.now().date().isoformat()
+    ):
         print("── 감정평가서: 2번 PC 는 받지 않음(1번 · 3번 몫)", flush=True)
         return None, end
     if kapa_resting():
@@ -290,18 +304,31 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
         return None, end
     from aucs_workers.collectors.kapa_pdf import KAPA_START, court_block_why
 
-    if why := court_block_why():  # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 그날 감정평가서를 받지 않음
+    if (
+        why := court_block_why()
+    ):  # 12/20: 법원이 그날 막은 PC 는 인터넷을 바꿔도 그날 감정평가서를 받지 않음
         print(f"── 감정평가서: {why} — 창 띄우지 않음", flush=True)
         return None, end
-    if (datetime.now().hour, datetime.now().minute) < (KAPA_START[0], 0):  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
-        print(f"── 감정평가서: {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 띄우지 않음(AUCS_KAPA_START)", flush=True)
+    if (datetime.now().hour, datetime.now().minute) < (
+        KAPA_START[0],
+        0,
+    ):  # 12/11 대표님: 감정평가서는 7:10부터 — 6시 차례는 창을 띄우지 않음(7시 차례와 같이 시작)
+        print(
+            f"── 감정평가서: {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 띄우지 않음(AUCS_KAPA_START)",
+            flush=True,
+        )
         return None, end
     from aucs_workers.collectors.kapa_pdf import KAPA_END
 
-    if KAPA_END is not None:  # 12/16 대표님 「밤에는 3번 감평서 받지 마」 — 끝 시각 뒤엔 창을 띄우지 않고, 떠 있는 창도 그때 닫힘
+    if (
+        KAPA_END is not None
+    ):  # 12/16 대표님 「밤에는 3번 감평서 받지 마」 — 끝 시각 뒤엔 창을 띄우지 않고, 떠 있는 창도 그때 닫힘
         stop = datetime.now().replace(hour=KAPA_END[0], minute=KAPA_END[1], second=0, microsecond=0)
         if datetime.now() >= stop:
-            print(f"── 감정평가서: {KAPA_END[0]:02d}:{KAPA_END[1]:02d} 뒤라 쉼(AUCS_KAPA_END)", flush=True)
+            print(
+                f"── 감정평가서: {KAPA_END[0]:02d}:{KAPA_END[1]:02d} 뒤라 쉼(AUCS_KAPA_END)",
+                flush=True,
+            )
             return None, end
     # 12/19 대표님 「캡차 풀었더니 창이 닫히고 새로 떴다」 · 1번에 창 두 개가 같은 사건을 겹쳐 받음 →
     #   한 PC 에 창 하나, 매시 닫지 않고 끝 시각(없으면 23:59)까지 한 창으로 계속. 떠 있으면 새로 띄우지 않음
@@ -316,7 +343,12 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
     # 12/1 대표님 「파워쉘도 띄워줘 — 받는 것 좀 보게」: 윈도에서는 감정평가서를 따로 보이는 명령 창에서 돌림(끝나면 창도 닫힘)
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0
     proc = subprocess.Popen(
-        [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--assist"],  # 11/29 22:20 대표님: 5건쯤 캡차 — 처음부터 창을 화면 안에 띄우고 풀 때까지 기다림(10분)
+        [
+            sys.executable,
+            "-m",
+            "aucs_workers.collectors.kapa_pdf",
+            "--assist",
+        ],  # 11/29 22:20 대표님: 5건쯤 캡차 — 처음부터 창을 화면 안에 띄우고 풀 때까지 기다림(10분)
         env=dict(os.environ, AUCS_DEADLINE=str(end.timestamp()), PYTHONIOENCODING="utf-8"),
         creationflags=flags,
     )
@@ -324,7 +356,10 @@ def start_kapa() -> tuple[subprocess.Popen[bytes] | None, datetime]:
 
 
 RECHECK_SEC = 600  # 12/21: 돌고 있는 차례가 PC 설정을 다시 읽는 간격(최소 10분에 한 번)
-_WATCH: dict[str, Any] = {"at": 0.0, "on": None}  # on: 차례를 시작할 때(또는 지난번 읽을 때)의 감정평가서 켬 여부
+_WATCH: dict[str, Any] = {
+    "at": 0.0,
+    "on": None,
+}  # on: 차례를 시작할 때(또는 지난번 읽을 때)의 감정평가서 켬 여부
 
 
 def kapa_watch(
@@ -352,7 +387,10 @@ def kapa_watch(
     pc_settings.to_env(s)
     from aucs_workers.collectors import kapa_pdf
 
-    kapa_pdf.KAPA_START, kapa_pdf.KAPA_END = kapa_pdf._kapa_start(), kapa_pdf._kapa_end()  # 시각도 새 설정으로
+    kapa_pdf.KAPA_START, kapa_pdf.KAPA_END = (
+        kapa_pdf._kapa_start(),
+        kapa_pdf._kapa_end(),
+    )  # 시각도 새 설정으로
     print("── 감정평가서가 켜짐으로 바뀜(PC 설정) — 이번 차례 중에 창을 띄움", flush=True)
     (start or start_kapa)()
     return True
@@ -388,7 +426,9 @@ SPEC_OLD_ON = True
 PC1_SPEC_OLD_ON = True
 # 12/1 대표님 「2번 PC 휴대폰 데이터 며칠 못 써」: 2번 PC(휴대폰 핫스팟)는 감정평가서만 — 명세서 원본 · 전국 보관 조금씩 ·
 #   서류 보관은 하지 않고, 명세서 원본(급한 것 → 지난 것, 두 몫 다)은 1번 PC(집 인터넷)가 남는 몫으로. 되돌리려면 False
-DOCS_PC_KAPA_ONLY = False  # 12/4 대표님 「데이터 늘어도 상관없으니 2번도 동시에」 — 감정평가서와 다른 서류를 함께
+DOCS_PC_KAPA_ONLY = (
+    False  # 12/4 대표님 「데이터 늘어도 상관없으니 2번도 동시에」 — 감정평가서와 다른 서류를 함께
+)
 # 12/4: 지난 60일 명세서 — 1번 PC 는 자기 몫(파티션 0)만, 2번 PC 몫(1)은 2번 PC 가 감정평가서 쉬는 동안(겹쳐 받지 않게)
 PC1_SPEC_ALL = False
 
@@ -415,21 +455,30 @@ def kapa_resting() -> bool:
         return True
     # 12/13: 3시간 받고 쉬기는 없앰(하루 고르게 받음 — kapa_pdf.SPREAD_END_HOUR)
     blocked = logs / "kapa_blocked.txt"
-    if blocked.exists() and datetime.fromtimestamp(blocked.stat().st_mtime).date() == datetime.now().date():
+    if (
+        blocked.exists()
+        and datetime.fromtimestamp(blocked.stat().st_mtime).date() == datetime.now().date()
+    ):
         return True
     if b.get("date") != datetime.now().date().isoformat():
         return False
     return bool(b.get("rest_reason")) or int(b.get("count") or 0) >= int(b.get("cap") or 10**9)
 
 
-EXTRA_LEDGER = LOCK.parent / "court_extra_day.json"  # 12/22: 남는 시간 일의 오늘 장부 {date, used, opened}
+EXTRA_LEDGER = (
+    LOCK.parent / "court_extra_day.json"
+)  # 12/22: 남는 시간 일의 오늘 장부 {date, used, opened}
 
 
 def court_count() -> int | None:
     """오늘 법원 요청 수(하루 장부 — 모든 수집기 합). 못 읽으면 None."""
     try:
         b = Polite(site="court", jitter=False)._load()[1]
-        return int(b.get("count") or 0) if str(b.get("date")) == datetime.now().date().isoformat() else 0
+        return (
+            int(b.get("count") or 0)
+            if str(b.get("date")) == datetime.now().date().isoformat()
+            else 0
+        )
     except Exception:  # noqa: BLE001
         return None
 
@@ -471,7 +520,13 @@ def extras_open() -> bool:
     return True
 
 
-def run_extra(cmd: list[str], until: datetime, label: str, cap: int | None = None, extra_env: dict[str, str] | None = None) -> None:
+def run_extra(
+    cmd: list[str],
+    until: datetime,
+    label: str,
+    cap: int | None = None,
+    extra_env: dict[str, str] | None = None,
+) -> None:
     """남는 시간 일 하나를 오늘 남은 몫(와 cap)까지만 돌리고, 실제 쓴 법원 요청 수(하루 장부 차이)를 오늘 장부에 더함."""
     left = extra_left() if cap is None else min(extra_left(), cap)
     if left <= 0 or datetime.now() >= until - timedelta(minutes=1):
@@ -479,11 +534,18 @@ def run_extra(cmd: list[str], until: datetime, label: str, cap: int | None = Non
     kapa_watch()
     print(f"── {label} · 오늘 남은 몫 {left}번", flush=True)
     before = court_count()
-    env = dict(os.environ, **(extra_env or {}), AUCS_STEP_REQ=str(left), AUCS_DEADLINE=str(until.timestamp()))
+    env = dict(
+        os.environ,
+        **(extra_env or {}),
+        AUCS_STEP_REQ=str(left),
+        AUCS_DEADLINE=str(until.timestamp()),
+    )
     rc = _call(cmd, env, until)
     after = court_count()
     d = _extra_day()
-    d["used"] = int(d["used"]) + (left if before is None or after is None else max(0, after - before))
+    d["used"] = int(d["used"]) + (
+        left if before is None or after is None else max(0, after - before)
+    )
     EXTRA_LEDGER.write_text(json.dumps(d), encoding="utf-8")
     if rc != 0:
         print(f"   {label} 멈춤({rc}) — 내일 다시", flush=True)
@@ -494,12 +556,25 @@ def nationwide_slice(end: datetime) -> None:
     if not NATIONWIDE_SLICE_ON or datetime.now() >= end - timedelta(minutes=2):
         return
     slice_end = min(end, datetime.now() + timedelta(minutes=NATIONWIDE_SLICE_MIN))
-    cmd = [sys.executable, "-m", "aucs_workers.collectors.court_nationwide", "--slice", str(NATIONWIDE_SLICE_MIN)]
+    cmd = [
+        sys.executable,
+        "-m",
+        "aucs_workers.collectors.court_nationwide",
+        "--slice",
+        str(NATIONWIDE_SLICE_MIN),
+    ]
     run_extra(cmd, slice_end, "전국 보관 · 조금씩(2번 PC)")
 
 
-DOCS_URGENT = ("--soon", "--gaps", "--new", "--details")  # 급한 명세서 → 이 순서. 다 받으면(할 일 0건) 차례 끝 — 12/22 남는 시간 채우기 없앰
-DOCS_EXTRA = ("--archive",)  # 12/22: 서류 보관은 하루 한 번 · 몫(EXTRA_DAY_MAX)까지만 — 전국 목록 · 지난 명세서와 함께 extras_open 뒤에만
+DOCS_URGENT = (
+    "--soon",
+    "--gaps",
+    "--new",
+    "--details",
+)  # 급한 명세서 → 이 순서. 다 받으면(할 일 0건) 차례 끝 — 12/22 남는 시간 채우기 없앰
+DOCS_EXTRA = (
+    "--archive",
+)  # 12/22: 서류 보관은 하루 한 번 · 몫(EXTRA_DAY_MAX)까지만 — 전국 목록 · 지난 명세서와 함께 extras_open 뒤에만
 
 
 ITEMS_LAST_HOUR = 21  # 목록 한 바퀴가 1시간 40분쯤 — 22시 뒤에 시작하면 자정(법원 서비스 끝)을 넘김
@@ -521,7 +596,9 @@ def morning_items() -> None:
         print(f"   물건 목록 상태를 못 읽음({type(e).__name__}) — 다음 차례에", flush=True)
         return
     print("── 아침 물건 목록(2번 PC — 20초에 한 쪽)", flush=True)
-    proc = subprocess.Popen([sys.executable, "-m", "aucs_workers.collectors.court_items", "--resume"])
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "aucs_workers.collectors.court_items", "--resume"]
+    )
     while True:
         try:
             code = proc.wait(timeout=600)
@@ -547,10 +624,14 @@ def docs_main() -> None:
         return
     kapa, kapa_end = start_kapa()
     if DOCS_PC_KAPA_ONLY and not kapa_resting():
-        print("── 2번 PC 는 감정평가서만 — 감정평가서가 쉬기 시작하면 그때부터 다른 서류", flush=True)
+        print(
+            "── 2번 PC 는 감정평가서만 — 감정평가서가 쉬기 시작하면 그때부터 다른 서류", flush=True
+        )
         # 12/3 대표님 「1시간 쉴 동안 다른 것을 항상 받도록」: 차례 중간에 쉬기 시작해도(3시간 차서 · 막혀서 · 한도)
         #   다음 차례까지 기다리지 않고 바로 다른 서류로 — 1분마다 봄
-        stop_at = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1, minutes=3)
+        stop_at = datetime.now().replace(minute=0, second=0, microsecond=0) + timedelta(
+            hours=1, minutes=3
+        )
         while datetime.now() < stop_at and not kapa_resting():
             time.sleep(60)
         if not kapa_resting():
@@ -570,6 +651,7 @@ def docs_main() -> None:
     # 12/4 대표님: 2번 PC 가 감정평가서를 쉬는 동안은 지난 60일 명세서(오래된 것부터)를 남은 시간 내내 —
     #   다 받고 시간이 남으면 전국 보관 · 서류 보관
     spec_end = min(end, start + timedelta(minutes=SPEC_MINUTES))
+
     # 12/19 대표님 「급하고 필요한 서류 계속」: 지난 명세서가 받는 것 없이 매시 약 50분을 써서 서류는 5분만 돌았음(12/18 밤) →
     #   급한 명세서 → 급한 서류(입찰 7일 안 · 14일 안) → 전국 목록 5분 → 서류 보관 → 새 사건 → 물건상세 → 남는 시간에 지난 명세서
     def docs(flag: str) -> int:
@@ -601,9 +683,17 @@ def docs_main() -> None:
     if code == 0 and extras_open():
         nationwide_slice(end)
         for flag in DOCS_EXTRA:
-            run_extra([sys.executable, "-m", "aucs_workers.collectors.court_docs", flag], end, f"서류 {flag}(2번 PC)")
+            run_extra(
+                [sys.executable, "-m", "aucs_workers.collectors.court_docs", flag],
+                end,
+                f"서류 {flag}(2번 PC)",
+            )
         if SPEC_OLD_ON:
-            run_extra([sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"], end, "지난 명세서(2번 PC)")
+            run_extra(
+                [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"],
+                end,
+                "지난 명세서(2번 PC)",
+            )
     heartbeat()  # 이번 차례 요청 · 막힘까지 수집 보고에 잡히게
     finish_kapa(kapa, kapa_end)
 
@@ -643,7 +733,9 @@ def main() -> None:
         print("앞 차례가 아직 도는 중 — 겹쳐 띄우지 않음")
         # 12/14: 앞 차례가 길어져도 감정평가서는 매시간(창은 매시 차례가 띄우던 것 — 10 · 11시 통째로 빠졌음).
         #   감정평가서 창이 이미 떠 있으면 kapa_pdf 가 스스로 쉼(kapa_assist.lock)
-        if role() != "docs":  # 12/16 대표님 「1 · 2 · 3번 모두」: 1번 · 3번도 감정평가서 창은 매시간(2번 PC 는 docs_main 이 띄움)
+        if (
+            role() != "docs"
+        ):  # 12/16 대표님 「1 · 2 · 3번 모두」: 1번 · 3번도 감정평가서 창은 매시간(2번 PC 는 docs_main 이 띄움)
             kapa, kapa_end = start_kapa()
             finish_kapa(kapa, kapa_end)
         return
@@ -670,7 +762,9 @@ def main() -> None:
         kapa, kapa_end = early if early is not None else start_kapa()
         # 12/14: 한 시간에 실제로 묻는 수는 300~450번 — 시간 몫(하루 한도 ÷ 18 = 885)을 다 쓰려다 2시간 넘게 돌아
         #   다음 차례가 건너뛰었음(12/12 · 12/14). 한 시간 안에 끝나게 PC1_HOUR_SHARE 까지만
-        share = min(hour_share(_cap()), PC1_HOUR_SHARE, pace()[0] * 55)  # 12/27: 주소 단계로 한 시간에 끝낼 만큼
+        share = min(
+            hour_share(_cap()), PC1_HOUR_SHARE, pace()[0] * 55
+        )  # 12/27: 주소 단계로 한 시간에 끝낼 만큼
         # 11/18: 새 사건이 없으면 그 몫(40)을 첫 바퀴로 → 첫 바퀴도 끝났으면 둘 다 서류 보관(현황조사서)으로(11/12)
         new_spare = 0 if _new_left() else 25
         soon_spare = 0 if _soon_left() else 25
@@ -719,7 +813,12 @@ def main() -> None:
         #   (2번 PC 는 감정평가서 때문에 미뤄 둠 — SPEC_OLD_ON). 법원경매정보는 물건마다 1번 · 원문은 다른 서버. 시간 몫 안에서만.
         if PC1_SPEC_OLD_ON:
             try:
-                used = int(Polite(site="court", jitter=False)._load()[1].get("hours", {}).get(f"{datetime.now():%H}", 0))
+                used = int(
+                    Polite(site="court", jitter=False)
+                    ._load()[1]
+                    .get("hours", {})
+                    .get(f"{datetime.now():%H}", 0)
+                )
             except Exception:  # noqa: BLE001
                 used = share
             left = share - used
@@ -727,7 +826,13 @@ def main() -> None:
             # 12/22: 남는 몫을 채우지 않음 — 지난 명세서는 하루 한 번 EXTRA_DAY_MAX 까지만(막힌 날 안 함)
             if left >= 20 and datetime.now() < until - timedelta(minutes=2) and extras_open():
                 cmd = [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--old"]
-                run_extra(cmd, until, "지난 명세서(1번 PC)", cap=left, extra_env={"AUCS_SPEC_ALL": "1"} if PC1_SPEC_ALL else None)
+                run_extra(
+                    cmd,
+                    until,
+                    "지난 명세서(1번 PC)",
+                    cap=left,
+                    extra_env={"AUCS_SPEC_ALL": "1"} if PC1_SPEC_ALL else None,
+                )
         # 11/29 대표님: 관리자 「작업 · 수집」에 아침(어제 받은 것 · 오늘 받을 것) · 밤(오늘 받은 것) 보고
         report_due(started)
         if notices_due(datetime.now()):
@@ -743,7 +848,14 @@ def main() -> None:
             if subprocess.call(cmd) != 0:
                 print("   공시가격 멈춤 — 내일 다시", flush=True)
             # 11/30 대표님: 지난 5년 공시가격 — 하루 20분씩 이어 받음(같은 필지 · 해는 한 번만)
-            cmd = [sys.executable, "-m", "aucs_workers.collectors.official_prices", "--years", "--minutes", "20"]
+            cmd = [
+                sys.executable,
+                "-m",
+                "aucs_workers.collectors.official_prices",
+                "--years",
+                "--minutes",
+                "20",
+            ]
             if subprocess.call(cmd) != 0:
                 print("   공시가격 해마다 멈춤 — 내일 다시", flush=True)
             # 11/30: 학교 위치(전국 표준데이터) — 90일 넘었을 때만 다시 받음

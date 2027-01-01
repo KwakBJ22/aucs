@@ -83,7 +83,9 @@ def get_items_map(
     area_max: Annotated[float | None, Query(ge=0)] = None,
     price_max: Annotated[int | None, Query(ge=0)] = None,
     homes: Annotated[int, Query(ge=0, le=2)] = 0,
-    walk: Annotated[int | None, Query(ge=1, le=15)] = None,  # 역세권 보기: 역까지 걸어서 N분 안(11/13)
+    walk: Annotated[
+        int | None, Query(ge=1, le=15)
+    ] = None,  # 역세권 보기: 역까지 걸어서 N분 안(11/13)
     sold: Annotated[bool, Query()] = False,  # 최근 낙찰 사례 겹쳐 보기(11/13)
 ) -> dict[str, Any]:
     """지도 분석(11/12): 보이는 범위 안의 진행 물건 — 찾기와 같은 조건."""
@@ -99,7 +101,9 @@ def get_items_map(
 def get_collections(
     sigungu: Annotated[list[str] | None, Query()] = None,
     max_cash: Annotated[int | None, Query(ge=0)] = None,
-    key: Annotated[str | None, Query(pattern="^(cheap|safe|rising|next|station|special|preview)$")] = None,
+    key: Annotated[
+        str | None, Query(pattern="^(cheap|safe|rising|next|station|special|preview)$")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 8,
     homes: Annotated[int, Query(ge=0, le=2)] = 0,  # 가진 집 수 — 「필요한 현금」 대출 셈(11/9)
 ) -> dict[str, Any]:

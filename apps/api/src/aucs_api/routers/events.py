@@ -44,7 +44,9 @@ async def post_event(request: Request) -> Response:
             uid = None
     path = str(d.get("p") or "")[:200] or None
     item = str(d.get("i") or "")[:80] or None
-    if kind in ("login", "logout") and not uid:  # 누구인지 모르는 로그인 · 로그아웃은 회원 기록에 못 붙임
+    if (
+        kind in ("login", "logout") and not uid
+    ):  # 누구인지 모르는 로그인 · 로그아웃은 회원 기록에 못 붙임
         return Response(status_code=204)
     with connect() as c:
         if kind == "login":

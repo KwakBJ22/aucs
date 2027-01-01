@@ -477,7 +477,8 @@ def save_case(
     for kind in list(docs):
         d = docs[kind] or {}
         if not set(d) - {"ipcheck"} or (
-            kind.startswith("item_detail_") and not (isinstance(d.get("dma_result"), dict) and d["dma_result"])
+            kind.startswith("item_detail_")
+            and not (isinstance(d.get("dma_result"), dict) and d["dma_result"])
         ):
             docs.pop(kind)
     # 내용이 같아 새 줄이 안 생겨도 물어본 날은 남김(11/12). 11/24: 서류 보관(문건송달)은 현황조사서를 건너뛰어도
@@ -584,7 +585,9 @@ def main() -> None:
     ap.add_argument("--details", action="store_true", help="물건상세를 안 받은 진행 물건(11/7)")
     ap.add_argument("--new", action="store_true", help="새 사건 물건상세(11/18)")
     ap.add_argument("--soon", action="store_true", help="입찰 7일 안 서류 빈 것 먼저(11/24)")
-    ap.add_argument("--gaps", action="store_true", help="1번 PC: 입찰 14일 안 현황조사서 없는 사건(11/29)")
+    ap.add_argument(
+        "--gaps", action="store_true", help="1번 PC: 입찰 14일 안 현황조사서 없는 사건(11/29)"
+    )
     ap.add_argument(
         "--queue", action="store_true", help="손님이 연 물건의 서류 요청(11/4, 5분마다)"
     )

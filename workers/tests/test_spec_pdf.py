@@ -33,7 +33,13 @@ def _pdf(ws: list[tuple]) -> bytes:
 def test_pdf_same_as_viewer(name: str) -> None:
     pytest.importorskip("pypdfium2")
     ws = [tuple(w) for w in json.loads((FX / f"{name}.json").read_text(encoding="utf-8"))]
-    key = lambda r: (r.get("name"), r.get("deposit_krw"), r.get("move_in_date"), r.get("fixed_date"), r.get("claim_date"))  # noqa: E731
+    key = lambda r: (  # noqa: E731
+        r.get("name"),
+        r.get("deposit_krw"),
+        r.get("move_in_date"),
+        r.get("fixed_date"),
+        r.get("claim_date"),
+    )
     a = [key(r) for r in parse_tenants(ws)["rows"]]
     b = [key(r) for r in parse_tenants(words_from_texts(pages_from_pdf(_pdf(ws))))["rows"]]
     assert a and a == b

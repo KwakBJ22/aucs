@@ -58,7 +58,9 @@ def from_downloads(root: Path) -> int:
     seen = set(SEEN.read_text(encoding="utf-8").splitlines()) if SEEN.exists() else set()
     moved = 0
     for f in sorted(dl.iterdir()):
-        if not (f.is_file() and f.suffix.lower() == ".pdf" and 15 < now - f.stat().st_mtime < 3 * 86400):
+        if not (
+            f.is_file() and f.suffix.lower() == ".pdf" and 15 < now - f.stat().st_mtime < 3 * 86400
+        ):
             continue
         key = f"{f.name}|{int(f.stat().st_mtime)}"
         if key in seen:
@@ -88,7 +90,11 @@ def find_item(conn, address: str | None, file_stem: str) -> tuple[str | None, st
         if len(rows) == 1:
             return rows[0][0], "파일 이름"
         rows = [r for r in rows if compare(address, r[1])["result"] == "same"]
-        return (rows[0][0], "파일 이름 + 주소") if len(rows) == 1 else (None, f"사건 안 물건 {len(rows)}개")
+        return (
+            (rows[0][0], "파일 이름 + 주소")
+            if len(rows) == 1
+            else (None, f"사건 안 물건 {len(rows)}개")
+        )
     lot = _lot(address or "")
     if not lot:
         return None, "등기부에서 소재지 · 지번을 못 읽음"
@@ -100,7 +106,12 @@ def find_item(conn, address: str | None, file_stem: str) -> tuple[str | None, st
     same = [r[0] for r in rows if compare(address, r[1])["result"] == "same"]
     if len(same) == 1:
         return same[0], "주소"
-    return None, "주소 맞는 진행 물건 없음" if not same else f"주소 맞는 물건 {len(same)}개 — 파일 이름을 물건 번호로"
+    return (
+        None,
+        "주소 맞는 진행 물건 없음"
+        if not same
+        else f"주소 맞는 물건 {len(same)}개 — 파일 이름을 물건 번호로",
+    )
 
 
 def inbox(folder: str | None = None) -> str | None:
@@ -153,8 +164,12 @@ def inbox(folder: str | None = None) -> str | None:
             else:
                 miss.append(f"{f.name}({why})")
             print(f"   {f.name} → {item or '못 넣음'} · {why}", flush=True)
-        msg = f"{root} · 넣음 {job.count}" + (f" · 못 넣음 {len(miss)}: {', '.join(miss)}" if miss else "")
-        conn.execute("update ops.job_runs set message = %s where run_id = %s", (msg[:500], job.run_id))
+        msg = f"{root} · 넣음 {job.count}" + (
+            f" · 못 넣음 {len(miss)}: {', '.join(miss)}" if miss else ""
+        )
+        conn.execute(
+            "update ops.job_runs set message = %s where run_id = %s", (msg[:500], job.run_id)
+        )
         conn.commit()
     return msg
 

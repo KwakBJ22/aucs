@@ -71,9 +71,7 @@ def location(
     zones: [{key, name, biz_type, stage, straight_m}] · inside: inside_zone() 결과
     → {'grade', 'hubs', 'inside', 'redev', 'line'}. 구역 안이면 「가까운 정비사업」은 내지 않음."""
     grade = station_grade(stations[0]["straight_m"]) if stations else None
-    mine = {
-        ln for s in stations if s["straight_m"] <= NEAR_LINE_M for ln in s.get("lines") or []
-    }
+    mine = {ln for s in stations if s["straight_m"] <= NEAR_LINE_M for ln in s.get("lines") or []}
     hub_out = []
     for h in sorted(hubs, key=lambda x: x["straight_m"])[:3]:
         same = sorted(mine & set(h.get("lines") or []))

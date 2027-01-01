@@ -82,11 +82,19 @@ def worth(
     # 12/3 대표님: 시세 기준 ① · ② · ③ (분석 market_view). 예상 범위는 ①만, ② 는 사실 + 기준 한 줄, ③ 은 예상 없음
     mv = r.get("market_view") or {}
     ref = "같은 건물 시세" if mv.get("basis") == "same" else "주변 비슷한 집 시세"
-    if mv and not gap and mv.get("appraisal_gap_pct") is not None and not (
-        mv["appraisal_gap_pct"] < 0 and any(s.get("rule_id") == "risk.low_appraisal" for s in signals)
+    if (
+        mv
+        and not gap
+        and mv.get("appraisal_gap_pct") is not None
+        and not (
+            mv["appraisal_gap_pct"] < 0
+            and any(s.get("rule_id") == "risk.low_appraisal" for s in signals)
+        )
     ):
         g = mv["appraisal_gap_pct"]
-        notes.append(f"감정가가 {ref}({won(mv['ref_krw'])})보다 {abs(g)}% {'높아요' if g > 0 else '낮아요'}")
+        notes.append(
+            f"감정가가 {ref}({won(mv['ref_krw'])})보다 {abs(g)}% {'높아요' if g > 0 else '낮아요'}"
+        )
     guide = mv.get("guide")
     guide_line = (
         f"최저가가 시세의 {guide['bucket']}인 물건은 지난 1년 시세의 {pct_range(guide['lo'], guide['hi'])}에 "
@@ -114,7 +122,11 @@ def worth(
             else f"법원 유찰 {fc}회 — 매각조건이 바뀌어 감정가부터 다시 시작했고, 지금 최저가는 그 뒤 "
             f"{eff}번 내린 값이에요 · 유찰 {eff}회 물건들과 견줬어요"
         )
-    if r.get("new_item") and (not app or not mn or mn >= app) and not (rate and rate.get("scope") == "market"):
+    if (
+        r.get("new_item")
+        and (not app or not mn or mn >= app)
+        and not (rate and rate.get("scope") == "market")
+    ):
         if gap:  # 감정가를 그대로 믿기 어려운 신건 → 「비싸게 팔려요」라고 하지 않음
             return (
                 "처음 나온 물건이에요 · 감정가가 시세와 크게 달라 아래 안내를 먼저 보세요",

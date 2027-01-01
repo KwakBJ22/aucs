@@ -85,7 +85,11 @@ def test_same_unit() -> None:
 
 
 def test_dong_key():
-    assert dong_key("주건축물제2동") == "2" and dong_key("제304동") == "304" and dong_key("105동") == "105"
+    assert (
+        dong_key("주건축물제2동") == "2"
+        and dong_key("제304동") == "304"
+        and dong_key("105동") == "105"
+    )
     assert dong_key("에이") == "A" and dong_key("A동") == "A" and dong_key("") == ""
 
 
@@ -100,9 +104,17 @@ def test_unit_level_villa_and_complex():
     assert b["villa"] == "confirmed" and b["villa_level"] == "ho"
     assert b["exclusive_pct"] == 75 and b["unit_use"] == "제2종근린생활시설 사무소"
     dup = {**nb, "own_use": "사무소", "own_use_etc": "제2종근린생활시설(사무소)"}
-    assert summarize(title, floors, addr, "다세대", TODAY, dup, None)["unit_use"] == "제2종근린생활시설(사무소)"
+    assert (
+        summarize(title, floors, addr, "다세대", TODAY, dup, None)["unit_use"]
+        == "제2종근린생활시설(사무소)"
+    )
     home = {**nb, "own_use": "다세대주택", "own_use_etc": None}
-    cx = {"names": ["미성하르딘(1102-5)", "미성하르딘"], "unit_cnt": 18, "dong_cnt": 1, "max_floors": 6}
+    cx = {
+        "names": ["미성하르딘(1102-5)", "미성하르딘"],
+        "unit_cnt": 18,
+        "dong_cnt": 1,
+        "max_floors": 6,
+    }
     b = summarize(title, floors, addr, "다세대", TODAY, home, cx)
     assert b["villa"] == "clear" and b["complex_name"] == "미성하르딘" and b["complex_units"] == 18
     b = summarize(title, floors, addr, "다세대", TODAY, {"result": "none"}, None)
@@ -113,7 +125,9 @@ def test_join_use_and_complex_name():
     from aucs_rules.building import complex_facts, join_use
 
     assert join_use("공동주택", "공동주택") == "공동주택"
-    assert join_use("휴게음식점", "제2종근린생활시설(휴게음식점)") == "제2종근린생활시설(휴게음식점)"
+    assert (
+        join_use("휴게음식점", "제2종근린생활시설(휴게음식점)") == "제2종근린생활시설(휴게음식점)"
+    )
     assert join_use("공동주택", "다세대주택") == "공동주택 다세대주택"
     assert complex_facts({"names": ["(1046-3)"], "unit_cnt": 16})["complex_name"] is None
     assert complex_facts({"names": ["평산빌라(1,2동)"]})["complex_name"] == "평산빌라(1,2동)"

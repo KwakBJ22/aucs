@@ -25,16 +25,24 @@ def command(key: str) -> list[str] | None:
     """요청 이름 → 실행할 명령. 모르는 이름은 None."""
     if key.startswith("analyze_item:"):
         return [sys.executable, "-m", "aucs_workers.jobs.analyze", "--item", key.split(":", 1)[1]]
-    if key.startswith("migrate:"):  # 저장소의 이주 파일 하나 적용(11/25) — 「migrate:0080」, 대표님이 밖일 때
+    if key.startswith(
+        "migrate:"
+    ):  # 저장소의 이주 파일 하나 적용(11/25) — 「migrate:0080」, 대표님이 밖일 때
         found = sorted((ROOT / "db" / "migrations").glob(f"{key.split(':', 1)[1]}_*.sql"))
         if len(found) != 1 or not key.split(":", 1)[1].isdigit():
             return None
         return [sys.executable, str(ROOT / "tools" / "apply_sql.py"), str(found[0])]
     if key == "appraisal_recheck":  # 글자 인식 회사 이름 다시 거르기(12/20 한 번)
         return [sys.executable, "-m", "aucs_workers.jobs.appraisal_reread", "--recheck"]
-    if key == "appraisal_reread" or key.startswith("appraisal_reread:"):  # 감정평가서 글자 인식 다시 읽기(12/20) — 「:분」
+    if key == "appraisal_reread" or key.startswith(
+        "appraisal_reread:"
+    ):  # 감정평가서 글자 인식 다시 읽기(12/20) — 「:분」
         mins = key.split(":", 1)[1] if ":" in key else "40"
-        return [sys.executable, "-m", "aucs_workers.jobs.appraisal_reread", "--minutes", mins] if mins.isdigit() else None
+        return (
+            [sys.executable, "-m", "aucs_workers.jobs.appraisal_reread", "--minutes", mins]
+            if mins.isdigit()
+            else None
+        )
     if key == "prune_analysis":  # 분석 옛 판 정리(11/30) — 그 뒤는 아침 묶음이 날마다
         return [sys.executable, "-m", "aucs_workers.jobs.prune_analysis"]
     if key == "units_resave":  # 받아 둔 대장 줄로 호 면적 다시 셈(11/25 한 번)
@@ -47,7 +55,9 @@ def command(key: str) -> list[str] | None:
         return [sys.executable, "-m", "aucs_workers.collectors.station_fix"]
     if key == "station_official":  # 역 좌표를 공식 자료(레일포털)로 맞추기(11/15)
         return [sys.executable, "-m", "aucs_workers.collectors.station_official"]
-    if key == "probe_public":  # 새로 신청한 공공 자료 표본 한 번(11/15) — DB 에 안 넣음, logs/probe_public.log
+    if (
+        key == "probe_public"
+    ):  # 새로 신청한 공공 자료 표본 한 번(11/15) — DB 에 안 넣음, logs/probe_public.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_public"]
     if key == "rone":  # 지역 평균 통계(R-ONE) 받기(11/15) — 달마다 trades 가 같이 돌림
         return [sys.executable, "-m", "aucs_workers.collectors.rone"]
@@ -55,15 +65,28 @@ def command(key: str) -> list[str] | None:
         return [sys.executable, "-m", "aucs_workers.collectors.rone", "--dry"]
     if key == "redev_gg":  # 경기 정비사업(경기데이터드림) 받기(11/16) — 분기마다 redev 가 같이 돌림
         return [sys.executable, "-m", "aucs_workers.collectors.redev_gg"]
-    if key == "redev_seoul":  # 서울 도시정비사업 통계(단계 날짜 · 세대수) 받기(11/15) — 분기마다 redev 가 같이 돌림
+    if (
+        key == "redev_seoul"
+    ):  # 서울 도시정비사업 통계(단계 날짜 · 세대수) 받기(11/15) — 분기마다 redev 가 같이 돌림
         return [sys.executable, "-m", "aucs_workers.collectors.redev_seoul"]
     if key == "probe_more":  # R-ONE 자료 꼴 · 건축물대장 전유부 표본(11/15) — logs/probe_more.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_public", "--more"]
     if key == "complexes":  # 공동주택 단지 식별정보 받기(11/16) — 분기마다 redev 가 같이 돌림
         return [sys.executable, "-m", "aucs_workers.collectors.complexes"]
     if key == "trades_land":  # 토지 매매 실거래 처음 2년치(11/16) — 그 뒤는 매월 trades 가 같이
-        return [sys.executable, "-m", "aucs_workers.collectors.trades", "--types", "land_sale", "--months", "24", "--skip-done"]
-    if key == "tenants_resave":  # 여러 물건 사건 임차인 줄을 받아 둔 현황조사서로 다시 씀(11/27 목록 → 물건 번호)
+        return [
+            sys.executable,
+            "-m",
+            "aucs_workers.collectors.trades",
+            "--types",
+            "land_sale",
+            "--months",
+            "24",
+            "--skip-done",
+        ]
+    if (
+        key == "tenants_resave"
+    ):  # 여러 물건 사건 임차인 줄을 받아 둔 현황조사서로 다시 씀(11/27 목록 → 물건 번호)
         return [sys.executable, "-m", "aucs_workers.extract.case_docs", "resave"]
     if key == "kapt_probe":  # K-apt 기본 · 상세 20건만(빈 답 원문 logs/kapt_raw.txt)
         return [sys.executable, "-m", "aucs_workers.collectors.kapt", "--cap", "20"]
@@ -73,47 +96,100 @@ def command(key: str) -> list[str] | None:
         return [sys.executable, "-m", "aucs_workers.collectors.schools"]
     if key == "schools_probe":  # 학교 위치 첫 쪽만 보기(DB 안 바꿈) — logs/schools.log
         return [sys.executable, "-m", "aucs_workers.collectors.schools", "--probe"]
-    if key == "official_years":  # 지난 5년 공시가격 한 번에 채우기(11/30) — 그 뒤는 매시 묶음이 하루 20분씩
-        return [sys.executable, "-m", "aucs_workers.collectors.official_prices", "--years", "--minutes", "120"]
+    if (
+        key == "official_years"
+    ):  # 지난 5년 공시가격 한 번에 채우기(11/30) — 그 뒤는 매시 묶음이 하루 20분씩
+        return [
+            sys.executable,
+            "-m",
+            "aucs_workers.collectors.official_prices",
+            "--years",
+            "--minutes",
+            "120",
+        ]
     if key == "data_check":  # 자료 점검 한 번(11/27 — 아침 묶음 말고 규칙을 고친 뒤 바로)
         return [sys.executable, "-m", "aucs_workers.jobs.data_check"]
     if key == "spec_reparse":  # 받아 둔 명세서 원본을 다시 읽기(11/27 — 법원에 안 물음)
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse"]
-    if key.startswith("spec_reparse_case:"):  # 받아 둔 명세서 사건 하나만 다시 읽기(12/20 — 법원에 안 물음)
-        return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse", "--only", key.split(":", 1)[1]]
-    if key == "spec_reparse_empty":  # 명세서 임차인 0명인 물건만 다시 읽기(12/20 — 못 읽던 양식 고침 뒤)
+    if key.startswith(
+        "spec_reparse_case:"
+    ):  # 받아 둔 명세서 사건 하나만 다시 읽기(12/20 — 법원에 안 물음)
+        return [
+            sys.executable,
+            "-m",
+            "aucs_workers.collectors.court_spec",
+            "--reparse",
+            "--only",
+            key.split(":", 1)[1],
+        ]
+    if (
+        key == "spec_reparse_empty"
+    ):  # 명세서 임차인 0명인 물건만 다시 읽기(12/20 — 못 읽던 양식 고침 뒤)
         return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--reparse", "--empty"]
-    if key.startswith("spec_case:"):  # 명세서 원본 한 물건(11/26) — 「spec_case:B000211:2025타경51836:1」
-        return [sys.executable, "-m", "aucs_workers.collectors.court_spec", "--case", *key.split(":")[1:4]]
-    if key.startswith("collect_report:"):  # 수집 보고 다시 쓰기(11/29) — 「collect_report:night:2026-11-29」
+    if key.startswith(
+        "spec_case:"
+    ):  # 명세서 원본 한 물건(11/26) — 「spec_case:B000211:2025타경51836:1」
+        return [
+            sys.executable,
+            "-m",
+            "aucs_workers.collectors.court_spec",
+            "--case",
+            *key.split(":")[1:4],
+        ]
+    if key.startswith(
+        "collect_report:"
+    ):  # 수집 보고 다시 쓰기(11/29) — 「collect_report:night:2026-11-29」
         _, kind, day = key.split(":")
         return [sys.executable, "-m", "aucs_workers.jobs.collect_report", f"--{kind}", "--day", day]
     if key == "ntfy_test":  # 휴대폰 알림 시험 한 통(11/29) — 결과 logs/ntfy.log
         return [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--ntfy-test"]
-    if key.startswith("probe_kapa:"):  # 감정평가서 한 사건 시험(11/29 「없음」 알림 꼴) — logs/kapa_probe.txt
-        return [sys.executable, "-m", "aucs_workers.collectors.kapa_pdf", "--probe", "--case", *key.split(":")[1:3]]
-    if key == "probe_spec":  # 매각물건명세서 원본 한 건 보기(11/26 지시 1126a) — DB 에 안 넣음, logs/probe_spec.log
+    if key.startswith(
+        "probe_kapa:"
+    ):  # 감정평가서 한 사건 시험(11/29 「없음」 알림 꼴) — logs/kapa_probe.txt
+        return [
+            sys.executable,
+            "-m",
+            "aucs_workers.collectors.kapa_pdf",
+            "--probe",
+            "--case",
+            *key.split(":")[1:3],
+        ]
+    if (
+        key == "probe_spec"
+    ):  # 매각물건명세서 원본 한 건 보기(11/26 지시 1126a) — DB 에 안 넣음, logs/probe_spec.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_spec",
                 "B000211", "2025타경51836", "1", "B000210", "2026타경100740", "1", "B000212", "2026타경10", "1"]  # fmt: skip
-    if key == "probe_detail":  # 물건상세가 왜 비어 오나(12/14 — 12/8 부터 새 사건 물건상세 96% → 14%) — DB 에 안 넣음, logs/probe_detail.log
+    if (
+        key == "probe_detail"
+    ):  # 물건상세가 왜 비어 오나(12/14 — 12/8 부터 새 사건 물건상세 96% → 14%) — DB 에 안 넣음, logs/probe_detail.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_detail",
                 "B000250", "2025타경1813", "B000250", "2025타경1885", "B250826", "2024타경70803"]  # fmt: skip
-    if key == "probe_schedule":  # 끝난 사건 기일내역에 낙찰가가 나오나(11/27) — 3번만 부름, DB 에 안 넣음, logs/probe_schedule.log
+    if (
+        key == "probe_schedule"
+    ):  # 끝난 사건 기일내역에 낙찰가가 나오나(11/27) — 3번만 부름, DB 에 안 넣음, logs/probe_schedule.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_schedule",
                 "B000240", "2020타경11553", "B000240", "2020타경12181", "B000212", "2023타경6427"]  # fmt: skip
-    if key == "probe_land":  # 군포시 토지 매매가 늘 0줄인 까닭 표본(11/18) — 4번만 부름, DB 에 안 넣음
+    if (
+        key == "probe_land"
+    ):  # 군포시 토지 매매가 늘 0줄인 까닭 표본(11/18) — 4번만 부름, DB 에 안 넣음
         return [sys.executable, "-m", "aucs_workers.collectors.probe_land"]
     if key == "court_nationwide":  # 전국 매각결과 · 물건 목록 보관(11/18) — 아침 묶음 끝에도 돎
         return [sys.executable, "-m", "aucs_workers.collectors.court_nationwide"]
-    if key == "court_notices":  # 예정물건(배당요구종기공고) 한 번(11/27) — 낮에 court_hourly 가 하루 한 번
+    if (
+        key == "court_notices"
+    ):  # 예정물건(배당요구종기공고) 한 번(11/27) — 낮에 court_hourly 가 하루 한 번
         return [sys.executable, "-m", "aucs_workers.collectors.court_notices"]
     if key == "stores":  # 상가 물건 주변 가게(상권정보) 받기(11/16) — 아침 묶음이 같이 돌림
         return [sys.executable, "-m", "aucs_workers.collectors.stores"]
     if key == "units":  # 건축물대장 전유공용면적(호) 받기(11/16) — 아침 묶음이 같이 돌림
         return [sys.executable, "-m", "aucs_workers.collectors.units"]
-    if key == "probe_units":  # 건축물대장 전유공용면적을 호로 좁혀 받기 표본(11/15) — logs/probe_units.log
+    if (
+        key == "probe_units"
+    ):  # 건축물대장 전유공용면적을 호로 좁혀 받기 표본(11/15) — logs/probe_units.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_public", "--units"]
-    if key == "probe_redev":  # 정비사업 공식 자료(서울 · 경기) 표본 한 번(11/15) — logs/probe_redev.log
+    if (
+        key == "probe_redev"
+    ):  # 정비사업 공식 자료(서울 · 경기) 표본 한 번(11/15) — logs/probe_redev.log
         return [sys.executable, "-m", "aucs_workers.collectors.probe_public", "--redev"]
     if key in KEYS:
         return [
@@ -155,7 +231,9 @@ def queue_docs() -> None:
         subprocess.call([sys.executable, "-m", "aucs_workers.jobs.analyze", "--stale"], cwd=ROOT)
 
 
-NO_COURT_KEYS = r"^(appraisal_reread|appraisal_recheck|spec_reparse)"  # 법원에 안 묻는 요청(「끔」 PC 도 받음)
+NO_COURT_KEYS = (
+    r"^(appraisal_reread|appraisal_recheck|spec_reparse)"  # 법원에 안 묻는 요청(「끔」 PC 도 받음)
+)
 
 
 def main() -> None:

@@ -93,7 +93,10 @@ def wait_daily(who: str) -> None:
         if not daily_running() and time.time() - t0 >= grace:
             break  # 아침 묶음이 안 돌고 있음(이미 끝났는데 표시가 없거나 · 스케줄러가 안 띄움) — 그냥 감
         if not told and daily_running():
-            print(f"── {who}: 아침 묶음이 법원 목록을 받는 중 — 끝나면 이어서(법원에 한꺼번에 몰리지 않게)", flush=True)
+            print(
+                f"── {who}: 아침 묶음이 법원 목록을 받는 중 — 끝나면 이어서(법원에 한꺼번에 몰리지 않게)",
+                flush=True,
+            )
             told = True
         time.sleep(30)
     if told:

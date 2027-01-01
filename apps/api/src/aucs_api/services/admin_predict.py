@@ -380,7 +380,11 @@ def screen() -> dict[str, Any]:
         "kept": kept,
         "score": score,
         "misses": [
-            {**r, "court": COURT_NAME.get(r["court_code"], r["court_code"]), "sale_date": str(r["sale_date"])}
+            {
+                **r,
+                "court": COURT_NAME.get(r["court_code"], r["court_code"]),
+                "sale_date": str(r["sale_date"]),
+            }
             for r in misses
         ],
         "months": months[-MONTHS:],

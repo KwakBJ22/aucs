@@ -85,7 +85,9 @@ MISSED = Path(__file__).resolve().parents[4] / "logs" / "kapa_missed.json"  # {�
 # 11/29 대표님: KAPA 는 한 세션 5건째쯤 캡차를 띄움(대표님 확인) — 매시 차례는 캡차로 보이면 그 차례만 끝냄(사건은 건너뛰지 않음).
 #   --assist: 창을 띄워 두고 캡차가 나오면 대표님이 직접 풀 때까지 기다렸다 이어 받음 — 한 번 풀면 몇 건까지 되는지 재기
 ASSIST_WAIT_SEC = 600
-ASSIST_LOCK = Path(__file__).resolve().parents[4] / "logs" / "kapa_assist.lock"  # 시험 중에는 매시 차례가 쉼
+ASSIST_LOCK = (
+    Path(__file__).resolve().parents[4] / "logs" / "kapa_assist.lock"
+)  # 시험 중에는 매시 차례가 쉼
 ASSIST_LOG = Path(__file__).resolve().parents[4] / "logs" / "kapa_assist.log"
 CAPTCHAS: list[float] = []  # --assist 에서 캡차를 기다린 때(풀고 이어 받은 횟수 세기)
 # 11/7: KAPA 가 「비정상적인 접근 감지 — 자동 조회 차단」 화면을 줌 → 우회하지 않고 멈춤.
@@ -98,7 +100,14 @@ SLOW_AFTER_BLOCK = 1.5
 _slow = 1.0  # 오늘 막힌 적이 있으면 SLOW_AFTER_BLOCK
 # 11/30: 1번 PC 가 밤새 받은 뒤 「429 Too Many Requests」(nginx) · 11/29 19:55 「보안정책에 의해 차단」도 막힘 —
 # 예전엔 「비정상적인 접근」만 알아봐 캡차로 적고 매시 다시 두드렸음
-BLOCK_MARKS = ("비정상적인 접근", "Too Many Requests", "보안정책에 의해", "비정상적인 접속", "차단되었습니다", "차단 되었습니다")
+BLOCK_MARKS = (
+    "비정상적인 접근",
+    "Too Many Requests",
+    "보안정책에 의해",
+    "비정상적인 접속",
+    "차단되었습니다",
+    "차단 되었습니다",
+)
 # 12/5: 법원 답(msg) · 알림 창에서만 보는 글 — 화면 HTML(스크립트 글 포함)에는 쓰지 않음(잘못 막힘으로 볼까 봐)
 MSG_MARKS = (*BLOCK_MARKS, "보안접속", "해당 IP", "해당IP", "차단")
 # 화면 글에는 「팝업 차단 해제」 같은 안내가 있을 수 있어 「차단」 한 글자는 빼고 봄(12/13)
@@ -108,7 +117,12 @@ PAGE_MARKS = (*BLOCK_MARKS, "해당 IP", "해당IP")
 #   2단계면 2시간 쉬었다 다시 · 3단계면 그날 멈춤. 3단계가 오지 않게 3시간 받으면 1시간 쉼
 HARD_MARK = "Too Many Requests"
 # 12/1: 쉼을 꼭 1시간으로 잡으면 다음 매시 차례(:10)보다 몇 초 늦게 끝나 그 차례를 건너뛰어 실제로는 2시간 쉬었음 → 55분
-WORK_SEC, BREAK_SEC = 10**9, 55 * 60  # 12/13: 3시간 받고 쉬기 대신 하루 고르게(SPREAD_END_HOUR) — 쉼은 쓰지 않음
+WORK_SEC, BREAK_SEC = (
+    10**9,
+    55 * 60,
+)  # 12/13: 3시간 받고 쉬기 대신 하루 고르게(SPREAD_END_HOUR) — 쉼은 쓰지 않음
+
+
 # 11/30 대표님: 1번 PC(집 인터넷 — 주소 하나)는 밤 00~06시 감정평가서를 쉼(밤새 몰아 받다 막힘). 2번 PC 는 그대로
 def _kapa_start() -> tuple[int, int]:
     """12/15 대표님: PC 마다 시작 시각 — 환경변수 AUCS_KAPA_START(예 08:30, 3번 회사 PC 출근 뒤). 없으면 7:10(12/11)."""
@@ -147,6 +161,8 @@ def fixed_cap() -> int | None:
     """12/16 대표님: PC 마다 하루 건수 — AUCS_KAPA_CAP(3번 120 · 1번 80). 없으면 단계(100 → 130 …)."""
     v = (os.environ.get("AUCS_KAPA_CAP") or "").strip()
     return int(v) if v.isdigit() else None
+
+
 NIGHT_REST = (0, 6)
 
 
@@ -214,7 +230,11 @@ def step_down(cap: int) -> int:
 
 def week_left(b: dict[str, Any], today: date) -> int:
     """최근 3일(오늘 포함) 합계로 오늘 더 받을 수 있는 수(12/13 — 전엔 7일)."""
-    past = sum(int(v) for k, v in dict(b.get("hist") or {}).items() if k != today.isoformat() and (today - date.fromisoformat(k)).days < SUM_DAYS)
+    past = sum(
+        int(v)
+        for k, v in dict(b.get("hist") or {}).items()
+        if k != today.isoformat() and (today - date.fromisoformat(k)).days < SUM_DAYS
+    )
     return max(0, SUM_MAX - past - int(b.get("count") or 0))
 
 
@@ -250,7 +270,14 @@ def load_budget(today: date) -> dict[str, Any]:
     # 12/5 대표님: 같은 IP 로 며칠 많이 받다 막힘(2번 PC 12/3 584건 → 12/4 · 12/5 막힘) — 하루 300건 넘게 받은 다음 날은 한도 절반
     if b.get("date") and int(b.get("count") or 0) > HEAVY_DAY:
         cap, ok = max(100, cap // 2), 0
-    new: dict[str, Any] = {"date": today.isoformat(), "count": 0, "cap": fixed_cap() or cap, "ok_days": ok, "blocked": False, "hist": hist}
+    new: dict[str, Any] = {
+        "date": today.isoformat(),
+        "count": 0,
+        "cap": fixed_cap() or cap,
+        "ok_days": ok,
+        "blocked": False,
+        "hist": hist,
+    }
     if float(b.get("rest_until") or 0) > time.time():  # 밤 사이에 걸친 2시간 쉼은 이어 감
         new["rest_until"] = b["rest_until"]
     return new
@@ -271,7 +298,9 @@ def load_missed(today: date) -> dict[str, dict[str, Any]]:
         return {}
     out: dict[str, dict[str, Any]] = {}
     for k, v in m.items():
-        rec = {"at": f"{v}T00:00:00", "n": 1, "kind": "none"} if isinstance(v, str) else v  # 11/30 전 기록(날짜만)
+        rec = (
+            {"at": f"{v}T00:00:00", "n": 1, "kind": "none"} if isinstance(v, str) else v
+        )  # 11/30 전 기록(날짜만)
         if (today - datetime.fromisoformat(rec["at"]).date()).days < MISS_KEEP_DAYS:
             out[k] = rec
     return out
@@ -298,7 +327,9 @@ def miss_due(rec: dict[str, Any] | None, sale: date | None, now: datetime) -> bo
     return days >= 3
 
 
-def mark_miss(conn: psycopg.Connection, missed: dict[str, dict[str, Any]], case_id: str, kind: str) -> int:
+def mark_miss(
+    conn: psycopg.Connection, missed: dict[str, dict[str, Any]], case_id: str, kind: str
+) -> int:
     """못 받음을 적음(PC 파일 + 하루 몇 건인지 보려고 DB 에도) — 같은 까닭으로 몇 번째인지 돌려줌."""
     old = missed.get(case_id)
     n = int(old.get("n", 1)) + 1 if old and old.get("kind") == kind else 1
@@ -367,8 +398,12 @@ def pc_name() -> str:
     return f"{pc_no()}번 PC"
 
 
-NTFY_LOG = Path(__file__).resolve().parents[4] / "logs" / "ntfy.log"  # 보낸 알림 · 결과(못 보냈으면 까닭)
-NTFY_HOURLY = Path(__file__).resolve().parents[4] / "logs" / "ntfy_hourly.txt"  # 매시 캡차 알림은 한 시간에 한 번
+NTFY_LOG = (
+    Path(__file__).resolve().parents[4] / "logs" / "ntfy.log"
+)  # 보낸 알림 · 결과(못 보냈으면 까닭)
+NTFY_HOURLY = (
+    Path(__file__).resolve().parents[4] / "logs" / "ntfy_hourly.txt"
+)  # 매시 캡차 알림은 한 시간에 한 번
 
 
 def notify_phone(title: str, msg: str, high: bool = True) -> bool:
@@ -377,7 +412,13 @@ def notify_phone(title: str, msg: str, high: bool = True) -> bool:
 
     result = ""
     try:
-        body = {"topic": NTFY_TOPIC, "title": title, "message": msg, "priority": 4 if high else 3, "tags": ["warning"]}
+        body = {
+            "topic": NTFY_TOPIC,
+            "title": title,
+            "message": msg,
+            "priority": 4 if high else 3,
+            "tags": ["warning"],
+        }
         req = urllib.request.Request(  # 한글 제목은 JSON 으로(머리글은 한글이 깨짐)
             "https://ntfy.sh/", data=json.dumps(body).encode("utf-8"),
             headers={"Content-Type": "application/json"}, method="POST",
@@ -403,7 +444,9 @@ def show_window(page: Any) -> None:
         wid = cdp.send("Browser.getWindowForTarget")["windowId"]
         cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "normal"}})
         # 12/15: 캡차 그림 문제가 법원 창 안에서 잘려 VERIFY 가 안 보였음 → 최대화
-        cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "maximized"}})
+        cdp.send(
+            "Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "maximized"}}
+        )
         cdp.detach()
     except Exception:  # noqa: BLE001
         pass
@@ -417,7 +460,9 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
     """원본이 안 오면(캡차로 보임) 화면을 남기고 대표님이 풀 때까지 기다림 — 풀면 브라우저가 PDF 를 열어 seen 이 참.
     11/29: 법원 「없음」 알림이 늦게 뜨는 일이 있어 기다리는 동안에도 보고, 보이면 True(캡차 아님)."""
     for _ in range(6):  # 알림이 늦게 뜨는지 3초 더 봄 — 그 뒤에 소리 · 휴대폰 알림
-        if seen or blocked_now(page):  # 막힘 화면은 캡차가 아님 — 기다리지 않음(뒤에서 막힘으로 처리)
+        if seen or blocked_now(
+            page
+        ):  # 막힘 화면은 캡차가 아님 — 기다리지 않음(뒤에서 막힘으로 처리)
             return False
         if no_appraisal(page, final=True):
             return True
@@ -429,8 +474,14 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
     except Exception:  # noqa: BLE001
         pass
     show_window(page)
-    print(f"\a   ▶ 캡차로 보여요 — 크롬 창에서 풀어 주세요(최대 {ASSIST_WAIT_SEC // 60}분 기다림)", flush=True)
-    notify_phone(f"{pc_name()} 감정평가서 캡차", f"{time.strftime('%H:%M')} · {n + 1}번째 사건 — 크롬 창에서 풀어 주세요({ASSIST_WAIT_SEC // 60}분 기다림)")
+    print(
+        f"\a   ▶ 캡차로 보여요 — 크롬 창에서 풀어 주세요(최대 {ASSIST_WAIT_SEC // 60}분 기다림)",
+        flush=True,
+    )
+    notify_phone(
+        f"{pc_name()} 감정평가서 캡차",
+        f"{time.strftime('%H:%M')} · {n + 1}번째 사건 — 크롬 창에서 풀어 주세요({ASSIST_WAIT_SEC // 60}분 기다림)",
+    )
     for k in range(ASSIST_WAIT_SEC * 2):
         if seen:
             return False
@@ -440,10 +491,16 @@ def assist_wait(page: Any, seen: list[str], n: int) -> bool:
             return False
         if k % 4 == 3 and no_appraisal(page, final=True):
             CAPTCHAS.pop()
-            print("   법원 「감정평가서가 존재하지 않습니다」 — 캡차가 아니었어요, 다음으로", flush=True)
+            print(
+                "   법원 「감정평가서가 존재하지 않습니다」 — 캡차가 아니었어요, 다음으로",
+                flush=True,
+            )
             return True
         page.wait_for_timeout(500)
-    notify_phone(f"{pc_name()} 감정평가서 창 끝남", f"{time.strftime('%H:%M')} · 캡차를 {ASSIST_WAIT_SEC // 60}분 안에 못 풀어 끝 — 창을 다시 띄워 주세요")
+    notify_phone(
+        f"{pc_name()} 감정평가서 창 끝남",
+        f"{time.strftime('%H:%M')} · 캡차를 {ASSIST_WAIT_SEC // 60}분 안에 못 풀어 끝 — 창을 다시 띄워 주세요",
+    )
     return False
 
 
@@ -530,7 +587,9 @@ def no_appraisal(page: Any, final: bool = False) -> bool:
         # 12/3: 2번 PC 크롬이 하얗게 빈 채로 「없음」을 7건 연달아 냈음(화면이 죽어 팝업도 KAPA 틀도 없었던 것) —
         #   법원 화면 글이 거의 없으면 「없음」이 아니라 화면 고장 → 오류로 올려 그 사건은 1시간 뒤 다시 · 법원 화면 다시 엶
         try:
-            body = str(page.main_frame.evaluate("document.body ? document.body.innerText : ''") or "")
+            body = str(
+                page.main_frame.evaluate("document.body ? document.body.innerText : ''") or ""
+            )
         except Exception:  # noqa: BLE001
             body = ""
         if len(body.strip()) < 30:
@@ -579,7 +638,9 @@ def open_and_catch(
         raise KapaBlocked(court_block_why(), False)
     pid = f"aucsAeeWevl{n}"
     none = False
-    alerts: list[str] = []  # 12/5: 막힘 글이 알림 창(alert)으로만 올 때 — 화면 글에 없어 못 알아봤음
+    alerts: list[
+        str
+    ] = []  # 12/5: 막힘 글이 알림 창(alert)으로만 올 때 — 화면 글에 없어 못 알아봤음
 
     def on_dialog(d: Any) -> None:
         alerts.append(str(d.message))
@@ -641,7 +702,9 @@ def open_and_catch(
             page.remove_listener("console", on_console)
         # 11/29: 법원 「없음」 알림이 어느 틀 · 어떤 글로 오는지(시험) — 틀마다 주소와 화면 글 앞부분
         if probe is not None:
-            probe.append(f"없음 알아봄: {no_appraisal(page, final=True)} · 창 {len(page.context.pages)}개")
+            probe.append(
+                f"없음 알아봄: {no_appraisal(page, final=True)} · 창 {len(page.context.pages)}개"
+            )
             for pg in page.context.pages:
                 for f in pg.frames:
                     try:
@@ -673,7 +736,10 @@ def open_and_catch(
         probe.append("KAPA 쪽 요청:\n  " + "\n  ".join(kapa[:20]))
     if blocked and not seen:
         raise KapaBlocked(
-            "KAPA 가 막음 — 「Too Many Requests」(3단계)" if hard else "KAPA 가 막음 — 「비정상적인 접근」 · 「보안정책」(2단계)", hard
+            "KAPA 가 막음 — 「Too Many Requests」(3단계)"
+            if hard
+            else "KAPA 가 막음 — 「비정상적인 접근」 · 「보안정책」(2단계)",
+            hard,
         )
     if not seen and none:
         if probe is not None:
@@ -742,7 +808,9 @@ def download(page: Any, url: str, probe: list[str] | None) -> bytes | None:
                 return bytes(b0)
         except Exception:  # noqa: BLE001 — 못 읽으면 아래에서 한 번 받음
             pass
-    r = page.context.request.get(url, timeout=90000)  # 11/30: 3분 → 90초(답 없는 PDF 에 오래 매이지 않게)
+    r = page.context.request.get(
+        url, timeout=90000
+    )  # 11/30: 3분 → 90초(답 없는 PDF 에 오래 매이지 않게)
     b = r.body()
     DOWN[0] += len(b)  # 브라우저 응답 이벤트에 안 잡히는 길
     if probe is not None:
@@ -769,7 +837,9 @@ def log_assist(on: bool, line: str) -> None:
         f.write(f"{time.strftime('%m-%d %H:%M:%S')} {line}\n")
 
 
-_budget: dict[str, Any] | None = None  # 12/13: 하루 고르게 받을 때 남은 건수를 보는 장부(main 이 채움)
+_budget: dict[str, Any] | None = (
+    None  # 12/13: 하루 고르게 받을 때 남은 건수를 보는 장부(main 이 채움)
+)
 
 
 LOCK_FRESH_SEC = 1800
@@ -844,12 +914,19 @@ def main() -> None:
     ap.add_argument("--show", action="store_true", help="창을 화면 안에 띄움")
     ap.add_argument("--headless", action="store_true", help="예전처럼 창 없는 크롬(견줘 보기용)")
     ap.add_argument("--case", nargs=2, metavar=("법원코드", "사건번호"), help="이 사건만(시험용)")
-    ap.add_argument("--hourly", action="store_true", help="법원 매시 차례가 뒤에서 띄움(하루 한도 · 사람 속도)")
-    ap.add_argument("--assist", action="store_true", help="창을 띄우고 캡차는 대표님이 풀면 이어 받음(시험)")
+    ap.add_argument(
+        "--hourly", action="store_true", help="법원 매시 차례가 뒤에서 띄움(하루 한도 · 사람 속도)"
+    )
+    ap.add_argument(
+        "--assist", action="store_true", help="창을 띄우고 캡차는 대표님이 풀면 이어 받음(시험)"
+    )
     ap.add_argument("--ntfy-test", action="store_true", help="휴대폰 알림 시험 한 통(11/29)")
     a = ap.parse_args()
     if a.ntfy_test:
-        ok = notify_phone(f"{pc_name()} 시험 알림", f"{time.strftime('%H:%M')} · 옥스 감정평가서 캡차 알림 시험이에요")
+        ok = notify_phone(
+            f"{pc_name()} 시험 알림",
+            f"{time.strftime('%H:%M')} · 옥스 감정평가서 캡차 알림 시험이에요",
+        )
         print("보냄" if ok else "못 보냄 — logs/ntfy.log 를 보세요")
         raise SystemExit(0 if ok else 1)
     from playwright.sync_api import sync_playwright
@@ -857,13 +934,18 @@ def main() -> None:
     today = date.today()
     other_window = window_alive
 
-    by_hourly = bool(os.environ.get("AUCS_DEADLINE"))  # 매시 차례가 띄운 것(대표님이 파워쉘에서 띄운 창에는 없음)
+    by_hourly = bool(
+        os.environ.get("AUCS_DEADLINE")
+    )  # 매시 차례가 띄운 것(대표님이 파워쉘에서 띄운 창에는 없음)
     if (a.hourly or by_hourly) and other_window():
         # 11/30 대표님: 파워쉘 · 법원 화면을 보며 캡차를 바로 풀도록 손으로 띄운 창이 돌면 매시 차례는 띄우지 않음(두 창 겹침 막기)
         print("대표님이 띄운 감정평가서 창이 받는 중 — 이번 차례는 쉼")
         return
     if a.assist and not by_hourly and other_window():
-        print("매시 차례 창이 받는 중 — 그 창이 끝나면 이 창이 이어 받아요(그동안 법원 화면은 그 창에서)", flush=True)
+        print(
+            "매시 차례 창이 받는 중 — 그 창이 끝나면 이 창이 이어 받아요(그동안 법원 화면은 그 창에서)",
+            flush=True,
+        )
         while other_window():
             time.sleep(30)
     if a.assist:
@@ -879,18 +961,25 @@ def main() -> None:
     # 12/19 대표님 「1번 감평서 바로」: 아침 묶음을 기다리지 않음 — 감정평가서는 30초~1분에 1건 · 시간 40건이라 법원에 몰리지 않음
     #   (12/13 에는 1번 PC 가 아침 묶음이 끝날 때까지 기다렸다 시작했음)
     # 12/11 대표님: 감정평가서는 아침 7:10부터(두 PC 모두) — 7시 차례와 같이 · 손으로 일찍 띄운 창은 7:10까지 기다렸다 시작
-    start_at = datetime.now().replace(hour=KAPA_START[0], minute=KAPA_START[1], second=0, microsecond=0)
+    start_at = datetime.now().replace(
+        hour=KAPA_START[0], minute=KAPA_START[1], second=0, microsecond=0
+    )
     if datetime.now() < start_at and not (a.case or a.probe):
         if datetime.now().hour < KAPA_START[0] and not (a.assist and not by_hourly):
             print(f"감정평가서는 {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 이번 차례는 쉼")
             return
-        print(f"감정평가서는 {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 그때까지 기다렸다 시작(창을 그대로 두세요)", flush=True)
+        print(
+            f"감정평가서는 {KAPA_START[0]:02d}:{KAPA_START[1]:02d}부터 — 그때까지 기다렸다 시작(창을 그대로 두세요)",
+            flush=True,
+        )
         while datetime.now() < start_at:
             if a.assist:
                 ASSIST_LOCK.write_text(str(os.getpid()), encoding="utf-8")
             time.sleep(30)
         today = date.today()
-    if BLOCKED.exists() and not (a.probe or a.case):  # 시험 한 건(--probe --case)은 막힌 날에도 — 언제 풀리는지 재려고(11/30)
+    if BLOCKED.exists() and not (
+        a.probe or a.case
+    ):  # 시험 한 건(--probe --case)은 막힌 날에도 — 언제 풀리는지 재려고(11/30)
         if date.fromtimestamp(BLOCKED.stat().st_mtime) == today:
             print(f"KAPA 가 오늘 자동 조회를 막아 쉼 — 내일 다시({BLOCKED})")
             return
@@ -902,7 +991,11 @@ def main() -> None:
     budget = load_budget(today)
     until = max(float(budget.get("rest_until") or 0), float(budget.get("break_until") or 0))
     if until > time.time() and not (a.probe or a.case):
-        why = "막힘 뒤 쉬는 중" if float(budget.get("rest_until") or 0) > time.time() else "3시간 받아 1시간 쉬는 중"
+        why = (
+            "막힘 뒤 쉬는 중"
+            if float(budget.get("rest_until") or 0) > time.time()
+            else "3시간 받아 1시간 쉬는 중"
+        )
         at = time.strftime("%H:%M", time.localtime(until))
         if not (a.assist and not by_hourly):
             print(f"KAPA {why} — {at}에 다시")
@@ -936,7 +1029,9 @@ def main() -> None:
     if (
         PAUSE.exists()
         and time.time() - PAUSE.stat().st_mtime < PAUSE_HOURS * 3600
-        and not (a.probe or a.case or a.assist)  # 11/29: 창을 띄워 받을 때(--assist)는 대표님이 보고 있으므로 쉬지 않음
+        and not (
+            a.probe or a.case or a.assist
+        )  # 11/29: 창을 띄워 받을 때(--assist)는 대표님이 보고 있으므로 쉬지 않음
     ):
         print(f"KAPA 원본이 안 와서 쉬는 중 — {PAUSE} 를 지우면 다시")
         return
@@ -946,7 +1041,8 @@ def main() -> None:
     with connect() as conn, run(conn, "kapa_pdf", "감정평가서 원본") as job:
         part = (
             kapa_part()[0]
-            if a.hourly or a.assist  # 11/29: 2번 PC 도 창을 띄워(--assist) 받음 — 두 PC 가 같은 사건을 받지 않게
+            if a.hourly
+            or a.assist  # 11/29: 2번 PC 도 창을 띄워(--assist) 받음 — 두 PC 가 같은 사건을 받지 않게
             else None
         )
         if part is not None and other_blocked_today(conn):
@@ -957,9 +1053,15 @@ def main() -> None:
         t0 = time.time()
         missed = load_missed(today)
         want = 1 if a.probe else (left if a.hourly else DAY_MAX)
-        cand = [t for t in targets(conn, today, want + len(missed), part) if miss_due(missed.get(t[0]), t[2], datetime.now())]
+        cand = [
+            t
+            for t in targets(conn, today, want + len(missed), part)
+            if miss_due(missed.get(t[0]), t[2], datetime.now())
+        ]
         # 12/2 대표님: 아침에 「없음」 다시 묻기가 맨 앞에 몰려 새 감정평가서를 못 받음 → 처음 묻는 사건 먼저, 다시 묻는 사건은 뒤에
-        todo = ([t for t in cand if t[0] not in missed] + [t for t in cand if t[0] in missed])[:want]
+        todo = ([t for t in cand if t[0] not in missed] + [t for t in cand if t[0] in missed])[
+            :want
+        ]
         if a.case:
             todo = [
                 t for t in targets(conn, date.today(), 100000) if t[0] == f"{a.case[0]}-{a.case[1]}"
@@ -975,23 +1077,31 @@ def main() -> None:
             ctx = browser.new_context(accept_downloads=True, no_viewport=True)
             # 12/1 대표님 「데이터 줄였다며」: 11/29 사진 · 글꼴 막기(lean_context)가 이 창에는 빠져 있었음 →
             #   법원 화면의 사진 · 글꼴 · 동영상은 막음. 캡차(KAPA · 구글)의 그림은 사람이 풀어야 하므로 막지 않음
-            save_data(ctx, keep_images=("kapanet", "google", "gstatic", "recaptcha"))  # 화면 파일은 PC 보관분(12/1)
+            save_data(
+                ctx, keep_images=("kapanet", "google", "gstatic", "recaptcha")
+            )  # 화면 파일은 PC 보관분(12/1)
             ctx.on("requestfinished", count_down)
             down0 = DOWN[0]
             page = ctx.new_page()
-            page.set_default_timeout(60000)  # 11/29: 화면 하나가 답이 없어도 1분이면 끊고 다음 사건으로(캡차 기다림은 따로)
+            page.set_default_timeout(
+                60000
+            )  # 11/29: 화면 하나가 답이 없어도 1분이면 끊고 다음 사건으로(캡차 기다림은 따로)
             probe: list[str] | None = [] if a.probe else None
             try:
                 open_court(page)
                 for n, (case_id, info, sale) in enumerate(todo):
                     if night_rest() and not a.case:
-                        print(f"   1번 PC 밤 쉼({NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시) — 여기서 멈춤(받은 {got}건)")
+                        print(
+                            f"   1번 PC 밤 쉼({NIGHT_REST[0]:02d}~{NIGHT_REST[1]:02d}시) — 여기서 멈춤(받은 {got}건)"
+                        )
                         log_assist(a.assist, f"끝 · 밤 쉼 · 모두 {got}건")
                         break
                     if not miss_due(missed.get(case_id), sale, datetime.now()):
                         continue  # 1시간 뒤 다시 묻으려고 뒤에 붙인 사건 — 아직 때가 안 됨
                     now = time.time()
-                    if now - float(budget.get("work_last") or 0) > BREAK_SEC - 60:  # 쉼만큼 받지 않았으면 새로 셈
+                    if (
+                        now - float(budget.get("work_last") or 0) > BREAK_SEC - 60
+                    ):  # 쉼만큼 받지 않았으면 새로 셈
                         budget["work_since"] = now
                     budget["work_last"] = now
                     if now - float(budget["work_since"]) >= WORK_SEC:
@@ -999,7 +1109,10 @@ def main() -> None:
                         budget["work_since"] = budget["break_until"]
                         save_budget(budget)
                         back = time.strftime("%H:%M", time.localtime(budget["break_until"]))
-                        print(f"   3시간 받음 — 1시간 쉬고 {back}에 이어 받음(받은 {got}건)", flush=True)
+                        print(
+                            f"   3시간 받음 — 1시간 쉬고 {back}에 이어 받음(받은 {got}건)",
+                            flush=True,
+                        )
                         log_assist(a.assist, f"3시간 받아 쉼 · 모두 {got}건 · {back}까지")
                         if not a.assist or by_hourly:
                             break
@@ -1022,7 +1135,9 @@ def main() -> None:
                             },
                             f"{case_id} 감정평가서",
                         )
-                    except Blocked as e:  # 받는 중 막힘 — 다음 사건으로 넘어가 법원 화면을 다시 열지 않음
+                    except (
+                        Blocked
+                    ) as e:  # 받는 중 막힘 — 다음 사건으로 넘어가 법원 화면을 다시 열지 않음
                         print(f"{e} — 감정평가서 멈춤")
                         break
                     except DailyLimitReached as e:
@@ -1037,36 +1152,64 @@ def main() -> None:
                         break
                     except KapaBlocked as e:
                         if a.probe or a.case:  # 시험 한 건 — 장부는 건드리지 않고 결과만 적음
-                            probe_res = "3단계(Too Many Requests)" if e.hard else "2단계(비정상적인 접근 · 보안정책)"
+                            probe_res = (
+                                "3단계(Too Many Requests)"
+                                if e.hard
+                                else "2단계(비정상적인 접근 · 보안정책)"
+                            )
                             if e.hard:
                                 mark_hard_block(conn)
                             mark_address_block(f"감정평가서 시험 중 막힘 — {probe_res}")
                             print(f"   시험: {probe_res}")
                             break
                         # 12/14: 막힐 때마다 원인 기록(직전 10분 법원 요청 · 함께 돈 작업 · 막힌 글)
-                        record_block("court", f"감정평가서 막힘({'3단계' if e.hard else '2단계'})", case_id, None, str(e),
-                                     {"kind": "감정평가서", "kapa_today": budget.get("count"), "kapa_cap": budget.get("cap")})
+                        record_block(
+                            "court",
+                            f"감정평가서 막힘({'3단계' if e.hard else '2단계'})",
+                            case_id,
+                            None,
+                            str(e),
+                            {
+                                "kind": "감정평가서",
+                                "kapa_today": budget.get("count"),
+                                "kapa_cap": budget.get("cap"),
+                            },
+                        )
                         first = not budget.get("blocked")
                         if first:  # 한도 줄이기 · 무사한 날 다시 세기는 하루 한 번
-                            budget.update(blocked=True, ok_days=0, cap=step_down(int(budget["cap"])))
+                            budget.update(
+                                blocked=True, ok_days=0, cap=step_down(int(budget["cap"]))
+                            )
                         # 12/3: 2단계도 그날은 쉼 · 12/27: 이 주소는 서류 · 목록까지 그날 끝(2시간 뒤 다시 묻는 길 없앰)
                         mark_address_block(f"감정평가서 막힘({'3단계' if e.hard else '2단계'})")
                         mark_hard_block(conn)  # 다른 PC 가 그날 이 몫까지
                         budget["rest_reason"] = "막힘"
                         BLOCKED.parent.mkdir(exist_ok=True)
-                        BLOCKED.write_text(f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '2단계'})\n", encoding="utf-8")
+                        BLOCKED.write_text(
+                            f"{today} {case_id} {e} (그날 {budget['count']}번째 · {'3단계' if e.hard else '2단계'})\n",
+                            encoding="utf-8",
+                        )
                         budget.pop("rest_until", None)
                         save_budget(budget)
                         print(f"   {e} — {'3단계라' if e.hard else '2단계라'} 오늘은 멈춤")
-                        log_assist(a.assist, f"끝 · {'3단계 막힘' if e.hard else '2단계 막힘'} · 모두 {got}건 · 오늘은 멈춤")
-                        notify_phone(f"{pc_name()} 감정평가서 오늘 멈춤", f"{time.strftime('%H:%M')} · {'Too Many Requests' if e.hard else '비정상적인 접근'} — 오늘은 멈춤(받은 {got}건)")
+                        log_assist(
+                            a.assist,
+                            f"끝 · {'3단계 막힘' if e.hard else '2단계 막힘'} · 모두 {got}건 · 오늘은 멈춤",
+                        )
+                        notify_phone(
+                            f"{pc_name()} 감정평가서 오늘 멈춤",
+                            f"{time.strftime('%H:%M')} · {'Too Many Requests' if e.hard else '비정상적인 접근'} — 오늘은 멈춤(받은 {got}건)",
+                        )
                         break
                     except Exception as e:  # noqa: BLE001
                         # 11/29 대표님: 한 사건에서 멈추지 않게 — 화면이 답이 없으면(아래 60초 기본 시간) 이 사건은 1시간 뒤 다시 · 법원 화면 다시
                         if "closed" in str(e).lower():  # 창을 닫음 — 끝
                             raise
                         why = " ".join(str(e).split())[:80]
-                        print(f"   {case_id} 시간 넘김 · 건너뜀({type(e).__name__}: {why})", flush=True)
+                        print(
+                            f"   {case_id} 시간 넘김 · 건너뜀({type(e).__name__}: {why})",
+                            flush=True,
+                        )
                         log_assist(a.assist, f"{case_id} 시간 넘김 · 건너뜀 — {type(e).__name__}")
                         if mark_miss(conn, missed, case_id, "slow") == 1:
                             todo.append((case_id, info, sale))  # 1시간 뒤 이 창에서 다시
@@ -1084,7 +1227,10 @@ def main() -> None:
                         page.wait_for_timeout(30000)
                         try:
                             again = polite.call(
-                                lambda i=info, k=n: {"ok": True, "url": open_and_catch(page, i, k + 10000, probe, False)},
+                                lambda i=info, k=n: {
+                                    "ok": True,
+                                    "url": open_and_catch(page, i, k + 10000, probe, False),
+                                },
                                 f"{case_id} 감정평가서 다시",
                             )
                         except DailyLimitReached as e3:
@@ -1094,34 +1240,56 @@ def main() -> None:
                             break
                         except KapaBlocked as e2:  # 다시 묻다 막힘 — 그날 멈춤(12/3 규칙)
                             if not budget.get("blocked"):
-                                budget.update(blocked=True, ok_days=0, cap=step_down(int(budget["cap"])))
+                                budget.update(
+                                    blocked=True, ok_days=0, cap=step_down(int(budget["cap"]))
+                                )
                             mark_address_block("감정평가서 막힘(다시 묻다)")
                             mark_hard_block(conn)
                             budget["rest_reason"] = "막힘"
                             BLOCKED.parent.mkdir(exist_ok=True)
-                            BLOCKED.write_text(f"{today} {case_id} {e2} (다시 묻다 막힘)\n", encoding="utf-8")
+                            BLOCKED.write_text(
+                                f"{today} {case_id} {e2} (다시 묻다 막힘)\n", encoding="utf-8"
+                            )
                             save_budget(budget)
                             print(f"   {e2} — 오늘은 멈춤, 내일 다시")
-                            log_assist(a.assist, f"끝 · 막힘(다시 묻다) · 모두 {got}건 · 오늘은 멈춤")
-                            notify_phone(f"{pc_name()} 감정평가서 오늘 멈춤", f"{time.strftime('%H:%M')} · 막힘 — 오늘은 멈춤(받은 {got}건), 내일 다시")
+                            log_assist(
+                                a.assist, f"끝 · 막힘(다시 묻다) · 모두 {got}건 · 오늘은 멈춤"
+                            )
+                            notify_phone(
+                                f"{pc_name()} 감정평가서 오늘 멈춤",
+                                f"{time.strftime('%H:%M')} · 막힘 — 오늘은 멈춤(받은 {got}건), 내일 다시",
+                            )
                             break
                         except Exception as e2:  # noqa: BLE001 — 12/3: 다시 묻다 「Failed to fetch」(인터넷 끊김)로 창이 끝났음 → 「없음」대로 두고 계속
                             if "closed" in str(e2).lower():
                                 raise
-                            print(f"   {case_id} 다시 묻기 실패({type(e2).__name__}) — 「없음」으로 두고 다음", flush=True)
+                            print(
+                                f"   {case_id} 다시 묻기 실패({type(e2).__name__}) — 「없음」으로 두고 다음",
+                                flush=True,
+                            )
                             again = {"url": NO_APPRAISAL}
                         fake = bool(again.get("url")) and again.get("url") != NO_APPRAISAL
-                        log_assist(True, f"{case_id} 「없음」 → 30초 뒤 다시 물음: {'받힘(가짜 없음)' if fake else '그래도 없음'} · {got}건째 뒤")
+                        log_assist(
+                            True,
+                            f"{case_id} 「없음」 → 30초 뒤 다시 물음: {'받힘(가짜 없음)' if fake else '그래도 없음'} · {got}건째 뒤",
+                        )
                         if fake:
                             res = again
                     no_file = res.get("url") == NO_APPRAISAL  # 법원에 원본이 없음 — 캡차 아님
                     try:
-                        pdf = download(page, res["url"], probe) if res.get("url") and not no_file else None
+                        pdf = (
+                            download(page, res["url"], probe)
+                            if res.get("url") and not no_file
+                            else None
+                        )
                     except Exception as e:  # noqa: BLE001
                         # 11/30 00:33 2번 PC: PDF 받기가 3분 넘게 답이 없어 창이 통째로 끝났음(85건째) → 이 사건만 1시간 뒤 다시
                         if "closed" in str(e).lower():
                             raise
-                        print(f"   {case_id} 원본 받기 시간 넘김 · 건너뜀({type(e).__name__})", flush=True)
+                        print(
+                            f"   {case_id} 원본 받기 시간 넘김 · 건너뜀({type(e).__name__})",
+                            flush=True,
+                        )
                         log_assist(a.assist, f"{case_id} 원본 받기 시간 넘김 · 건너뜀")
                         if mark_miss(conn, missed, case_id, "slow") == 1:
                             todo.append((case_id, info, sale))  # 1시간 뒤 이 창에서 다시
@@ -1130,7 +1298,13 @@ def main() -> None:
                     if len(CAPTCHAS) > caps:  # --assist: 캡차를 풀고 이어 받음
                         log_assist(True, f"캡차 · 그 전 {since_captcha}건(누적 {got}건)")
                         caps, since_captcha = len(CAPTCHAS), 0
-                    if not pdf and not no_file and a.hourly and not a.case and (a.assist or tries > 1):
+                    if (
+                        not pdf
+                        and not no_file
+                        and a.hourly
+                        and not a.case
+                        and (a.assist or tries > 1)
+                    ):
                         # 첫 건이 아니면 원본이 없는 게 아니라 캡차(11/29) — 사건은 건너뛰지 않고 이 차례만 끝냄
                         why = "캡차를 10분 안에 못 풀어" if a.assist else "캡차로 보여"
                         # 11/29 대표님 「캡차에 걸렸는지 어떻게 알고 창을 띄우냐」 — 매시 차례가 캡차에 걸리면 한 시간에 한 번 알림
@@ -1141,17 +1315,33 @@ def main() -> None:
                             last = ""
                         if not a.assist and last != hour:
                             NTFY_HOURLY.write_text(hour, encoding="utf-8")
-                            notify_phone(f"{pc_name()} 감정평가서 캡차", f"{time.strftime('%H:%M')} · 매시 받기가 캡차에서 멈춤(이번 시간 {got}건) — 창을 띄워 풀면 이어서 받아요")
+                            notify_phone(
+                                f"{pc_name()} 감정평가서 캡차",
+                                f"{time.strftime('%H:%M')} · 매시 받기가 캡차에서 멈춤(이번 시간 {got}건) — 창을 띄워 풀면 이어서 받아요",
+                            )
                         print(f"   {case_id} 원본 못 받음 — {why} 이번 차례 끝(받은 {got}건)")
-                        log_assist(a.assist, f"끝 · {why} · 모두 {got}건 · 마지막 캡차 뒤 {since_captcha}건")
+                        log_assist(
+                            a.assist,
+                            f"끝 · {why} · 모두 {got}건 · 마지막 캡차 뒤 {since_captcha}건",
+                        )
                         break
                     if not pdf:
-                        probe_res = "법원 없음(막힘 아님)" if no_file else "원본 못 받음(캡차일 수 있음)"
-                        print(f"   {case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 나중에 다시")
-                        log_assist(a.assist, f"{case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 건너뜀")
+                        probe_res = (
+                            "법원 없음(막힘 아님)" if no_file else "원본 못 받음(캡차일 수 있음)"
+                        )
+                        print(
+                            f"   {case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 나중에 다시"
+                        )
+                        log_assist(
+                            a.assist,
+                            f"{case_id} {'법원에 감정평가서 없음' if no_file else '원본 못 받음'} — 건너뜀",
+                        )
                         # 11/29: 법원이 「없다」고 한 사건은 KAPA 쪽 문제가 아니므로 연달아 못 받음에 세지 않음
                         misses += 0 if no_file else 1
-                        if mark_miss(conn, missed, case_id, "none" if no_file else "slow") == 1 and not no_file:
+                        if (
+                            mark_miss(conn, missed, case_id, "none" if no_file else "slow") == 1
+                            and not no_file
+                        ):
                             todo.append((case_id, info, sale))
                         if (
                             misses >= MISS_STOP and not a.case
@@ -1172,11 +1362,15 @@ def main() -> None:
                         (case_id, Jsonb(data), checksum(data)),
                     )
                     conn.commit()
-                    up = deliver(conn, case_id, data, pdf)  # 손님이 원본을 열게(11/29) — 12/24 핫스팟이면 큐에 두고 미룸
+                    up = deliver(
+                        conn, case_id, data, pdf
+                    )  # 손님이 원본을 열게(11/29) — 12/24 핫스팟이면 큐에 두고 미룸
                     add_data(budget, 0, max(up, 0))
                     job.count += 1
                     got += 1
-                    budget["count"] = int(budget["count"]) + 1  # 실제 받은 것만(12/29) — 「없음」 · 캡차 못 풂은 세지 않음
+                    budget["count"] = (
+                        int(budget["count"]) + 1
+                    )  # 실제 받은 것만(12/29) — 「없음」 · 캡차 못 풂은 세지 않음
                     save_budget(budget)
                     probe_res = "받음(풀림)"
                     if budget.get("rest_until"):  # 막힘 뒤 시험 한 건이 받힘 — 느리게 이어 받음
@@ -1213,7 +1407,9 @@ def main() -> None:
                     PROBE_LOG.parent.mkdir(exist_ok=True)
                     PROBE_LOG.write_text("\n".join(probe), encoding="utf-8")
                     print(f"적어 둠: {PROBE_LOG}")
-                if not (a.probe or a.case):  # 12/24: 이 창이 받은 데이터를 오늘 장부에(장부 쓰기는 save_budget 한 곳)
+                if not (
+                    a.probe or a.case
+                ):  # 12/24: 이 창이 받은 데이터를 오늘 장부에(장부 쓰기는 save_budget 한 곳)
                     add_data(budget, DOWN[0] - down0, 0)
                     save_budget(budget)
                 browser.close()

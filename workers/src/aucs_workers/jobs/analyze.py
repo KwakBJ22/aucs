@@ -96,7 +96,9 @@ class Pre:
     docs: dict[tuple[str, str], Any] = field(
         default_factory=dict
     )  # (사건, 서류 종류) → 가장 최근 원문
-    specs: dict[tuple[str, str], Any] = field(default_factory=dict)  # (사건, 물건상세) → 작성일 있는 가장 최근 명세서 칸
+    specs: dict[tuple[str, str], Any] = field(
+        default_factory=dict
+    )  # (사건, 물건상세) → 작성일 있는 가장 최근 명세서 칸
     trades: dict[tuple[str, str, str], list[tuple[Any, ...]]] = field(default_factory=dict)
     # (법정동, 종류) → 최근 1년 매매(주변 비슷한 집, 11/24)
     near: dict[tuple[str, str], list[tuple[Any, ...]]] = field(default_factory=dict)
@@ -107,7 +109,9 @@ class Pre:
     units: dict[str, dict[str, Any]] = field(default_factory=dict)  # 물건 → 그 호 전유공용(11/16)
     complexes: dict[str, dict[str, Any]] = field(default_factory=dict)  # 필지번호 → 단지(11/16)
     stores: dict[str, dict[str, Any]] = field(default_factory=dict)  # 물건 → 주변 가게(11/16)
-    land_trades: dict[str, list[dict[str, Any]]] = field(default_factory=dict)  # 읍면동 8자리 → 땅 거래
+    land_trades: dict[str, list[dict[str, Any]]] = field(
+        default_factory=dict
+    )  # 읍면동 8자리 → 땅 거래
 
 
 def _usage(item: dict[str, Any]) -> str | None:
@@ -340,13 +344,19 @@ def load_market(
         other = OTHER_KIND[kind]
         rows = get(other)
     court = trade_type(item.get("usage_name"), item.get("building_desc"))
-    if not rows and court and court != kind:  # 12/3: 대장은 오피스텔인데 그 거래가 없으면 법원 용도 거래로(예전 그대로)
+    if (
+        not rows and court and court != kind
+    ):  # 12/3: 대장은 오피스텔인데 그 거래가 없으면 법원 용도 거래로(예전 그대로)
         other = court
         rows = get(court)
     lot = item["lot_no"]
     trades = [Trade(r[0], int(r[1]), float(r[2]), r[3], lot, r[4]) for r in rows]
     res = market_price(
-        trades, as_of=today, complex_name=lot, area_m2=float(area), under=is_under(item.get("building_desc"))
+        trades,
+        as_of=today,
+        complex_name=lot,
+        area_m2=float(area),
+        under=is_under(item.get("building_desc")),
     )
     if res.value is None:
         return None
@@ -449,7 +459,9 @@ def load_appraisal(cur: Any, item: dict[str, Any], pre: Pre | None = None) -> di
     }
 
 
-POSS_UNKNOWN = re.compile(r"폐문|점유\s*관계\s*(는|은)?\s*(미상|알\s*수\s*없|불명)|점유\s*관계[^.]{0,20}(별도의?\s*확인|확인을\s*요)|만나지\s*못|만날\s*수\s*없")
+POSS_UNKNOWN = re.compile(
+    r"폐문|점유\s*관계\s*(는|은)?\s*(미상|알\s*수\s*없|불명)|점유\s*관계[^.]{0,20}(별도의?\s*확인|확인을\s*요)|만나지\s*못|만날\s*수\s*없"
+)
 
 
 # 명세서는 작성일이 있는 가장 최근 판(11/26 대표님 — 서울남부 2024타경128843: 유찰 뒤 받은 물건상세에 다음 회차 명세서가
@@ -464,7 +476,9 @@ def load_spec_info(cur: Any, item: dict[str, Any], pre: Pre | None = None) -> di
     kind = f"item_detail_{item.get('item_no') or 1}"
     if pre is not None:
         return dict(pre.specs.get((item["case_id"], kind)) or {})
-    row = cur.execute(SPEC_SQL.format(where="case_id = %s and doc_kind = %s"), (item["case_id"], kind)).fetchone()
+    row = cur.execute(
+        SPEC_SQL.format(where="case_id = %s and doc_kind = %s"), (item["case_id"], kind)
+    ).fetchone()
     return dict((row or {}).get("info") or {})
 
 
@@ -485,6 +499,7 @@ def load_spec(detail: dict[str, Any]) -> dict[str, Any] | None:
 
 # 법원 공개(법원경매정보 물건상세검색 안내, 11/27 확인): 현황조사서 · 감정평가서 매각기일 2주 전, 매각물건명세서 1주 전
 SR_POSTED_DAYS = 14
+
 
 def build_facts(
     item: dict[str, Any],
@@ -536,9 +551,14 @@ def _doc_facts(
 
 def rehab_resumed(events: list[dict[str, Any]]) -> bool:
     """회생 · 파산 문건 뒤에 속행 신청이나 입찰이 있었나(11/24 수원 2025타경57005 — 파산선고 뒤 속행 · 두 번 매각)."""
-    last = max((e["event_date"] for e in events if e["category"] == "회생·파산" and e["event_date"]), default=None)
+    last = max(
+        (e["event_date"] for e in events if e["category"] == "회생·파산" and e["event_date"]),
+        default=None,
+    )
     return bool(last) and any(
-        e["event_date"] and e["event_date"] > last and e["category"] in ("경매 속행 신청", "입찰 진행")
+        e["event_date"]
+        and e["event_date"] > last
+        and e["category"] in ("경매 속행 신청", "입찰 진행")
         for e in events
     )
 
@@ -547,7 +567,9 @@ def rehab_resumed(events: list[dict[str, Any]]) -> bool:
 _DOC_TENANT = re.compile(r"^\s*(?:주택|상가)?임차(권자|인)\s+([^\s(]+)")
 
 
-def doc_tenants(events: list[dict[str, Any]], known: list[str] | None = None) -> dict[str, Any] | None:
+def doc_tenants(
+    events: list[dict[str, Any]], known: list[str] | None = None
+) -> dict[str, Any] | None:
     """문건 · 송달에 이름이 나온 임차인 · 임차권자(가린 이름 기준) 가운데 임차인 표(known — 이름들)에 없는 사람. 없으면 None.
 
     문건 이름은 첫 글자만 보임(「이OO」) → 표 이름 첫 글자와 한 사람씩 짝지음(같은 성 두 사람이면 둘 다 있어야 짝).
@@ -624,7 +646,9 @@ _TABLES: dict[str, bool] = {}
 # 땅값 셈 재료 — 한 번 돌 동안만 기억(11/30). 분석 중 바뀌는 자료가 아님(실거래 · 다른 물건 감정가)
 _LAND_TRADES: dict[tuple[str, Any], list[Any]] = {}
 _LAND_COURT: dict[str, list[dict[str, Any]]] = {}
-UNIT_SQL = "select item_id, result, own_area, common_area, own_use, own_use_etc from core.building_units"
+UNIT_SQL = (
+    "select item_id, result, own_area, common_area, own_use, own_use_etc from core.building_units"
+)
 COMPLEX_SQL = "select pnu, names, unit_cnt, dong_cnt, max_floors from ref.complexes"
 
 
@@ -786,7 +810,13 @@ def analyze_item(
     # 「올라오면 정리해 드려요」는 정말 아직 안 올라왔을 때만. 못 받은 물건은 추천 「위험 없음」에서 뺌(tenants_missing)
     sr_due = bool(item.get("sale_date")) and (item["sale_date"] - today).days <= SR_POSTED_DAYS
     facts = build_facts(
-        item, events, tenants, has_sr or sr_due, over, case_tenants=case_tenants, case_names=case_names
+        item,
+        events,
+        tenants,
+        has_sr or sr_due,
+        over,
+        case_tenants=case_tenants,
+        case_names=case_names,
     )
     for k, v in (*af.items(), *pf.items()):
         facts.setdefault(k, v)
@@ -885,7 +915,10 @@ def analyze_item(
     if not tp and len(bases) > 1 and (tp := power_tenants(ts, bases[-1])):
         tp = {**tp, "multi_base": True}
     if tp:
-        facts["tenant_power"] = {**tp, "min_price_krw": item.get("min_price_krw")}  # 12/3: 보증금이 최저가보다 많은지
+        facts["tenant_power"] = {
+            **tp,
+            "min_price_krw": item.get("min_price_krw"),
+        }  # 12/3: 보증금이 최저가보다 많은지
     # 법원 유찰 횟수가 아니라 지금 최저가가 감정가에서 몇 번 내린 값인가(0077, 11/24)
     eff_failed = effective_failed(
         item["failed_count"], item["appraisal_krw"], item["min_price_krw"], item.get("price_round")
@@ -908,7 +941,9 @@ def analyze_item(
         min_rate=min_rate, review_p50=review_p50,
     )  # fmt: skip
     top = top_signal(sig)
-    cash_need, law_change, rules_used = _cash_plan(item, market, cash_tables, bldg, cash_rows, today)
+    cash_need, law_change, rules_used = _cash_plan(
+        item, market, cash_tables, bldg, cash_rows, today
+    )
     result = {
         "signals": [
             {
@@ -925,7 +960,9 @@ def analyze_item(
         "sale_rate": rates_from_view(view, item.get("appraisal_krw")),
         "market_view": view,
         # 시세 기준이면 법원 칸으로 옮기지 않음(그 법원 차이는 감정가 기준 낙찰가율의 차이)
-        "court_cell": {**court.value, "use_as_base": False} if court.value and view.get("tier") == 1 else court.value,
+        "court_cell": {**court.value, "use_as_base": False}
+        if court.value and view.get("tier") == 1
+        else court.value,
         "local_peers": peers.value,
         "new_item": new_item(eff_failed, app, market["price_krw"] if market else None).value,
         "market": market,
@@ -1074,7 +1111,9 @@ def load_cash_tables(conn: psycopg.Connection, today: date) -> dict[str, Any] | 
     return out
 
 
-def load_rule_rows(conn: psycopg.Connection, keys: tuple[str, ...]) -> tuple[RuleRows, dict[tuple[str, str], str]]:
+def load_rule_rows(
+    conn: psycopg.Connection, keys: tuple[str, ...]
+) -> tuple[RuleRows, dict[tuple[str, str], str]]:
     """기준표 줄 전부(시행일 · 값)와 줄마다 고친 시각 — 물건마다 잔금일로 고름(11/25)."""
     rows: RuleRows = {k: [] for k in keys}
     stamp: dict[tuple[str, str], str] = {}
@@ -1093,12 +1132,16 @@ RULE_STAMP: dict[tuple[str, str], str] = {}
 
 def rules_key(p: dict[str, Any]) -> str:
     """고른 줄(시행일 · 고친 시각) + 잔금 기간에 바뀌는 날 — 이게 달라지면 다시 분석."""
-    used = ",".join(f"{k}:{vf}:{RULE_STAMP.get((k, vf), '')}" for k, vf in sorted(p["used"].items()))
+    used = ",".join(
+        f"{k}:{vf}:{RULE_STAMP.get((k, vf), '')}" for k, vf in sorted(p["used"].items())
+    )
     after = p["after"]["from"].isoformat() if p.get("after") else ""
     return f"{used}|{after}"
 
 
-def _diff_line(keys: list[str], since: date, before: dict[str, int], after: dict[str, int], *, applied: bool) -> str | None:
+def _diff_line(
+    keys: list[str], since: date, before: dict[str, int], after: dict[str, int], *, applied: bool
+) -> str | None:
     """집 수(없음 · 1채 · 2채) 중 금액이 1만 원 넘게 달라지는 첫 경우로 한 줄 — 어느 경우도 안 달라지면 알리지 않음."""
     for h, who in (("0", ""), ("1", "1주택이면 "), ("2", "2주택 이상이면 ")):
         if h in before and h in after:
@@ -1109,8 +1152,12 @@ def _diff_line(keys: list[str], since: date, before: dict[str, int], after: dict
 
 
 def _cash_plan(
-    item: dict[str, Any], market: dict[str, Any] | None, today_tables: dict[str, Any] | None,
-    bldg: dict[str, Any] | None, rows: RuleRows | None, today: date,
+    item: dict[str, Any],
+    market: dict[str, Any] | None,
+    today_tables: dict[str, Any] | None,
+    bldg: dict[str, Any] | None,
+    rows: RuleRows | None,
+    today: date,
 ) -> tuple[dict[str, int] | None, dict[str, Any] | None, str | None]:
     """필요한 현금을 잔금일 기준표로. 잔금 기간에 바뀌는 줄이 있으면 두 번 셈해 금액이 다를 때만 알림(11/25)."""
     if not rows:
@@ -1134,7 +1181,9 @@ def _cash_plan(
 
 
 def _cash_need(
-    item: dict[str, Any], market: dict[str, Any] | None, tables: dict[str, Any] | None,
+    item: dict[str, Any],
+    market: dict[str, Any] | None,
+    tables: dict[str, Any] | None,
     bldg: dict[str, Any] | None = None,
 ) -> dict[str, int] | None:
     if not tables or not item.get("min_price_krw"):
@@ -1256,7 +1305,10 @@ def main() -> None:
 
 
 def _analyze(
-    a: argparse.Namespace, today: date, deadline: float | None = None, server_now: datetime | None = None
+    a: argparse.Namespace,
+    today: date,
+    deadline: float | None = None,
+    server_now: datetime | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     done = 0
@@ -1319,7 +1371,15 @@ def _analyze(
                     break
                 done += 1
                 if analyze_item(
-                    conn, item_id, sales, today, commercial_table, cash_tables, land_table, pre, cash_rows
+                    conn,
+                    item_id,
+                    sales,
+                    today,
+                    commercial_table,
+                    cash_tables,
+                    land_table,
+                    pre,
+                    cash_rows,
                 ):
                     job.count += 1
                 if pre is None or n % COMMIT_EVERY == COMMIT_EVERY - 1:
@@ -1327,7 +1387,9 @@ def _analyze(
             conn.commit()
         left = len(ids) - done
         # 서버는 다 끝낸 차례에만, 150초 넘게 남을 때(한 번에 300초까지라 — 추천 점수 걸리는 시간은 아직 안 잼)
-        picks = not a.item and (deadline is None or (left == 0 and done > 0 and time.monotonic() < deadline - 80))
+        picks = not a.item and (
+            deadline is None or (left == 0 and done > 0 and time.monotonic() < deadline - 80)
+        )
         if picks:  # 추천 점수를 미리 매겨 둠 — 홈은 읽기만(11/14). 여기서 탈이 나도 분석은 끝난 것
             try:
                 from aucs_workers.jobs.pick_scores import refresh
@@ -1345,7 +1407,14 @@ def _analyze(
             )  # fmt: skip
             conn.commit()
     print(f"분석 {job.count:,}건 (대상 {len(ids):,})")
-    return {"target": len(ids), "seen": done, "saved": job.count, "left": left, "sec": sec, "picks": picks}
+    return {
+        "target": len(ids),
+        "seen": done,
+        "saved": job.count,
+        "left": left,
+        "sec": sec,
+        "picks": picks,
+    }
 
 
 if __name__ == "__main__":

@@ -48,12 +48,20 @@ def test_hotspot_queues_instead_of_upload(monkeypatch: pytest.MonkeyPatch, tmp_p
 def test_hotspot_name_prefix_and_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
     for pc, unreadable in (("1", True), ("2", False), ("3", False)):
         monkeypatch.setenv("AUCS_PC", pc)
-        for name, want in (("AndroidHotspot0098", True), ("AndroidHotspot", True), ("HomeWifi", False), ("회사_5G", False), (None, unreadable)):
+        for name, want in (
+            ("AndroidHotspot0098", True),
+            ("AndroidHotspot", True),
+            ("HomeWifi", False),
+            ("회사_5G", False),
+            (None, unreadable),
+        ):
             _ssid(monkeypatch, name)
             assert kapa_queue.is_hotspot() is want, (pc, name)
 
 
-def test_flush_uploads_only_off_hotspot_and_makes_no_court_request(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+def test_flush_uploads_only_off_hotspot_and_makes_no_court_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
     from aucs_workers.collectors.polite import Polite
 
     monkeypatch.setattr(kapa_queue, "QUEUE", tmp_path / "q")
@@ -73,7 +81,9 @@ def test_flush_uploads_only_off_hotspot_and_makes_no_court_request(monkeypatch: 
     assert kapa_queue.flush(conn) == (0, 0) and calls == []  # 핫스팟이면 그대로 둠
     _ssid(monkeypatch, "HomeWifi")
     assert kapa_queue.flush(conn)[0] == 3
-    assert sorted(calls) == ["A-1", "서울-가", "서울-나"] and not list((tmp_path / "q").glob("*"))  # 올리고 지움
+    assert sorted(calls) == ["A-1", "서울-가", "서울-나"] and not list(
+        (tmp_path / "q").glob("*")
+    )  # 올리고 지움
 
 
 def test_route_keeps_captcha_images_and_blocks_fonts_and_ads() -> None:

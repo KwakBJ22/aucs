@@ -36,12 +36,21 @@ COURT_REST_SEC = 120.0
 # 12/27 대표님: 막히는 까닭은 늘 요청이 많아서 — 주소마다 1분 속도 단계(요청 사이 60 ÷ 단계 초). 기록된 막힘 8번의 직전 1분은
 #   모두 7~12번. 막히면 그날만 쉬고 한 단계 내림. SEED 는 단계 처음 값만 — 막힌 날은 DB 와 실제로 막힌 기록에서만.
 DEFAULT_LEVEL, MAX_LEVEL = 3, 3  # 12/31 대표님: 최대 4 → 3(회사 주소가 단계 4 첫날 막힘)
-BUSY_EXIT = 75  # 앞 차례가 도는 중이라 아무것도 안 하고 끝낸 수집기의 끝 코드(run-job.ps1 도 같은 값)
+BUSY_EXIT = (
+    75  # 앞 차례가 도는 중이라 아무것도 안 하고 끝낸 수집기의 끝 코드(run-job.ps1 도 같은 값)
+)
 SEED: dict[str, int] = {"222.117.242.156": 3, "125.178.70.62": 2}
 IP_KEEP_SEC = 600
 MIN_KEEP = 15  # 1분마다 요청 수를 최근 15분 남김(막혔을 때 직전 10분을 봄)
 BLOCK_LOG = "court_block_history.jsonl"  # 막힐 때마다 한 줄 — 답 원문 · 직전 10분 · 함께 돈 작업
-BLOCK_MSG = ("차단되었습니다", "차단 되었습니다", "비정상적인 접속", "비정상적인 접근", "해당 IP", "해당IP")
+BLOCK_MSG = (
+    "차단되었습니다",
+    "차단 되었습니다",
+    "비정상적인 접속",
+    "비정상적인 접근",
+    "해당 IP",
+    "해당IP",
+)
 # 12/22 대표님: 남는 시간 채우기(서류 보관 · 지난 명세서 · 전국 목록)는 PC 마다 하루 합 이 숫자까지만(법원 요청 수, 하루 장부로 셈) ·
 #   그날 막힌 적이 있으면 안 함 — 12/22 2번(집) 14:55 · 20:36 이 서류 보관을 직전 10분 매분 10번 쉬지 않고 하다 막혔음. 숫자는 여기 한 곳.
 EXTRA_DAY_MAX = 300
@@ -56,7 +65,9 @@ def pc_no() -> int:
     return {"docs": 2, "kapa": 3}.get(role, 1)  # 12/15 다른 창: AUCS_ROLE=kapa 도 3번
 
 
-SITE_DAY_MAX = {"court": 10000}  # 12/14: 하한과 같게(처음 2,500)  # 시작 한도(하루 요청 수, 모든 수집기 합) — 사건 하나에 6~7번
+SITE_DAY_MAX = {
+    "court": 10000
+}  # 12/14: 하한과 같게(처음 2,500)  # 시작 한도(하루 요청 수, 모든 수집기 합) — 사건 하나에 6~7번
 # 12/14 대표님: 막혔다고 한도를 크게 깎지 않음 — 하루 10,000번 아래로는 내리지 않음(12/13 하루에 6번 깎여 15,924 → 2,948)
 CAP_MIN, CAP_MAX = 10000, 20000
 # 11/18 대표님: 무사한 날 7일 → 3일마다 20% 올림(막힘은 요청 속도 탓이었음 — 간격은 그대로)
@@ -109,7 +120,14 @@ def roll(b: dict[str, Any], today: str, start_cap: int) -> dict[str, Any]:
         ok += 1
         if ok >= GROW_AFTER_DAYS:
             cap, ok = min(CAP_MAX, int(cap * GROW)), 0
-    return {"date": today, "count": 0, "hours": {}, "cap": min(CAP_MAX, cap), "ok_days": ok, "blocked": False}
+    return {
+        "date": today,
+        "count": 0,
+        "hours": {},
+        "cap": min(CAP_MAX, cap),
+        "ok_days": ok,
+        "blocked": False,
+    }
 
 
 def read_until(text: str) -> datetime | None:
@@ -193,11 +211,17 @@ def _locks() -> dict[str, str]:
     return out
 
 
-def record_block(site: str, why: str, what: str, status: Any, msg: str, extra: dict[str, Any] | None = None) -> None:
+def record_block(
+    site: str, why: str, what: str, status: Any, msg: str, extra: dict[str, Any] | None = None
+) -> None:
     """12/14: 막힐 때마다 logs/court_block_history.jsonl 에 한 줄 — 다음에 막히면 바로 원인을 셈.
     답 원문 · 이 PC · 단계 · 직전 10분 1분마다(단계 · 갈래별) · 그날 갈래별 · 이번 시간 수 · 함께 돈 작업."""
     try:
-        b = json.loads(_budget_file(site).read_text(encoding="utf-8")) if SITE_DAY_MAX.get(site) else {}
+        b = (
+            json.loads(_budget_file(site).read_text(encoding="utf-8"))
+            if SITE_DAY_MAX.get(site)
+            else {}
+        )
     except Exception:  # noqa: BLE001
         b = {}
     mins = dict(b.get("mins") or {})
@@ -215,7 +239,10 @@ def record_block(site: str, why: str, what: str, status: Any, msg: str, extra: d
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError:
         pass
-    print(f"   막힘 기록: {why} · {what} · 직전 1분마다 {row['per_min']} · 답 {row['msg'][:160]}", flush=True)
+    print(
+        f"   막힘 기록: {why} · {what} · 직전 1분마다 {row['per_min']} · 답 {row['msg'][:160]}",
+        flush=True,
+    )
 
 
 _IP: dict[str, Any] = {}  # 바깥 주소 기억(IP_KEEP_SEC)
@@ -247,7 +274,8 @@ def _pace_db(ip: str, day: str | None, stats: dict[str, Any] | None) -> tuple[in
     with connect() as conn:
         level, block = SEED.get(ip, DEFAULT_LEVEL), None
         conn.execute(
-            "insert into ops.addr_pace (ip, level, last_block_date) values (%s, %s, %s) on conflict do nothing", (ip, level, block)
+            "insert into ops.addr_pace (ip, level, last_block_date) values (%s, %s, %s) on conflict do nothing",
+            (ip, level, block),
         )
         row = conn.execute(
             """update ops.addr_pace set updated_at = now(),
@@ -260,7 +288,9 @@ def _pace_db(ip: str, day: str | None, stats: dict[str, Any] | None) -> tuple[in
     return int(row[0]), row[1]
 
 
-def pace(ip: str | None = None, day: str | None = None, stats: dict[str, Any] | None = None) -> tuple[int, date | None]:
+def pace(
+    ip: str | None = None, day: str | None = None, stats: dict[str, Any] | None = None
+) -> tuple[int, date | None]:
     """그 주소(기본: 지금 주소)의 (단계, 마지막 막힌 날)."""
     own = ip is None
     ip = ip or current_ip()
@@ -297,7 +327,9 @@ def mark_address_block(what: str) -> None:
     level, block = pace()
     today = now_kst().date()
     LOGS.mkdir(exist_ok=True)
-    _block_file("court").write_text(f"{now_kst():%Y-%m-%d %H:%M} {what}\nip {ip}\n", encoding="utf-8")
+    _block_file("court").write_text(
+        f"{now_kst():%Y-%m-%d %H:%M} {what}\nip {ip}\n", encoding="utf-8"
+    )
     if block != today:
         level = max(1, level - 1)
     f, known = _pace_file()
@@ -398,7 +430,9 @@ def solo(name: str, main: Callable[[], None]) -> None:
 
 def _count(b: dict[str, Any], ip: str, level: int, at: datetime) -> dict[str, Any]:
     """주소마다 그날 셈: 요청 수 · 1분 최대 · 그 속도가 이어진 가장 긴 분 · 그날 가장 높던 단계."""
-    a = b.setdefault("addr", {}).setdefault(ip, {"n": 0, "peak": 0, "run": 0, "lv": level, "blocks": 0})
+    a = b.setdefault("addr", {}).setdefault(
+        ip, {"n": 0, "peak": 0, "run": 0, "lv": level, "blocks": 0}
+    )
     minute = at.hour * 60 + at.minute
     if a.get("min") != minute:
         a["min"], a["min_n"] = minute, 0
@@ -499,7 +533,9 @@ class Polite:
             b["hours"][hh] = b["hours"].get(hh, 0) + 1
             by = b.setdefault("by", {})  # 11/23: 단계별 요청 수(날마다 history 에 남음)
             by[STEP] = by.get(STEP, 0) + 1
-            kinds = b.setdefault("kinds", {})  # 12/14: 그날 갈래별(목록 · 물건상세 · 서류 · 감정평가서)
+            kinds = b.setdefault(
+                "kinds", {}
+            )  # 12/14: 그날 갈래별(목록 · 물건상세 · 서류 · 감정평가서)
             kinds[kind] = kinds.get(kind, 0) + 1
             mins = b.setdefault("mins", {})  # 12/14: 1분마다 단계 · 갈래별 — 최근 MIN_KEEP 분
             mm = mins.setdefault(f"{at:%H:%M}", {})
@@ -572,7 +608,9 @@ class Polite:
             self._last = time.monotonic()
             self.count += 1
             msg = str(res.get("msg") or "")
-            blocked_msg = any(m in msg for m in BLOCK_MSG)  # 12/13: 막힘 답이 status 200 으로 와 ok 로 보일 수 있음
+            blocked_msg = any(
+                m in msg for m in BLOCK_MSG
+            )  # 12/13: 막힘 답이 status 200 으로 와 ok 로 보일 수 있음
             if res.get("ok") and not blocked_msg:
                 return res
             if blocked_msg or "비정상" in msg:  # 「비정상 IP」 — 다시 시도하지 않고 바로 멈춤
@@ -580,8 +618,14 @@ class Polite:
             self._sleep(3.0 * (attempt + 1))
         if self.site:
             msg = str(res.get("msg") or "")
-            why = "법원 차단 답" if any(m in msg for m in BLOCK_MSG) or "비정상" in msg else f"응답 이상 {RETRIES}번"
-            record_block(self.site, why, what, res.get("status"), msg or str(res)[:600], {"kind": kind})
+            why = (
+                "법원 차단 답"
+                if any(m in msg for m in BLOCK_MSG) or "비정상" in msg
+                else f"응답 이상 {RETRIES}번"
+            )
+            record_block(
+                self.site, why, what, res.get("status"), msg or str(res)[:600], {"kind": kind}
+            )
             day_count = self._shrink()
             LOGS.mkdir(exist_ok=True)
             bf = _block_file(self.site)

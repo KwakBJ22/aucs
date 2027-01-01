@@ -15,13 +15,20 @@ from aucs_workers.db import connect
 CLEAN_DAYS, KEEP_DAYS = 3, 7
 
 
-def next_level(level: int, clean: int, block: date | None, days: dict[str, Any], today: date) -> tuple[int, int, dict[str, Any]]:
+def next_level(
+    level: int, clean: int, block: date | None, days: dict[str, Any], today: date
+) -> tuple[int, int, dict[str, Any]]:
     """(단계, 무사한 날, days) — 어제 하루를 한 번만 셈(days[어제]["counted"]). 순수 함수."""
     y = (today - timedelta(days=1)).isoformat()
     day = dict(days.get(y) or {})
     old = (today - timedelta(days=KEEP_DAYS)).isoformat()
     days = {k: v for k, v in days.items() if k >= old}
-    if not day.get("n") or day.get("counted") or day.get("blocks") or block == today - timedelta(days=1):
+    if (
+        not day.get("n")
+        or day.get("counted")
+        or day.get("blocks")
+        or block == today - timedelta(days=1)
+    ):
         return level, clean, days
     days[y] = {**day, "counted": True}
     clean += 1
@@ -34,7 +41,9 @@ def raise_levels(today: date | None = None) -> None:
     """아침 묶음 시작 때 주소마다."""
     with connect() as conn:
         today = today or conn.execute("select current_date").fetchone()[0]  # type: ignore[index]
-        rows = conn.execute("select ip, level, clean_days, last_block_date, days from ops.addr_pace").fetchall()
+        rows = conn.execute(
+            "select ip, level, clean_days, last_block_date, days from ops.addr_pace"
+        ).fetchall()
         for ip, level, clean, block, days in rows:
             up, clean, days = next_level(level, clean, block, days, today)
             conn.execute(
@@ -65,9 +74,15 @@ def report_lines(conn: psycopg.Connection[Any], day: date) -> list[str]:
     if conn.execute("select to_regclass('ops.addr_pace')").fetchone() == (None,):
         return ["주소 단계 표가 아직 없음(이주 0106 적용 전)"]
     out = []
-    for ip, level, block, days in conn.execute("select ip, level, last_block_date, days from ops.addr_pace order by ip").fetchall():
+    for ip, level, block, days in conn.execute(
+        "select ip, level, last_block_date, days from ops.addr_pace order by ip"
+    ).fetchall():
         d = dict(days.get(day.isoformat()) or {})
         out.append(line(ip, level, block, d))
         if over(d):
-            tell_admins(conn, f"addr_over:{ip}:{day}", f"{ip} {day:%m/%d} 1분 최대 {d['peak']}번 — 단계 {d['lv']} 를 넘음")
+            tell_admins(
+                conn,
+                f"addr_over:{ip}:{day}",
+                f"{ip} {day:%m/%d} 1분 최대 {d['peak']}번 — 단계 {d['lv']} 를 넘음",
+            )
     return out or ["기록 없음"]

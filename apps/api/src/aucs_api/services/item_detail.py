@@ -74,6 +74,7 @@ def _pnu(region_code: str | None, lot_no: str | None) -> str | None:
     plat, bun, ji = p
     return f"{region_code}{'2' if plat == '1' else '1'}{bun}{ji}"
 
+
 def build_detail(
     r: dict[str, Any],
     rounds: list[dict[str, Any]],
@@ -231,7 +232,8 @@ def build_detail(
 _CASE = "(select case_id from core.items where item_id = %s)"
 # 11/25 대표님: 진행 중인 사건은 이름을 그대로(다른 업체·법원과 같음), 끝난 사건(모든 물건 매각기일 + 30일)만 가림
 _ENDED = (
-    "not exists (select 1 from core.items j where j.case_id = " + _CASE
+    "not exists (select 1 from core.items j where j.case_id = "
+    + _CASE
     + " and (j.sale_date is null or j.sale_date >= current_date - 30))"
 )
 
@@ -253,7 +255,11 @@ def _spec_pledge_kind(text: str) -> str:
 
 # 법원 물건상세 기일 목록(gdsDspslDxdyLst)의 결과 코드 — 11/26 같은 날 기일내역 글과 맞대어 확인
 # (매각 001 · 최고가매각허가결정 003 · 최고가매각불허가결정 005 · 최고가매각허가취소결정 017 · 대금지급기한 미납 010)
-_AFTER_SALE = {("02", "005"): "매각불허가", ("02", "017"): "매각허가 취소", ("03", "010"): "대금 미납"}
+_AFTER_SALE = {
+    ("02", "005"): "매각불허가",
+    ("02", "017"): "매각허가 취소",
+    ("03", "010"): "대금 미납",
+}
 
 
 def past_sales(payload: dict[str, Any], rounds: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -425,8 +431,14 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
                 f" from raw.court_doc_raw where case_id = {_CASE} "
                 "and doc_kind = %s and jsonb_typeof(payload->'dma_result') = 'object' and payload->'dma_result' <> jsonb_build_object()"
                 " order by fetched_at desc limit 1",
-                (item_id, f"item_detail_{item_no}", item_id, f"item_detail_{item_no}",
-                 item_id, f"item_detail_{item_no}"),
+                (
+                    item_id,
+                    f"item_detail_{item_no}",
+                    item_id,
+                    f"item_detail_{item_no}",
+                    item_id,
+                    f"item_detail_{item_no}",
+                ),
             )
             q_apr = c.execute(
                 f"""select distinct on (doc_kind) doc_kind, payload from raw.court_doc_raw where case_id = {_CASE}
@@ -557,7 +569,9 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         sch = q_sch.fetchall()
         kapts = q_kapt.fetchall()
     spec, spec_at = (
-        (spec_sheet(sp["spec_payload"], hide=ended), sp["spec_at"]) if sp and sp.get("spec_payload") else (None, None)
+        (spec_sheet(sp["spec_payload"], hide=ended), sp["spec_at"])
+        if sp and sp.get("spec_payload")
+        else (None, None)
     )
     if spec_at:
         doc_times["spec_sheet"] = spec_at
@@ -600,12 +614,16 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
     out["stations"] = walk_stations(stations)
     p = parse_jibun(r.get("lot_no"))
     lot = lot_key(*p) if p else None
-    kapt = max((k for k in kapts if k["jibun_key"] == lot), key=lambda k: k["units"] or 0, default=None)
+    kapt = max(
+        (k for k in kapts if k["jibun_key"] == lot), key=lambda k: k["units"] or 0, default=None
+    )
     if kapt:  # 한 필지에 단지가 여럿이면 세대가 많은 것
         for q in out["questions"]:
             if q["key"] == "buy":
-                q["body"]["building"] = {**(q["body"].get("building") or {}),  # 건폐율 줄(add_ratio)은 지킴
-                                         **(building_lines(r.get("building"), kapt) or {})}
+                q["body"]["building"] = {
+                    **(q["body"].get("building") or {}),  # 건폐율 줄(add_ratio)은 지킴
+                    **(building_lines(r.get("building"), kapt) or {}),
+                }
     out["schools"] = walk_schools(sch) if _HOME.search(r.get("usage_name") or "") else []
     by_hub: dict[str, dict[str, Any]] = {}
     for h in hubs:  # 환승역은 노선마다 한 줄 → 이름으로 하나
@@ -621,7 +639,8 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         inside_zone(r.get("redev"), r.get("plan_zone")),
     ).value
     out["appraisal"] = appraisal_section(
-        sp["payload"] if sp else None, apr,
+        sp["payload"] if sp else None,
+        apr,
         # 11/25 대표님: 끝난 사건(매각 + 30일)은 감정평가서 원본을 보이지 않음 — 업계 공동 선언 · 약관 제6조의2
         None if ended else pdf_url(pdf["path"] if pdf else None),
     )
@@ -719,6 +738,7 @@ def photos(item_id: str) -> list[str]:
             (item_id,),
         ).fetchall()
     return [u for r in rows if (u := photo_url(r["path"]))]
+
 
 def add_ratio(out: dict[str, Any], r: dict[str, Any]) -> None:
     """땅 · 단독 · 근린 등만: 「무엇을 사나」 건물 줄에 건폐율 · 용적률(표제부, 11/21)."""

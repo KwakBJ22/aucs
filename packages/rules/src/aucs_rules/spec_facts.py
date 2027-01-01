@@ -104,7 +104,9 @@ _N_SENIOR = re.compile(
 _N_PLEDGE_KIND = re.compile(r"확약|포기\s*조건\s*매각|포기서|조건\s*으로\s*매각")
 # 보증기관 말고 확약을 내는 쪽(11/25 수원 2025타경58164 「신청채권자로부터 … 대항력은 포기하며 … 말소해 주겠다는 확약서」)
 _N_PLEDGER = re.compile(r"임차인|임차권자|신청채권자|채권자")
-_N_WAIVE_SALE = re.compile(r"대항력\s*포기\s*조건")  # 「특별매각조건(대항력포기조건)」 · 「대항력 포기조건 매각」
+_N_WAIVE_SALE = re.compile(
+    r"대항력\s*포기\s*조건"
+)  # 「특별매각조건(대항력포기조건)」 · 「대항력 포기조건 매각」
 
 
 def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -131,7 +133,9 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
         out["lien_reported"] = True
     if _N_SUP.search(text) and not _N_SUP_NO.search(text):
         out["statutory_superficies"] = True
-    if any(not _N_FARM_NO.match(text, m.end()) for m in _N_FARM.finditer(text)):  # 부정이 안 붙은 말이 하나라도
+    if any(
+        not _N_FARM_NO.match(text, m.end()) for m in _N_FARM.finditer(text)
+    ):  # 부정이 안 붙은 말이 하나라도
         out["farmland_permit"] = True
     if _N_RESALE.search(text):
         out["resale"] = True

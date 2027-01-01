@@ -41,7 +41,15 @@ def segments(pages: dict[int, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     for p in sorted(pages):
         for s in pages[p]:
             rect = s.get("rect") or [{}]
-            out.append({"p": p, "x": rect[0].get("left"), "y": rect[0].get("top"), "r": rect[-1].get("right"), "t": s.get("text")})
+            out.append(
+                {
+                    "p": p,
+                    "x": rect[0].get("left"),
+                    "y": rect[0].get("top"),
+                    "r": rect[-1].get("right"),
+                    "t": s.get("text"),
+                }
+            )
     return out
 
 
@@ -63,7 +71,9 @@ def one(browser: Any, page: Any, court: str, case_no: str, seq: int) -> list[str
     out.append(f"  ① status {res.get('status')} · scsYn {info.get('scsYn')} · {res.get('msg')}")
     if not info.get("encParam"):
         return out
-    pd = base64.b64encode(json.dumps({"encParam": info["encParam"], "pspSid": "NA", "pspTkn": "NA"}).encode()).decode()
+    pd = base64.b64encode(
+        json.dumps({"encParam": info["encParam"], "pspSid": "NA", "pspTkn": "NA"}).encode()
+    ).decode()
     pages: dict[int, list[dict[str, Any]]] = {}
     meta: dict[str, Any] = {}
 
@@ -83,7 +93,9 @@ def one(browser: Any, page: Any, court: str, case_no: str, seq: int) -> list[str
                 pages[int(u.rsplit("/", 1)[1])] = json.loads(r.body())
             elif u.endswith("/document"):
                 raw = r.body().decode("utf-8", "replace")
-                meta["layout"] = len(json.JSONDecoder().raw_decode(raw[raw.find("{"):])[0].get("layout") or [])
+                meta["layout"] = len(
+                    json.JSONDecoder().raw_decode(raw[raw.find("{") :])[0].get("layout") or []
+                )
         except Exception as e:  # noqa: BLE001
             out.append(f"  읽기 실패 {u.rsplit('/', 2)[-2:]} {type(e).__name__}")
 
@@ -99,7 +111,9 @@ def one(browser: Any, page: Any, court: str, case_no: str, seq: int) -> list[str
         for fr in v.frames:
             if "pvo." in fr.url:
                 for _ in range(meta["layout"] * 3):
-                    fr.evaluate("window.scrollBy(0, 1500); document.querySelectorAll('*').forEach(e=>{if(e.scrollHeight>e.clientHeight+50){e.scrollTop+=1500}})")
+                    fr.evaluate(
+                        "window.scrollBy(0, 1500); document.querySelectorAll('*').forEach(e=>{if(e.scrollHeight>e.clientHeight+50){e.scrollTop+=1500}})"
+                    )
                     v.wait_for_timeout(400)
     # 11/27: 원본 PDF 를 받는 주소 찾기 — 뷰어 틀(pvo) 안에서 몇 주소를 물어 봄(법원경매정보 한도와 따로)
     sid, tok = meta.get("sid"), meta.get("tok")

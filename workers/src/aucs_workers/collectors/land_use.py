@@ -39,7 +39,9 @@ class ApiError(Exception):
     pass
 
 
-def fetch(client: httpx.Client, key: str, domain: str, pnu: str) -> tuple[list[dict[str, Any]], str]:
+def fetch(
+    client: httpx.Client, key: str, domain: str, pnu: str
+) -> tuple[list[dict[str, Any]], str]:
     """한 필지의 지역 · 지구 목록(줄인 꼴)과 응답 원문 앞부분."""
     out: list[dict[str, Any]] = []
     page, text = 1, ""
@@ -96,7 +98,9 @@ def main() -> None:
                     uses, text = fetch(client, key, domain, pnu)
                 except (ApiError, httpx.HTTPError) as e:
                     conn.commit()
-                    print(f"\n[멈춤] {pnu}: {e}\n  키 · 하루 한도를 확인하세요. 받은 데까지 저장했어요.")
+                    print(
+                        f"\n[멈춤] {pnu}: {e}\n  키 · 하루 한도를 확인하세요. 받은 데까지 저장했어요."
+                    )
                     raise SystemExit(1) from e
                 if a.probe:
                     print(f"--- pnu {pnu}\n" + text[:1500].replace(key, "***"))

@@ -88,7 +88,9 @@ def land_value(
         and t.land_m2 > 0 and t.floor_area_m2 > 0 and t.price_krw > 0
     ]  # fmt: skip
     if build_year is not None:
-        near = [t for t in live if t.build_year is not None and abs(t.build_year - build_year) <= 10]
+        near = [
+            t for t in live if t.build_year is not None and abs(t.build_year - build_year) <= 10
+        ]
         if len(near) >= need:
             live = near
     units = []

@@ -28,7 +28,9 @@ from aucs_workers.jobs.runlog import run
 
 # 글자 인식으로 읽은 회사 이름은 틀릴 수 있어(12/20 첫 30건: 「지감정평가법인」 · 「65감정평가사사무소」) 꼴이 바르고
 # 앞 쪽에 두 번 넘게 나온 것만 씀 — 손님 화면에 회사 이름으로 나감(틀린 정보는 안 주는 것만 못함)
-_OK_FIRM = re.compile(r"(\(주\))?[가-힣]{2,10}(감정평가법인|감정평가사사무소|감정평가사무소)(\(주\))?")
+_OK_FIRM = re.compile(
+    r"(\(주\))?[가-힣]{2,10}(감정평가법인|감정평가사사무소|감정평가사무소)(\(주\))?"
+)
 
 
 def sure_firm(name: str | None, head: str) -> str | None:
@@ -118,7 +120,9 @@ def recheck() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=float, default=40)
-    ap.add_argument("--recheck", action="store_true", help="이미 글자 인식한 줄의 회사 이름을 다시 거름(12/20)")
+    ap.add_argument(
+        "--recheck", action="store_true", help="이미 글자 인식한 줄의 회사 이름을 다시 거름(12/20)"
+    )
     a = ap.parse_args()
     if a.recheck:
         recheck()
@@ -167,10 +171,15 @@ def main() -> None:
                 conn.commit()
                 job.count += 1
                 firms += bool(data["firm"])
-                print(f"   {case_id} {data['firm'] or '회사 이름 못 찾음'} · 요항 {len(data['points'])}칸")
+                print(
+                    f"   {case_id} {data['firm'] or '회사 이름 못 찾음'} · 요항 {len(data['points'])}칸"
+                )
             conn.execute(
                 "update ops.job_runs set message = %s where run_id = %s",
-                (f"읽음 {job.count:,} · 회사 찾음 {firms:,} · 남음 {len(rows) - job.count:,}", job.run_id),
+                (
+                    f"읽음 {job.count:,} · 회사 찾음 {firms:,} · 남음 {len(rows) - job.count:,}",
+                    job.run_id,
+                ),
             )
             conn.commit()
 

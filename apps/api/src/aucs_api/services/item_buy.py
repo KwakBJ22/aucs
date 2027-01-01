@@ -17,7 +17,9 @@ def kapt_line(k: dict[str, Any] | None) -> dict[str, Any] | None:
     return {"text": text, "tight": per is not None and per < PARKING_TIGHT} if text else None
 
 
-def building_lines(b: dict[str, Any] | None, kapt: dict[str, Any] | None = None) -> dict[str, Any] | None:
+def building_lines(
+    b: dict[str, Any] | None, kapt: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
     """건축물대장 요약 → 화면 줄(값만, 같은 설명 되풀이 없이). 못 받았으면 None.
     kapt(11/30): K-apt 단지 주차 · 난방 · 복도/계단 한 줄 — 있으면 표제부 「주차 N대」는 뺌(같은 것 두 번)."""
     k = kapt_line(kapt)

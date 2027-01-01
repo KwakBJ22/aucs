@@ -22,11 +22,23 @@ def test_guarantor_merged_into_tenant() -> None:
     ts = [Tenant(move_in_date=r["move_in_date"], claim_date=r["claim_date"], deposit_krw=r["deposit_krw"],
                  has_lease_registration=r["has_lease_registration"]) for r in out]  # fmt: skip
     tp = power_tenants(ts, date(2023, 1, 1))
-    assert tp == {"n": 1, "deposit_krw": 148_000_000, "unclaimed": False, "lease_known": True, "unknown_n": 0}
+    assert tp == {
+        "n": 1,
+        "deposit_krw": 148_000_000,
+        "unclaimed": False,
+        "lease_known": True,
+        "unknown_n": 0,
+    }
 
 
 def test_guarantor_alone_kept() -> None:
-    rows = [{"name_raw": "시보증공사(윤소연)", "move_in_date": date(2021, 8, 6), "deposit_krw": 270_000_000}]
+    rows = [
+        {
+            "name_raw": "시보증공사(윤소연)",
+            "move_in_date": date(2021, 8, 6),
+            "deposit_krw": 270_000_000,
+        }
+    ]
     assert merge_guarantor(rows) == rows
 
 
@@ -40,7 +52,11 @@ def test_split_names_both_look_like_guarantor() -> None:
          "deposit_krw": 125_000_000, "has_lease_registration": False},
     ]  # fmt: skip
     out = merge_guarantor(rows)
-    assert len(out) == 1 and out[0]["claim_date"] == date(2025, 8, 22) and out[0]["has_lease_registration"]
+    assert (
+        len(out) == 1
+        and out[0]["claim_date"] == date(2025, 8, 22)
+        and out[0]["has_lease_registration"]
+    )
 
 
 def test_different_people_same_deposit_not_merged() -> None:
@@ -62,10 +78,19 @@ def test_lh_jeonse_rental_one_tenancy() -> None:
     d = date(2023, 3, 30)
     rows = [
         {"name_raw": "김기정", "move_in_date": d, "claim_date": None, "deposit_krw": 126_000_000},
-        {"name_raw": "한국토지주택공사", "move_in_date": d, "claim_date": date(2025, 2, 17), "deposit_krw": 126_000_000},
+        {
+            "name_raw": "한국토지주택공사",
+            "move_in_date": d,
+            "claim_date": date(2025, 2, 17),
+            "deposit_krw": 126_000_000,
+        },
     ]
     out = merge_guarantor(rows)
-    assert len(out) == 1 and out[0]["name_raw"] == "김기정" and out[0]["claim_date"] == date(2025, 2, 17)
+    assert (
+        len(out) == 1
+        and out[0]["name_raw"] == "김기정"
+        and out[0]["claim_date"] == date(2025, 2, 17)
+    )
 
 
 def test_guarantor_part_of_deposit_and_bank() -> None:
@@ -77,16 +102,30 @@ def test_guarantor_part_of_deposit_and_bank() -> None:
          "deposit_krw": 250_000_000},
     ]  # fmt: skip
     out = merge_guarantor(rows)
-    assert len(out) == 1 and out[0]["deposit_krw"] == 270_000_000 and out[0]["claim_date"] == date(2026, 2, 20)
+    assert (
+        len(out) == 1
+        and out[0]["deposit_krw"] == 270_000_000
+        and out[0]["claim_date"] == date(2026, 2, 20)
+    )
     # 수원 2025타경51419: 전세대출 은행이 넘겨받은 같은 2.1억
     rows = [
         {"name_raw": "김형원", "move_in_date": d, "deposit_krw": 210_000_000},
-        {"name_raw": "주식회사우리은행", "move_in_date": d, "deposit_krw": 210_000_000, "claim_date": date(2025, 3, 11)},
+        {
+            "name_raw": "주식회사우리은행",
+            "move_in_date": d,
+            "deposit_krw": 210_000_000,
+            "claim_date": date(2025, 3, 11),
+        },
     ]
     assert len(merge_guarantor(rows)) == 1
     # 확정일자가 다르면 다른 임대차(묶지 않음)
     rows = [
         {"name_raw": "박용운", "move_in_date": d, "fixed_date": f, "deposit_krw": 270_000_000},
-        {"name_raw": "한국주택금융공사", "move_in_date": d, "fixed_date": date(2023, 1, 1), "deposit_krw": 250_000_000},
+        {
+            "name_raw": "한국주택금융공사",
+            "move_in_date": d,
+            "fixed_date": date(2023, 1, 1),
+            "deposit_krw": 250_000_000,
+        },
     ]
     assert len(merge_guarantor(rows)) == 2

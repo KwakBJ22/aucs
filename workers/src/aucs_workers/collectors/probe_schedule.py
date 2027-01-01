@@ -31,9 +31,13 @@ def main() -> None:
                 res = dict(page.evaluate(JS_POST, ["/pgj/pgj15A/selectCsDtlDxdyDts.on", body]))
                 rows = (res.get("data") or {}).get("dlt_dxdyDtsLst") or []
                 sold = [r for r in rows if str(r.get("dxdyRslt") or "").startswith("매각")]
-                out.append(f"{court} {case_no}: ok {res.get('ok')} · status {res.get('status')} · 기일 {len(rows)}줄 · 매각 {len(sold)}줄 · {str(res.get('msg') or '')[:80]}")
+                out.append(
+                    f"{court} {case_no}: ok {res.get('ok')} · status {res.get('status')} · 기일 {len(rows)}줄 · 매각 {len(sold)}줄 · {str(res.get('msg') or '')[:80]}"
+                )
                 for r in rows:
-                    out.append(f"   {r.get('dxdyTime')} {r.get('auctnDxdyKndNm')} 물건{r.get('dspslGdsSeq')} 최저 {r.get('tsLwsDspslPrc')} → {str(r.get('dxdyRslt') or '').replace('<br />', ' ')}")
+                    out.append(
+                        f"   {r.get('dxdyTime')} {r.get('auctnDxdyKndNm')} 물건{r.get('dspslGdsSeq')} 최저 {r.get('tsLwsDspslPrc')} → {str(r.get('dxdyRslt') or '').replace('<br />', ' ')}"
+                    )
             except Exception as e:  # noqa: BLE001
                 out.append(f"{court} {case_no} 실패 {type(e).__name__}: {str(e)[:200]}")
             page.wait_for_timeout(6000)

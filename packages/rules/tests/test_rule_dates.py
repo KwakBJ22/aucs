@@ -44,7 +44,10 @@ def test_missing_table():
 
 
 def test_line_only_when_amount_changes():
-    assert change_line(["acquisition_tax"], date(2027, 1, 1), 100_000_000, 100_005_000, applied=False) is None
+    assert (
+        change_line(["acquisition_tax"], date(2027, 1, 1), 100_000_000, 100_005_000, applied=False)
+        is None
+    )
     s = change_line(["acquisition_tax"], date(2027, 1, 1), 100_000_000, 103_000_000, applied=False)
     assert s == "1월 1일부터 취득세 기준이 바뀌어요 · 잔금을 그날부터 내면 300만 원 더 들어요"
 
@@ -52,9 +55,17 @@ def test_line_only_when_amount_changes():
 def test_basic_rate_from_table():
     from aucs_rules.calc import acquisition_tax
 
-    t = {"basic": [[600_000_000, 2.0], [None, 3.0]], "heavy": {"other": {}}, "edu_rate_of_basic": 10,
-         "edu_heavy": 0.4, "farm_over85": {"basic": 0.2}}
+    t = {
+        "basic": [[600_000_000, 2.0], [None, 3.0]],
+        "heavy": {"other": {}},
+        "edu_rate_of_basic": 10,
+        "edu_heavy": 0.4,
+        "farm_over85": {"basic": 0.2},
+    }
     v = acquisition_tax(400_000_000, homes_after=1, cls="metro", area_m2=59, table=t).value
     assert v["rate"] == 2.0
     t["basic"] = [[600_000_000, 1.0], [900_000_000, "formula"], [None, 3.0]]
-    assert acquisition_tax(750_000_000, homes_after=1, cls="metro", area_m2=59, table=t).value["rate"] == 2.0
+    assert (
+        acquisition_tax(750_000_000, homes_after=1, cls="metro", area_m2=59, table=t).value["rate"]
+        == 2.0
+    )

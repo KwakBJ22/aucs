@@ -49,9 +49,13 @@ def power_tenants(tenants: list[Tenant], base_date: date | None) -> dict[str, An
         "deposit_krw": sum(deps) if deps else None,
         # 11/27: 보증금을 모르는 세대(가족 · 동거인일 때가 많음)는 「배당요구 없어 떠안음」의 근거가 아님
         # (수원 2025타경51173: 보증공사가 배당요구한 1.48억인데 보증금 없는 다른 세대 때문에 「배당요구가 없어」로 떴음)
-        "unclaimed": any(t.claim_date is None and not t.has_lease_registration and t.deposit_krw for t in power),
+        "unclaimed": any(
+            t.claim_date is None and not t.has_lease_registration and t.deposit_krw for t in power
+        ),
         # 보증금 · 확정일자 · 배당요구가 다 없는 세대는 소유자 가족 · 무상 거주일 때가 많음 → 「확인」으로만(11/25 표본)
-        "lease_known": any(t.deposit_krw or t.fixed_date or t.claim_date or t.has_lease_registration for t in power),
+        "lease_known": any(
+            t.deposit_krw or t.fixed_date or t.claim_date or t.has_lease_registration for t in power
+        ),
         # 12/3(부천 2025타경33015): 보증금을 모르는 세대 수 — 아는 금액만 더해 「보증금 7,900만」이 전부처럼 보였음
         "unknown_n": sum(1 for t in power if not t.deposit_krw),
     }
@@ -59,7 +63,10 @@ def power_tenants(tenants: list[Tenant], base_date: date | None) -> dict[str, An
 
 # 11/30: 한국토지주택공사(LH 전세임대 — LH 가 계약자, 입주자가 사는 사람) · 은행(전세대출 은행이 보증금 반환채권을
 # 넘겨받음 — 수원 2025타경51419 우리은행) 도 같은 임대차 두 줄
-GUARANTOR = re.compile(r"보증공사|보증보험|주택금융|도시보증|주택도|토지주택공사|은행|에스지아이|SGI|HUG|\(임차인", re.I)
+GUARANTOR = re.compile(
+    r"보증공사|보증보험|주택금융|도시보증|주택도|토지주택공사|은행|에스지아이|SGI|HUG|\(임차인",
+    re.I,
+)
 
 
 def _part_of(a: dict[str, Any], b: dict[str, Any]) -> bool:
@@ -97,9 +104,13 @@ def merge_guarantor(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if twin is None:
             out.append(dict(r))
             continue
-        if GUARANTOR.search(twin.get("name_raw") or "") and not GUARANTOR.search(r.get("name_raw") or ""):
+        if GUARANTOR.search(twin.get("name_raw") or "") and not GUARANTOR.search(
+            r.get("name_raw") or ""
+        ):
             twin["name_raw"] = r.get("name_raw")  # 남는 이름은 원래 임차인 쪽
-        twin["deposit_krw"] = max(twin.get("deposit_krw") or 0, r["deposit_krw"])  # 보증기관 몫이 일부면 원래 보증금
+        twin["deposit_krw"] = max(
+            twin.get("deposit_krw") or 0, r["deposit_krw"]
+        )  # 보증기관 몫이 일부면 원래 보증금
         for k in ("move_in_date", "fixed_date", "claim_date", "monthly_rent_krw"):
             if twin.get(k) is None and r.get(k) is not None:
                 twin[k] = r[k]

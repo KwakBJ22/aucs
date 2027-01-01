@@ -105,7 +105,9 @@ def ledger(day: date) -> dict[str, Any] | None:
     except Exception:  # noqa: BLE001
         pass
     try:
-        for line in (LOGS / "court_budget_history.jsonl").read_text(encoding="utf-8").splitlines()[::-1]:
+        for line in (
+            (LOGS / "court_budget_history.jsonl").read_text(encoding="utf-8").splitlines()[::-1]
+        ):
             try:
                 b = json.loads(line)
             except Exception:  # noqa: BLE001
@@ -154,7 +156,9 @@ def ocr_line(cur: Any, day: date) -> str:
     """12/25: 감정평가서 글자 인식 — 지금 남은 수와 그날 읽은 수."""
     from aucs_workers.jobs.appraisal_reread import TARGETS_SQL
 
-    left = cur.execute(f"select count(*) as n from ({TARGETS_SQL}) x", (datetime.now(KST).date(),)).fetchone()
+    left = cur.execute(
+        f"select count(*) as n from ({TARGETS_SQL}) x", (datetime.now(KST).date(),)
+    ).fetchone()
     read = cur.execute(
         "select coalesce(sum(item_count), 0) as n from ops.job_runs where job_id = 'appraisal_reread'"
         " and (started_at at time zone 'Asia/Seoul')::date = %s",
@@ -192,7 +196,10 @@ def got_lines(g: dict[str, Any], day: date) -> list[str]:
 def trouble_lines(rows: list[dict[str, Any]]) -> list[str]:
     if not rows:
         return ["멈춤 · 막힘 없음"]
-    return [f"{r['at']} {r['job_id']} {r['status']} {' '.join(str(r['msg']).split())}".strip() for r in rows]
+    return [
+        f"{r['at']} {r['job_id']} {r['status']} {' '.join(str(r['msg']).split())}".strip()
+        for r in rows
+    ]
 
 
 def plan_lines(left: dict[str, Any], g: dict[str, Any]) -> list[str]:
@@ -225,14 +232,20 @@ def build(conn: psycopg.Connection, kind: str, today: date) -> dict[str, Any]:
         head_got, head_plan = "오늘 받은 것", "남은 것 · 받는 길"
     g = cur.execute(GOT_SQL, {"t0": t0, "t1": t1, "d": day}).fetchone() or {}
     left = cur.execute(LEFT_SQL, {"d": today}).fetchone() or {}
-    trouble = cur.execute(TROUBLE_SQL, {"t0": t0, "t1": t1}).fetchall()[::-1]  # 마지막 8개를 시각 순으로
+    trouble = cur.execute(TROUBLE_SQL, {"t0": t0, "t1": t1}).fetchall()[
+        ::-1
+    ]  # 마지막 8개를 시각 순으로
     return {
         "title": title,
         "at": datetime.now(KST).strftime("%m/%d %H:%M"),
         "sections": [
             {"head": head_got, "lines": [*got_lines(g, day), ocr_line(cur, day)]},
             {"head": "멈춤 · 막힘", "lines": trouble_lines(trouble)},
-            *([{"head": "주소마다 속도(어제)", "lines": addr_pace.report_lines(conn, day)}] if kind == "morning" else []),
+            *(
+                [{"head": "주소마다 속도(어제)", "lines": addr_pace.report_lines(conn, day)}]
+                if kind == "morning"
+                else []
+            ),
             {"head": head_plan, "lines": plan_lines(left, g)},
         ],
     }
@@ -256,7 +269,10 @@ def main() -> None:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--morning", action="store_true")
     g.add_argument("--night", action="store_true")
-    ap.add_argument("--day", help="보고 날짜(YYYY-MM-DD) — 23시 차례가 자정을 넘겨 끝나도 그 날 밤 보고로(11/29)")
+    ap.add_argument(
+        "--day",
+        help="보고 날짜(YYYY-MM-DD) — 23시 차례가 자정을 넘겨 끝나도 그 날 밤 보고로(11/29)",
+    )
     a = ap.parse_args()
     body = save("morning" if a.morning else "night", date.fromisoformat(a.day) if a.day else None)
     print(body["title"])

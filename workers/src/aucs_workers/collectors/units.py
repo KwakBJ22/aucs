@@ -116,7 +116,9 @@ def unit_rows(rows: list, area: float | None) -> tuple[list, list]:
     com = [r for r in rows if r.get("exposPubuseGbCdNm") == "공용"]
     groups: dict[tuple[str, str], list] = {}
     for r in own:
-        groups.setdefault((str(r.get("dongNm") or "").strip(), str(r.get("mgmBldrgstPk") or "")), []).append(r)
+        groups.setdefault(
+            (str(r.get("dongNm") or "").strip(), str(r.get("mgmBldrgstPk") or "")), []
+        ).append(r)
     if len(groups) <= 1:
         return own, com
     keys = list(groups)
@@ -132,7 +134,9 @@ def unit_rows(rows: list, area: float | None) -> tuple[list, list]:
 def save(
     conn: psycopg.Connection, item_id: str, code: str, lot: str, name: str | None, rows: list
 ) -> None:
-    area = conn.execute("select building_area_m2 from core.items where item_id = %s", (item_id,)).fetchone()
+    area = conn.execute(
+        "select building_area_m2 from core.items where item_id = %s", (item_id,)
+    ).fetchone()
     own, com = unit_rows(rows, float(area[0]) if area and area[0] else None)
     first = own[0] if own else {}
     conn.execute(

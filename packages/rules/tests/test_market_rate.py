@@ -34,11 +34,15 @@ def test_tier2_when_few_or_weak() -> None:
     assert v["tier"] == 2 and "guide" not in v and rates_from_view(v, 100_000_000) is None
     v = market_view(appraisal_krw=105_000_000, min_price_krw=70_000_000, market=None,
                     near={"p50_krw": 100_000_000}, kind="apt", sales=_sales("apt", 12, 0.7, 0.85), as_of=D)  # fmt: skip
-    assert v["tier"] == 2 and v["basis"] == "near" and "appraisal_gap_pct" not in v and v.get("guide")
+    assert (
+        v["tier"] == 2 and v["basis"] == "near" and "appraisal_gap_pct" not in v and v.get("guide")
+    )
 
 
 def test_tier3_no_market_or_share() -> None:
-    assert market_view(appraisal_krw=1, min_price_krw=1, market=None, near=None, kind=None, sales=[], as_of=D) == {"tier": 3}
+    assert market_view(
+        appraisal_krw=1, min_price_krw=1, market=None, near=None, kind=None, sales=[], as_of=D
+    ) == {"tier": 3}
     v = market_view(appraisal_krw=1, min_price_krw=1, market={"price_krw": 5, "level": 1}, near=None,
                     kind="apt", sales=[], as_of=D, is_share=True)  # fmt: skip
     assert v == {"tier": 3}

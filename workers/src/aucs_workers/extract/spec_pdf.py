@@ -37,7 +37,9 @@ def pages_from_pdf(data: bytes) -> dict[int, list[dict[str, Any]]]:
                         segs.append({"text": text, "rect": rects})
                     text, rects, base = "", [], None
                     continue
-                if ch.isspace():  # 빈칸은 자리가 엉뚱할 때가 있어 앞 글자 오른쪽에 붙임(낱말 끊기만 함)
+                if (
+                    ch.isspace()
+                ):  # 빈칸은 자리가 엉뚱할 때가 있어 앞 글자 오른쪽에 붙임(낱말 끊기만 함)
                     if text:
                         x = rects[-1]["right"]
                         text += " "
@@ -48,13 +50,21 @@ def pages_from_pdf(data: bytes) -> dict[int, list[dict[str, Any]]]:
                 raw.FPDFText_GetCharOrigin(tp.raw, i, ctypes.byref(ox), ctypes.byref(oy))
                 top = oy.value
                 # 줄이 바뀌면(높이가 3pt 넘게 다르거나 왼쪽으로 돌아가면) 새 조각
-                if base is not None and (abs(top - base) > 3 or (rects and left < rects[-1]["left"] - 1)):
+                if base is not None and (
+                    abs(top - base) > 3 or (rects and left < rects[-1]["left"] - 1)
+                ):
                     segs.append({"text": text, "rect": rects})
                     text, rects = "", []
                 if not text:
                     base = top
                 text += ch
-                rects.append({"left": float(left), "right": float(right), "top": float(base if base is not None else top)})
+                rects.append(
+                    {
+                        "left": float(left),
+                        "right": float(right),
+                        "top": float(base if base is not None else top),
+                    }
+                )
             if text:
                 segs.append({"text": text, "rect": rects})
             out[p] = segs
@@ -85,7 +95,9 @@ def store_upload(
         "insert into raw.court_doc_raw (case_id, doc_kind, payload, checksum) values (%s,%s,%s,%s) on conflict do nothing",
         (item["case_id"], f"spec_{item['item_no']}", Jsonb(payload), checksum(payload)),
     )
-    conn.execute("delete from core.tenants where item_id = %s and source = 'spec'", (item["item_id"],))
+    conn.execute(
+        "delete from core.tenants where item_id = %s and source = 'spec'", (item["item_id"],)
+    )
     for r in res["rows"]:
         name = r.get("name") or ""
         lease = "임차권" in (r.get("title") or "") + (r.get("source") or "")

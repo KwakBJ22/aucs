@@ -162,7 +162,10 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--probe", action="store_true", help="2006-01 강남구 아파트 매매 한 달만")
     ap.add_argument(
-        "--try", dest="try_", nargs="*", metavar="서비스/기능",
+        "--try",
+        dest="try_",
+        nargs="*",
+        metavar="서비스/기능",
         help="주소 시험 — 강남구 2023-01 한 달만(예: RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2)",
     )
     a = ap.parse_args()

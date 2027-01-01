@@ -10,5 +10,7 @@ def test_to_rows_reads_both_key_styles_and_drops_bad_coords():
         {"schoolId": "B4", "schoolNm": "바다고", "latitude": "0", "longitude": "0"},
     ])  # fmt: skip
     assert [r[0] for r in rows] == ["B1", "B2"]
-    assert rows[0][2] == "초등학교" and rows[0][7:9] == (127.11, 37.39) and rows[0][9] == "2026-04-30"
+    assert (
+        rows[0][2] == "초등학교" and rows[0][7:9] == (127.11, 37.39) and rows[0][9] == "2026-04-30"
+    )
     assert rows[1][2] == "중학교" and rows[1][6] is None

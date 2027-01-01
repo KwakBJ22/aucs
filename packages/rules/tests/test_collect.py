@@ -44,19 +44,32 @@ def test_no_price_no_collection() -> None:
     assert collect(_x(min_price_krw=None)).value == {}
 
 
-
 def test_prior_tenant_unknown_not_cheap_11_29() -> None:
     """11/29: 먼저 전입한 세대 보증금을 모르면 「싸게 살 여지」에도 넣지 않음(메인 추천과 같게)."""
     tp = {"rule_id": "risk.tenant_power", "ftype": "T1", "level": "mid", "status": "확인 필요",
           "title": "말소기준보다 먼저 전입한 세대 1곳 — 임차인인지 · 보증금이 있는지 확인"}  # fmt: skip
-    a = {"market": {"price_krw": 600_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80}, "signals": [tp]}
+    a = {
+        "market": {"price_krw": 600_000_000, "level": 1, "n": 5},
+        "sale_rate": {"p50": 80},
+        "signals": [tp],
+    }
     assert "cheap" not in collect(_x(analysis=a)).value
 
 
 def test_special_only_real_rights_11_30() -> None:
     """11/30: 임차인 보증금 · 「비고 원문 확인」만 있는 물건은 특수 권리가 아님(유치권 등만)."""
-    lease = {"rule_id": "risk.lease_reg", "level": "fatal", "status": "확정", "title": "대항력 있는 임차권등기"}
-    note = {"rule_id": "risk.special_condition", "level": "high", "status": "확인 필요", "title": "비고의 매각 조건"}
+    lease = {
+        "rule_id": "risk.lease_reg",
+        "level": "fatal",
+        "status": "확정",
+        "title": "대항력 있는 임차권등기",
+    }
+    note = {
+        "rule_id": "risk.special_condition",
+        "level": "high",
+        "status": "확인 필요",
+        "title": "비고의 매각 조건",
+    }
     lien = {"rule_id": "risk.lien", "level": "fatal", "status": "확정", "title": "유치권 신고"}
     a = {"market": {"price_krw": 600_000_000}, "signals": [lease, note]}
     assert "special" not in collect(_x(analysis=a)).value

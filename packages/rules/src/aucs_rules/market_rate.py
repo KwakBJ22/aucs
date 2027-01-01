@@ -15,7 +15,9 @@ from statistics import quantiles
 from typing import Any
 
 GUIDE_MIN = 10  # 칸 표본이 이보다 적으면 기준을 내지 않음
-APPRAISAL_GAP_PCT = 10  # 감정가와 시세 차이가 이만큼 넘을 때만 「감정가가 시세보다 N% 높아요」(12/3 대표님)
+APPRAISAL_GAP_PCT = (
+    10  # 감정가와 시세 차이가 이만큼 넘을 때만 「감정가가 시세보다 N% 높아요」(12/3 대표님)
+)
 EDGES = (0.5, 0.65, 0.8, 0.95)  # 최저가/시세 칸
 
 
@@ -46,7 +48,12 @@ def bucket_label(b: int) -> str:
 
 
 def market_guide(
-    sales: list[MarketSale], *, kind: str | None, min_krw: int | None, market_krw: int | None, as_of: date
+    sales: list[MarketSale],
+    *,
+    kind: str | None,
+    min_krw: int | None,
+    market_krw: int | None,
+    as_of: date,
 ) -> dict[str, Any] | None:
     """같은 종류 · 같은 칸 지난 1년 낙찰가/시세의 25 · 50 · 75% 지점(%). 표본이 모자라면 None."""
     if not kind or not min_krw or not market_krw:

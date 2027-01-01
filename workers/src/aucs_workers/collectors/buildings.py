@@ -43,7 +43,13 @@ class Incomplete(Exception):
 
 
 def fetch(
-    client: httpx.Client, key: str, op: str, code10: str, plat: str, bun: str, ji: str,
+    client: httpx.Client,
+    key: str,
+    op: str,
+    code10: str,
+    plat: str,
+    bun: str,
+    ji: str,
     extra: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []

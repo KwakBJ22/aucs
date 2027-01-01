@@ -102,22 +102,33 @@ t as (select l.item_id, t.tenant_id, t.name_raw, t.move_in_date, t.fixed_date, t
       from live l join core.tenants t on t.case_id = l.case_id and (t.item_id is null or t.item_id = l.item_id))
 """
 _GUAR = r"보증공사|보증보험|주택금융|도시보증|주택도|토지주택공사|은행|\(임차인"
-TENANT_DUP_SQL = _LIVE_T + f"""
+TENANT_DUP_SQL = (
+    _LIVE_T
+    + f"""
 select distinct a.item_id from t a join t b on a.item_id = b.item_id and a.tenant_id < b.tenant_id
   and a.deposit_krw = b.deposit_krw and a.move_in_date = b.move_in_date  -- 11/30: 전입 모르는 두 줄은 다른 사람일 수 있음(상가 2026타경20)
 where coalesce(a.name_raw, '') !~ '{_GUAR}' and coalesce(b.name_raw, '') !~ '{_GUAR}'
 """
-TENANT_NAME_SQL = _LIVE_T + """
+)
+TENANT_NAME_SQL = (
+    _LIVE_T
+    + """
 select distinct item_id from t where source = 'spec' and (name_raw is null
   or name_raw ~ '^(공사|시보증|택도시|도시보증|보증공사|택금융|금융공사)'
   or name_raw ~ '[가-힣]{2,4}(한국주택금융|한국주택|한국주|주택도시|주택도)$')
 """
-TENANT_DATE_SQL = _LIVE_T + """
+)
+TENANT_DATE_SQL = (
+    _LIVE_T
+    + """
 select distinct item_id from t where fixed_date < move_in_date - interval '5 years'
   or move_in_date > current_date or fixed_date > current_date or claim_date > current_date
   or move_in_date < date '1980-01-01'
 """
-DEPOSIT_BIG_SQL = _LIVE_T + f"""
+)
+DEPOSIT_BIG_SQL = (
+    _LIVE_T
+    + f"""
 -- 보증기관 줄은 같은 임대차의 원래 임차인 줄이 있으면 한 사람(분석의 merge_guarantor 와 같게, 11/27) —
 -- 같은 보증금이거나, 일부만 넘겨받음(전입 · 확정 같고 금액 적음, 11/30). 11/30: 줄마다 되묻던 exists 가 시간 초과 → 한 번 조인
 , g as (
@@ -132,6 +143,7 @@ select l.item_id from live l join (
   group by 1) x using (item_id)
 where l.appraisal_krw > 0 and x.s > 1.5 * l.appraisal_krw
 """
+)
 MARKET_ODD_SQL = f"""
 select i.item_id from core.items i
 cross join lateral (select result from analysis.item_analysis a where a.item_id = i.item_id order by version desc limit 1) r
@@ -182,7 +194,9 @@ def _rules(result: dict[str, Any] | None) -> set[str]:
     return {s.get("rule_id") for s in (result or {}).get("signals") or [] if s.get("rule_id")}
 
 
-def golden_misses(expected: dict[str, dict[str, Any]], results: dict[str, dict[str, Any]]) -> list[str]:
+def golden_misses(
+    expected: dict[str, dict[str, Any]], results: dict[str, dict[str, Any]]
+) -> list[str]:
     """정답표와 지금 분석을 맞댐(순수 함수) → 「물건 무엇이 다름」 목록. 분석이 없는 물건(끝남)은 건너뜀."""
     out = []
     for item_id, e in expected.items():
@@ -244,7 +258,9 @@ def note_misses(rows: list[tuple[str, str, list[str]]]) -> list[str]:
         # 명세서에 인수 권리가 있으면 말소동의로 보지 않음(analyze 와 같게)
         ctx = {"prior_assumed_rights": True} if "risk.prior_rights" in have else {}
         for k in note_facts(note, ctx):
-            if k in NOTE_RULE and NOTE_RULE[k] not in have:  # 신호가 없는 덧붙임 사실(…_by)은 건너뜀
+            if (
+                k in NOTE_RULE and NOTE_RULE[k] not in have
+            ):  # 신호가 없는 덧붙임 사실(…_by)은 건너뜀
                 out.append(item_id)
                 break
     return out
@@ -294,10 +310,14 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
 
 def main() -> None:
     with connect() as conn, run(conn, "data_check", "자료 점검") as job:
-        conn.execute("set statement_timeout = '4min'")  # 쿼리 하나의 끝 — 넘으면 그 점검만 「시간 초과」
+        conn.execute(
+            "set statement_timeout = '4min'"
+        )  # 쿼리 하나의 끝 — 넘으면 그 점검만 「시간 초과」
         conn.commit()
         res = check(conn, date.today())
-        job.count = sum(v["n"] for v in res.values() if isinstance(v, dict) and isinstance(v.get("n"), int))
+        job.count = sum(
+            v["n"] for v in res.values() if isinstance(v, dict) and isinstance(v.get("n"), int)
+        )
         conn.execute(
             "update ops.job_runs set message = %s where run_id = %s",
             (json.dumps(res, ensure_ascii=False), job.run_id),

@@ -103,7 +103,9 @@ def test_same_ip_lower_pc_rests(monkeypatch, capsys) -> None:  # type: ignore[no
     code, _ = _gate_with(monkeypatch, 1, [("jieun", 2, "docs")])
     assert code == 3
     assert "같은 주소(1.2.3.4)에서 2번 PC가 묻는 중 — 쉼" in capsys.readouterr().out
-    assert _gate_with(monkeypatch, 2, [("desktop-a9u3gt4", 1, "main")])[0] == 0  # 우선순위 높은 쪽은 돎
+    assert (
+        _gate_with(monkeypatch, 2, [("desktop-a9u3gt4", 1, "main")])[0] == 0
+    )  # 우선순위 높은 쪽은 돎
 
 
 def test_other_ip_or_peer_off_both_run(monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -154,10 +156,18 @@ def test_midrun_kapa_on_opens_window_once(monkeypatch, tmp_path) -> None:  # typ
 
 
 def test_midrun_kapa_on_not_when_blocked_or_window_alive_or_off(monkeypatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
-    assert _watch(monkeypatch, tmp_path, was=False, now_on=True, blocked=True) == 0  # 법원이 그날 막은 PC
-    assert _watch(monkeypatch, tmp_path, was=False, now_on=True, alive=True) == 0  # 창이 이미 떠 있음
-    assert _watch(monkeypatch, tmp_path, was=True, now_on=False) == 0  # 켜짐 → 꺼짐은 새로 띄우지 않기만
-    assert _watch(monkeypatch, tmp_path, was=True, now_on=True) == 0  # 처음부터 켜져 있었으면 건드리지 않음
+    assert (
+        _watch(monkeypatch, tmp_path, was=False, now_on=True, blocked=True) == 0
+    )  # 법원이 그날 막은 PC
+    assert (
+        _watch(monkeypatch, tmp_path, was=False, now_on=True, alive=True) == 0
+    )  # 창이 이미 떠 있음
+    assert (
+        _watch(monkeypatch, tmp_path, was=True, now_on=False) == 0
+    )  # 켜짐 → 꺼짐은 새로 띄우지 않기만
+    assert (
+        _watch(monkeypatch, tmp_path, was=True, now_on=True) == 0
+    )  # 처음부터 켜져 있었으면 건드리지 않음
 
 
 def _loaded(monkeypatch, on: bool, days_ago: int):  # type: ignore[no-untyped-def]
@@ -194,7 +204,15 @@ def test_kapa_on_only_the_day_it_was_turned_on(monkeypatch) -> None:  # type: ig
     # 12/24 대표님 「기본값은 꺼짐」: 12/23 20:30 에 켠 것이 12/24 07:51 에 저절로 창을 띄웠음 — 어제 켠 것이 켜짐으로 읽히면 빨간불
     import os
 
-    for k in ("AUCS_PC", "AUCS_ROLE", "AUCS_OFF", "AUCS_KAPA_CAP", "AUCS_KAPA_START", "AUCS_KAPA_END", "AUCS_KAPA_ON"):
+    for k in (
+        "AUCS_PC",
+        "AUCS_ROLE",
+        "AUCS_OFF",
+        "AUCS_KAPA_CAP",
+        "AUCS_KAPA_START",
+        "AUCS_KAPA_END",
+        "AUCS_KAPA_ON",
+    ):
         monkeypatch.setenv(k, "")  # 끝나면 원래대로
     s = _loaded(monkeypatch, True, 1)
     assert s is not None and s["kapa_on"] is False
@@ -218,7 +236,9 @@ def _clock(monkeypatch, tmp_path):  # type: ignore[no-untyped-def]
     sleep = lambda s: t.__setitem__(0, t[0] + s)  # noqa: E731
     monkeypatch.setattr(m, "LOGS", tmp_path)
     monkeypatch.setattr(m, "now_kst", lambda: base + timedelta(seconds=t[0]))
-    monkeypatch.setattr(m, "time", SimpleNamespace(time=lambda: 1e9 + t[0], monotonic=lambda: t[0], sleep=sleep))
+    monkeypatch.setattr(
+        m, "time", SimpleNamespace(time=lambda: 1e9 + t[0], monotonic=lambda: t[0], sleep=sleep)
+    )
     for k in ("AUCS_STEP_REQ", "AUCS_DEADLINE"):
         monkeypatch.delenv(k, raising=False)
     return t, sleep
@@ -237,7 +257,13 @@ def _sent(t, sleep, whats, n=12):  # type: ignore[no-untyped-def]
 def test_gap_between_requests_never_below_level(tmp_path, monkeypatch, level) -> None:  # type: ignore[no-untyped-def]
     t, sleep = _clock(monkeypatch, tmp_path)
     monkeypatch.setattr(m, "_pace_db", lambda *a, **k: (level, None))
-    whats = ["수원 1쪽", "수원 2쪽", "2026타경1 물건상세1", "2026타경1 문건송달", "2026타경1 감정평가서"]
+    whats = [
+        "수원 1쪽",
+        "수원 2쪽",
+        "2026타경1 물건상세1",
+        "2026타경1 문건송달",
+        "2026타경1 감정평가서",
+    ]
     sent = _sent(t, sleep, whats)
     assert min(b - a for a, b in zip(sent, sent[1:], strict=False)) >= 60 / level - 0.001
 
@@ -277,9 +303,13 @@ def test_no_way_to_ask_same_address_again_after_block(tmp_path, monkeypatch, msg
             Polite(sleep=sleep)
         assert kapa_pdf.court_blocked_today()
     assert not asked
-    monkeypatch.setattr(m, "now_kst", lambda: day0 + timedelta(days=1))  # 12/27: 어제 막힘 → 오늘은 다시 물음
+    monkeypatch.setattr(
+        m, "now_kst", lambda: day0 + timedelta(days=1)
+    )  # 12/27: 어제 막힘 → 오늘은 다시 물음
     assert m.pace()[0] == 2  # 한 단계 내려감
-    Polite(sleep=sleep, jitter=False, hourly=False).call(lambda: asked.append(1) or {"ok": True}, "2026타경2 문건송달")
+    Polite(sleep=sleep, jitter=False, hourly=False).call(
+        lambda: asked.append(1) or {"ok": True}, "2026타경2 문건송달"
+    )
     assert asked == [1]
 
 
@@ -308,7 +338,11 @@ def test_level_only_rises_after_three_clean_days_and_never_above_3() -> None:
     assert ap.next_level(3, 1, None, again, today)[:2] == (3, 1)  # 같은 아침에 두 번 돌아도 한 번
     # 단계를 올리는 길은 jobs/addr_pace.py 하나뿐
     root = Path(m.__file__).resolve().parents[1]
-    ups = [f.name for f in root.rglob("*.py") if re.search(r"set level = (?!greatest)", f.read_text(encoding="utf-8"))]
+    ups = [
+        f.name
+        for f in root.rglob("*.py")
+        if re.search(r"set level = (?!greatest)", f.read_text(encoding="utf-8"))
+    ]
     assert ups == ["addr_pace.py"] and m.MAX_LEVEL == 3
 
 
@@ -323,7 +357,9 @@ def test_tests_never_reach_the_real_db() -> None:
 
 def test_past_block_date_in_local_file_does_not_stop_today(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     _t, sleep = _clock(monkeypatch, tmp_path)  # 오늘 = 2026-12-27
-    (tmp_path / "addr_pace.json").write_text('{"1.1.1.1": {"level": 2, "block": "2026-12-26"}}', encoding="utf-8")
+    (tmp_path / "addr_pace.json").write_text(
+        '{"1.1.1.1": {"level": 2, "block": "2026-12-26"}}', encoding="utf-8"
+    )
     assert not m.address_resting()
     Polite(sleep=sleep, jitter=False, hourly=False).call(lambda: {"ok": True}, "2026타경1 문건송달")
 
@@ -334,7 +370,9 @@ def test_block_reason_tells_blocked_pc_from_resting_address(tmp_path, monkeypatc
     _clock(monkeypatch, tmp_path)
     monkeypatch.setattr(kapa_pdf, "COURT_BLOCKED", tmp_path / "court_blocked.txt")
     assert kapa_pdf.court_block_why() == ""
-    (tmp_path / "addr_pace.json").write_text('{"1.1.1.1": {"block": "2026-12-27"}}', encoding="utf-8")
+    (tmp_path / "addr_pace.json").write_text(
+        '{"1.1.1.1": {"block": "2026-12-27"}}', encoding="utf-8"
+    )
     assert kapa_pdf.court_block_why().startswith("쉼")
     (tmp_path / "court_blocked.txt").write_text("x", encoding="utf-8")
     assert kapa_pdf.court_block_why().startswith("막힘")
@@ -367,7 +405,11 @@ def test_second_court_collector_on_same_pc_is_skipped(monkeypatch, tmp_path, cap
     # 법원에 묻는 수집기는 모두 solo 로 시작(감정평가서 창 kapa_pdf 만 하루 내내라 빠짐)
     for f in (Path(m.__file__).parent).glob("*.py"):
         src = f.read_text(encoding="utf-8")
-        if f.name.startswith(("court_", "probe_")) and '__name__ == "__main__"' in src and ("Polite(" in src or "CASE_PAGE" in src):
+        if (
+            f.name.startswith(("court_", "probe_"))
+            and '__name__ == "__main__"' in src
+            and ("Polite(" in src or "CASE_PAGE" in src)
+        ):
             assert "solo(" in src.split('__name__ == "__main__"')[1], f.name
     ps1 = Path(m.__file__).resolve().parents[4] / "scripts" / "run-job.ps1"
     assert f"-eq {m.BUSY_EXIT}" in ps1.read_text(encoding="utf-8-sig")

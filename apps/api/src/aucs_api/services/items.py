@@ -150,7 +150,9 @@ def card(r: dict[str, Any], today: date) -> dict[str, Any]:
         "price_round": r.get("price_round"),
         "below_appraisal_krw": app - mn if app and mn and app > mn else 0,
         # 최저가가 추정 시세보다 몇 % 낮은지(지도 「시세 대비」 색, 11/13) — 시세가 없으면 None
-        "vs_market_pct": round((mk - mn) * 100 / mk) if (mk := r.get("market_krw")) and mn else None,
+        "vs_market_pct": round((mk - mn) * 100 / mk)
+        if (mk := r.get("market_krw")) and mn
+        else None,
         "lat": r["lat"],
         "lon": r["lon"],
         "top_signal": flagged[0] if flagged else None,

@@ -10,9 +10,16 @@ def test_jibun_key_from_kapt_address():
 
 def test_rows_of_both_shapes():
     one = {"response": {"header": {"resultCode": "00"}, "body": {"item": {"kaptCode": "A1"}}}}
-    many = {"response": {"body": {"items": [{"kaptCode": "A1"}, {"kaptCode": "A2"}], "totalCount": 207}}}
+    many = {
+        "response": {"body": {"items": [{"kaptCode": "A1"}, {"kaptCode": "A2"}], "totalCount": 207}}
+    }
     bare = {"header": {}, "body": {"items": {"item": [{"kaptCode": "A3"}]}, "totalCount": "1"}}
     assert rows_of(one) == ([{"kaptCode": "A1"}], 0)
-    assert rows_of({"response": {"body": {"items": "", "item": {"kaptCode": "A9", "kaptAddr": "x"}}}})[0][0]["kaptCode"] == "A9"
+    assert (
+        rows_of({"response": {"body": {"items": "", "item": {"kaptCode": "A9", "kaptAddr": "x"}}}})[
+            0
+        ][0]["kaptCode"]
+        == "A9"
+    )
     assert rows_of(many)[1] == 207 and len(rows_of(many)[0]) == 2
     assert rows_of(bare) == ([{"kaptCode": "A3"}], 1)

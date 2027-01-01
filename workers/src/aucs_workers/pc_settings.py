@@ -16,8 +16,17 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[3]
-ROLE_JOBS_ONLY_HOURLY = {"docs", "kapa"}  # 이 역할은 매시 차례(court_hourly)만 — 아침 묶음 · 분석 · 알림 등은 main 몫
-COURT_JOBS = {"items", "results", "docs", "photos", "court_hourly"}  # 법원에 묻는 작업 — 같은 주소 겹침을 가리는 대상
+ROLE_JOBS_ONLY_HOURLY = {
+    "docs",
+    "kapa",
+}  # 이 역할은 매시 차례(court_hourly)만 — 아침 묶음 · 분석 · 알림 등은 main 몫
+COURT_JOBS = {
+    "items",
+    "results",
+    "docs",
+    "photos",
+    "court_hourly",
+}  # 법원에 묻는 작업 — 같은 주소 겹침을 가리는 대상
 PEER_FRESH_MIN = 90  # 같은 주소의 다른 PC 가 이 분 안에 신호를 보냈으면 지금 묻는 중으로 봄
 
 
@@ -30,7 +39,10 @@ def _rev() -> str:
     """지금 코드의 git 커밋(짧게) — 못 알면 빈 글."""
     try:
         return subprocess.run(
-            ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=10
+            ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=10,
         ).stdout.strip()
     except Exception:  # noqa: BLE001
         return ""
@@ -74,7 +86,9 @@ def load() -> dict[str, Any] | None:
         return None
     keys = ("pc", "role", "kapa_on", "kapa_cap", "kapa_start", "kapa_end", "updated_at")
     out = {**dict(zip(keys, row, strict=True)), "ip": ip}
-    out["kapa_on"] = kapa_on_today(out["kapa_on"], out.pop("updated_at"))  # apply · 차례 중 다시 읽기 모두 이 값을 씀
+    out["kapa_on"] = kapa_on_today(
+        out["kapa_on"], out.pop("updated_at")
+    )  # apply · 차례 중 다시 읽기 모두 이 값을 씀
     return out
 
 
@@ -132,7 +146,9 @@ def _yield_to(me: int | None, peers: list[tuple[str, int | None, str | None]]) -
 def gate(job: str) -> int:
     """run-job.ps1 용 — 이 PC 가 이 작업을 하면 0, 쉬면 3."""
     s = apply()
-    if job == "court_hourly":  # 12/25: 같은 주소 쉼 · off 로 끝나면 미뤄 둔 감정평가서가 안 올라갔음 → 쉼 판단보다 먼저
+    if (
+        job == "court_hourly"
+    ):  # 12/25: 같은 주소 쉼 · off 로 끝나면 미뤄 둔 감정평가서가 안 올라갔음 → 쉼 판단보다 먼저
         from aucs_workers.collectors import kapa_queue
         from aucs_workers.jobs import appraisal_reread
 
@@ -166,4 +182,17 @@ if __name__ == "__main__":
         sys.exit(gate(sys.argv[2] if len(sys.argv) > 2 else ""))
     s = apply()
     print(f"PC 이름 {hostname()} · 설정 {s}")
-    print({k: os.environ.get(k) for k in ("AUCS_PC", "AUCS_ROLE", "AUCS_OFF", "AUCS_KAPA_CAP", "AUCS_KAPA_START", "AUCS_KAPA_END", "AUCS_KAPA_ON")})
+    print(
+        {
+            k: os.environ.get(k)
+            for k in (
+                "AUCS_PC",
+                "AUCS_ROLE",
+                "AUCS_OFF",
+                "AUCS_KAPA_CAP",
+                "AUCS_KAPA_START",
+                "AUCS_KAPA_END",
+                "AUCS_KAPA_ON",
+            )
+        }
+    )

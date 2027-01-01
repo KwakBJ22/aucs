@@ -180,7 +180,9 @@ def pick_score(x: PickInput, purpose: str | None = None) -> RuleResult:
         gap = market - expect
         trust = market_trust(a.get("market"))
         r_value = _clamp(gap / market / VALUE_FULL) * trust
-        if gap >= 10_000_000 and trust >= 1.0:  # 11/29: 근거가 약한 시세로는 「싸다」를 앞세우지 않음
+        if (
+            gap >= 10_000_000 and trust >= 1.0
+        ):  # 11/29: 근거가 약한 시세로는 「싸다」를 앞세우지 않음
             reasons.append(f"시세보다 {_won_short(gap)} 낮게 살 여지")
     elif app and mn:
         # 시세가 없으면 감정가 대비로만 — 믿을 만하지 않아 낮게. 유찰이 많을수록 「싸다」가 아니라
@@ -210,7 +212,9 @@ def pick_score(x: PickInput, purpose: str | None = None) -> RuleResult:
             flagged += 1
     if (a.get("tenant_count") or 0) > 0:
         safety -= 3
-    elif a.get("possession_unknown"):  # 11/29: 폐문부재로 임차인을 못 만난 물건이 「임차인 0명」으로 앞서지 않게
+    elif a.get(
+        "possession_unknown"
+    ):  # 11/29: 폐문부재로 임차인을 못 만난 물건이 「임차인 0명」으로 앞서지 않게
         safety -= 3
     r_safety = max(0.0, safety) / 25
     # 11/27: 법원에 올라왔는데 현황조사서를 못 받은 물건은 「위험 신호 없음」이라 하지 않음
@@ -219,7 +223,9 @@ def pick_score(x: PickInput, purpose: str | None = None) -> RuleResult:
         not flagged and not unknown and safety >= 20
     ):  # 「미확인」이 있으면 「위험 없음」이라 하지 않음(11/9)
         # 11/26 대표님: 현황조사서가 폐문부재 · 점유관계 미상이면 「위험 신호 없음」만으로 두지 않음
-        reasons.append("위험 신호 없음 · 점유는 현장 확인" if a.get("possession_unknown") else "위험 신호 없음")
+        reasons.append(
+            "위험 신호 없음 · 점유는 현장 확인" if a.get("possession_unknown") else "위험 신호 없음"
+        )
 
     # ── 목적에 맞는 집(20점 표를 비율로)
     kind = usage_kind(x.usage)

@@ -52,7 +52,9 @@ def used(rows: Rows, keys: tuple[str, ...] | list[str], day: date) -> dict[str, 
     return out
 
 
-def plan(rows: Rows, keys: tuple[str, ...] | list[str], sale_date: date | None, today: date) -> dict[str, Any]:
+def plan(
+    rows: Rows, keys: tuple[str, ...] | list[str], sale_date: date | None, today: date
+) -> dict[str, Any]:
     """이 물건에 쓸 기준표와, 바뀌는 날이 끼면 그 내용.
 
     {"day": 셈한 날, "tables": …, "after": {"day", "tables", "keys", "from"} | None,
@@ -76,7 +78,9 @@ def plan(rows: Rows, keys: tuple[str, ...] | list[str], sale_date: date | None, 
     return out
 
 
-def today_tables(rows: Rows, keys: tuple[str, ...] | list[str], today: date) -> dict[str, Any] | None:
+def today_tables(
+    rows: Rows, keys: tuple[str, ...] | list[str], today: date
+) -> dict[str, Any] | None:
     return pick(rows, keys, today)
 
 
@@ -86,7 +90,9 @@ KEY_NAME = {
 }  # fmt: skip
 
 
-def change_line(keys: list[str], since: date, before_krw: int, after_krw: int, *, applied: bool) -> str | None:
+def change_line(
+    keys: list[str], since: date, before_krw: int, after_krw: int, *, applied: bool
+) -> str | None:
     """화면 한 줄. 금액이 1만 원 넘게 달라질 때만."""
     diff = after_krw - before_krw
     if abs(diff) < 10_000:

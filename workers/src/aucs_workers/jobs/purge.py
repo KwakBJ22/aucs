@@ -51,9 +51,7 @@ def main() -> None:
         if conn.execute("select to_regclass('app.detail_views')").fetchone()[0]:
             conn.execute("delete from app.detail_views where at < now() - interval '3 months'")
             conn.commit()
-    print(
-        f"끝난 사건 {len(closed):,}건 실명 비움 (원문 · 사진 · 올린 등기부 원본은 남김)"
-    )
+    print(f"끝난 사건 {len(closed):,}건 실명 비움 (원문 · 사진 · 올린 등기부 원본은 남김)")
 
 
 if __name__ == "__main__":

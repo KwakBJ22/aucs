@@ -47,10 +47,14 @@ def status_report(p: dict[str, Any], hide: bool = False) -> dict[str, Any]:
         "exam_at": _clean(m.get("exmnDtDts")),
         "summary": _clean(m.get("printRltnDts")),
         "lease_note": _clean(m.get("lesDts")),
-        "possession": [x for x in (mask_text(_clean(o.get("gdsPossCtt")), hide) for o in objs) if x],
+        "possession": [
+            x for x in (mask_text(_clean(o.get("gdsPossCtt")), hide) for o in objs) if x
+        ],
         "tenants": [
             {
-                "name": _mask(t.get("intrpsNm")) if hide else (str(t.get("intrpsNm") or "").strip() or None),
+                "name": _mask(t.get("intrpsNm"))
+                if hide
+                else (str(t.get("intrpsNm") or "").strip() or None),
                 "part": _clean(t.get("lesPartCtt")),
                 "use": _clean(t.get("lesUsgDts")),
                 "move_in": _clean(t.get("mvinDtlCtt")),
@@ -250,7 +254,13 @@ def item_docs(item_id: str) -> dict[str, Any] | None:
             return None
         if it["closed"]:
             # 11/25 대표님: 끝난 사건은 원문(명세서·현황조사서·문건송달)을 보내지 않음 — 약관 제6조의2, 지지옥션과 같게
-            return {"closed": True, "status_report": None, "deliveries": None, "spec_sheet": None, "files": {}}
+            return {
+                "closed": True,
+                "status_report": None,
+                "deliveries": None,
+                "spec_sheet": None,
+                "files": {},
+            }
         spec, spec_at = (spec_sheet(sp["payload"]), sp["fetched_at"]) if sp else (None, None)
     out: dict[str, Any] = {"closed": bool(it["closed"]), "status_report": None, "deliveries": None,
                            "spec_sheet": {**spec, "fetched_at": _ts(spec_at)} if spec else None}  # fmt: skip
@@ -259,5 +269,7 @@ def item_docs(item_id: str) -> dict[str, Any] | None:
         out[r["doc_kind"]] = {**f(r["payload"]), "fetched_at": _ts(r["fetched_at"])}
     signed = sign_paths(list(files.values()))
     # 화면 이름(spec_sheet)으로 — 원본 파일이 없거나 주소를 못 받았으면 빠짐
-    out["files"] = {("spec_sheet" if k == "spec" else k): signed[p] for k, p in files.items() if p in signed}
+    out["files"] = {
+        ("spec_sheet" if k == "spec" else k): signed[p] for k, p in files.items() if p in signed
+    }
     return out

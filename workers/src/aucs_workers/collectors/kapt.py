@@ -106,7 +106,9 @@ def get(c: httpx.Client, url: str, params: dict[str, Any]) -> tuple[list[dict[st
         if not rows:
             RAW.write_text(text[:3000], encoding="utf-8")  # 빈 답은 원문을 남김
         return rows, total
-    raise Stop(f"네 번 물어도 오류 — {url.rsplit('/', 1)[-1]} {params.get('kaptCode', params.get('sigunguCode'))}")
+    raise Stop(
+        f"네 번 물어도 오류 — {url.rsplit('/', 1)[-1]} {params.get('kaptCode', params.get('sigunguCode'))}"
+    )
 
 
 _JIBUN = re.compile(r"\s(산?\d{1,4}(?:-\d{1,4})?)(?:\s|$|,)")
@@ -143,7 +145,11 @@ def main() -> None:
     if not key:
         raise SystemExit("DATA_GO_KR_SERVICE_KEY 가 비어 있습니다 (.env)")
     out: list[str] = []
-    with connect() as conn, run(conn, "kapt", "K-apt 단지 정보") as job, httpx.Client(timeout=30) as c:
+    with (
+        connect() as conn,
+        run(conn, "kapt", "K-apt 단지 정보") as job,
+        httpx.Client(timeout=30) as c,
+    ):
         try:
             # 1) 시군구 단지 목록
             sggs = [r[0] for r in conn.execute(SGG_SQL).fetchall()]
@@ -192,8 +198,12 @@ def main() -> None:
             pairs = {(rc, lot_key(*p)) for rc, lot in conn.execute(
                 f"select distinct i.region_code, i.lot_no from core.items i where {ITEMS_WHERE}").fetchall()
                 if (p := parse_jibun(lot))}  # fmt: skip
-            codes = [r[0] for r in conn.execute(
-                DETAIL_SQL, ([x[0] for x in pairs], [x[1] for x in pairs], a.cap)).fetchall()]
+            codes = [
+                r[0]
+                for r in conn.execute(
+                    DETAIL_SQL, ([x[0] for x in pairs], [x[1] for x in pairs], a.cap)
+                ).fetchall()
+            ]
             for i, code in enumerate(codes, 1):
                 rows, _ = get(c, DETAIL, {"serviceKey": key, "kaptCode": code})
                 d = rows[0] if rows else {}

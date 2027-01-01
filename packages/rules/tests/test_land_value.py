@@ -21,7 +21,11 @@ def test_range_from_land_unit():
                    court_units=[], as_of=D, table=T).value  # fmt: skip
     assert r["land_unit"] == {"p25": 6_000_000, "p50": 7_000_000, "p75": 8_000_000}
     assert r["building_krw"] == 150_000_000
-    assert (r["low_krw"], r["mid_krw"], r["high_krw"]) == (1_350_000_000, 1_550_000_000, 1_750_000_000)
+    assert (r["low_krw"], r["mid_krw"], r["high_krw"]) == (
+        1_350_000_000,
+        1_550_000_000,
+        1_750_000_000,
+    )
 
 
 def test_too_few_or_old_trades_unknown():

@@ -9,6 +9,7 @@ def _old_floor(monkeypatch):  # type: ignore[no-untyped-def]
 
     monkeypatch.setattr(m, "CAP_MIN", 800)
 
+
 def test_stops_after_three_bad_answers() -> None:
     calls = []
     p = Polite(sleep=lambda s: None, site=None, jitter=False)
@@ -107,7 +108,9 @@ def test_until_line_stops(tmp_path, monkeypatch) -> None:  # type: ignore[no-unt
     from aucs_workers.collectors import polite as m
 
     monkeypatch.setattr(m, "LOGS", tmp_path)
-    (tmp_path / "court_blocked.txt").write_text(f"x\nuntil {m.now_kst() + timedelta(hours=3):%Y-%m-%d %H:%M}\n", encoding="utf-8")
+    (tmp_path / "court_blocked.txt").write_text(
+        f"x\nuntil {m.now_kst() + timedelta(hours=3):%Y-%m-%d %H:%M}\n", encoding="utf-8"
+    )
     with pytest.raises(Blocked):
         Polite(sleep=lambda s: None)
 
@@ -148,14 +151,23 @@ def test_block_message_with_status_200_is_block(tmp_path, monkeypatch) -> None: 
     monkeypatch.setattr(m, "LOGS", tmp_path)
     p = m.Polite(sleep=lambda s: None, jitter=False, hourly=False)
     with pytest.raises(m.Blocked):
-        p.call(lambda: {"ok": True, "status": 200, "msg": "해당 IP는 비정상적인 접속으로 보안정책에의하여 차단되었습니다."}, "수원 2쪽")
+        p.call(
+            lambda: {
+                "ok": True,
+                "status": 200,
+                "msg": "해당 IP는 비정상적인 접속으로 보안정책에의하여 차단되었습니다.",
+            },
+            "수원 2쪽",
+        )
     assert (tmp_path / "court_blocked.txt").exists()
 
 
 def test_cap_not_above_max() -> None:
     from aucs_workers.collectors import polite as m
 
-    b = m.roll({"date": "2026-12-12", "cap": 19000, "ok_days": 2, "blocked": False}, "2026-12-13", 2500)
+    b = m.roll(
+        {"date": "2026-12-12", "cap": 19000, "ok_days": 2, "blocked": False}, "2026-12-13", 2500
+    )
     assert b["cap"] == m.CAP_MAX
 
 
@@ -167,14 +179,21 @@ def test_floor_and_shrink_once_a_day(tmp_path, monkeypatch) -> None:  # type: ig
     monkeypatch.setattr(m, "LOGS", tmp_path)
     today = m.now_kst().date().isoformat()
     (tmp_path / "court_budget.json").write_text(
-        f'{{"date": "{today}", "count": 100, "hours": {{}}, "cap": 15924, "ok_days": 0, "blocked": false}}', encoding="utf-8")
+        f'{{"date": "{today}", "count": 100, "hours": {{}}, "cap": 15924, "ok_days": 0, "blocked": false}}',
+        encoding="utf-8",
+    )
     p = m.Polite(sleep=lambda s: None, jitter=False, hourly=False)
     p._shrink()
     p._shrink()
     p._shrink()
     b = p._load()[1]
     assert b["cap"] == 12739 and b["blocks"] == 3
-    assert m.roll({"date": "2026-12-12", "cap": 2948, "ok_days": 0, "blocked": True}, "2026-12-13", 2500)["cap"] == 10000
+    assert (
+        m.roll(
+            {"date": "2026-12-12", "cap": 2948, "ok_days": 0, "blocked": True}, "2026-12-13", 2500
+        )["cap"]
+        == 10000
+    )
 
 
 def test_block_record_and_list_gap(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -197,8 +216,14 @@ def test_block_record_and_list_gap(tmp_path, monkeypatch) -> None:  # type: igno
     msg = "해당 IP는 비정상적인 접속으로 보안정책에의하여 차단되었습니다."
     with pytest.raises(m.Blocked):
         p.call(lambda: {"ok": True, "status": 200, "msg": msg}, "수원 3쪽")
-    rows = [json.loads(x) for x in (tmp_path / m.BLOCK_LOG).read_text(encoding="utf-8").splitlines()]
-    assert rows[-1]["why"] == "법원 차단 답" and rows[-1]["what"] == "수원 3쪽" and msg in rows[-1]["msg"]
+    rows = [
+        json.loads(x) for x in (tmp_path / m.BLOCK_LOG).read_text(encoding="utf-8").splitlines()
+    ]
+    assert (
+        rows[-1]["why"] == "법원 차단 답"
+        and rows[-1]["what"] == "수원 3쪽"
+        and msg in rows[-1]["msg"]
+    )
     assert rows[-1]["kind"] == "목록" and sum(rows[-1]["per_min"].values()) == 4
 
 

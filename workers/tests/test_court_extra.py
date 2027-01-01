@@ -41,7 +41,9 @@ def flags(st: dict[str, Any]) -> list[str]:
 
 
 def test_zero_work_turn_ends_without_extras_when_already_opened_today(turn) -> None:  # type: ignore[no-untyped-def]
-    ch.EXTRA_LEDGER.write_text(json.dumps({"date": datetime.now().date().isoformat(), "used": 0, "opened": True}))
+    ch.EXTRA_LEDGER.write_text(
+        json.dumps({"date": datetime.now().date().isoformat(), "used": 0, "opened": True})
+    )
     ch.docs_main()
     assert not EXTRAS & set(flags(turn))
     assert set(flags(turn)) >= {"--soon", "--gaps", "--new", "--details"}  # 급한 순서는 그대로
@@ -50,7 +52,9 @@ def test_zero_work_turn_ends_without_extras_when_already_opened_today(turn) -> N
 def test_extras_once_a_day_and_capped(turn) -> None:  # type: ignore[no-untyped-def]
     turn["cost"] = {"--archive": 5000, "--old": 5000, "--slice": 5000}
     ch.docs_main()
-    assert EXTRAS & set(flags(turn))  # 첫 차례에 열림(전국 목록이 몫을 다 쓰면 나머지는 0이라 안 불림)
+    assert EXTRAS & set(
+        flags(turn)
+    )  # 첫 차례에 열림(전국 목록이 몫을 다 쓰면 나머지는 0이라 안 불림)
     assert all(int(r) <= EXTRA_DAY_MAX for f, r in turn["calls"] if f in EXTRAS)
     assert turn["count"] <= EXTRA_DAY_MAX  # 셋을 합쳐도 하루 300번 안
     n = len(turn["calls"])

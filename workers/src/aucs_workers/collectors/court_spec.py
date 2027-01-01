@@ -84,7 +84,9 @@ def targets(conn: psycopg.Connection, today: date, mode: str = "soon") -> list[d
     if mode == "old":
         frm, to = today - timedelta(days=SPEC_BACK_DAYS), today - timedelta(days=1)
         part: int | None = 1 if (os.environ.get("AUCS_ROLE") or "").strip().lower() == "docs" else 0
-        if os.environ.get("AUCS_SPEC_ALL"):  # 12/1: 2번 PC 가 감정평가서만 받는 동안 1번 PC 가 두 몫 다
+        if os.environ.get(
+            "AUCS_SPEC_ALL"
+        ):  # 12/1: 2번 PC 가 감정평가서만 받는 동안 1번 PC 가 두 몫 다
             part = None
     else:
         frm, to = today, today + timedelta(days=SPEC_DAYS)
@@ -197,7 +199,9 @@ def save(
     kept = False
     if pdf:
         try:
-            sd = conn.execute("select sale_date from core.items where item_id = %s", (t["item_id"],)).fetchone()
+            sd = conn.execute(
+                "select sale_date from core.items where item_id = %s", (t["item_id"],)
+            ).fetchone()
             r = save_file(conn, t["case_id"], t["item_no"], "spec", "court", pdf,
                           sale_date=sd[0] if sd else None, pages=len(pages) or None)  # fmt: skip
             kept = bool(r.get("path"))
@@ -221,7 +225,9 @@ def save(
     return save_tenants(conn, t, words)
 
 
-def reparse(conn: psycopg.Connection, empty_only: bool = False, case_id: str | None = None) -> tuple[int, int]:
+def reparse(
+    conn: psycopg.Connection, empty_only: bool = False, case_id: str | None = None
+) -> tuple[int, int]:
     """받아 둔 명세서 원본 낱말을 법원에 다시 묻지 않고 다시 읽음(11/27 — 읽는 규칙을 고쳤을 때).
 
     empty_only(12/20): 명세서 임차인이 0명인 물건만 — 못 읽던 양식만 다시 읽는 고침이라 그 밖은 바뀌지 않음(22,000장을 다 받지 않게).
@@ -281,12 +287,19 @@ def main() -> None:
     ap.add_argument("--case", nargs=3, metavar=("법원코드", "사건번호", "물건번호"))
     ap.add_argument("--show", action="store_true")
     ap.add_argument("--old", action="store_true", help="입찰 지난 60일(없어지기 직전 것부터)")
-    ap.add_argument("--reparse", action="store_true", help="받아 둔 원본을 다시 읽기만(법원에 안 물음)")
-    ap.add_argument("--empty", action="store_true", help="--reparse 를 명세서 임차인 0명인 물건만(12/20)")
+    ap.add_argument(
+        "--reparse", action="store_true", help="받아 둔 원본을 다시 읽기만(법원에 안 물음)"
+    )
+    ap.add_argument(
+        "--empty", action="store_true", help="--reparse 를 명세서 임차인 0명인 물건만(12/20)"
+    )
     ap.add_argument("--only", help="--reparse 를 사건 하나만(사건 id, 12/20)")
     a = ap.parse_args()
     if a.reparse:
-        with connect() as conn, run(conn, "court_spec_reparse", "매각물건명세서 원본 다시 읽기") as job:
+        with (
+            connect() as conn,
+            run(conn, "court_spec_reparse", "매각물건명세서 원본 다시 읽기") as job,
+        ):
             docs, n = reparse(conn, empty_only=a.empty, case_id=a.only)
             job.count = docs
         print(f"끝: 명세서 {docs}건 다시 읽음 · 임차인 줄 {n}", flush=True)
@@ -306,7 +319,9 @@ def main() -> None:
         got = rows = 0
         with sync_playwright() as p:
             browser = launch_chrome(p, headless=not a.show)
-            ctx = lean_context(browser)  # 11/27 사진 · 글꼴 · 쪽 그림은 안 받고, 뷰어 화면 파일은 한 번만
+            ctx = lean_context(
+                browser
+            )  # 11/27 사진 · 글꼴 · 쪽 그림은 안 받고, 뷰어 화면 파일은 한 번만
             page = ctx.new_page()
             page.goto(CASE_PAGE, wait_until="networkidle", timeout=60000)
             try:
@@ -327,7 +342,9 @@ def main() -> None:
                                 f"   {t['case_no']}-{t['item_no']} 뷰어 실패 {type(e).__name__}",
                                 flush=True,
                             )
-                    rows += save(conn, t, pages, int(res.get("status") or 0), pdf[0] if pdf else None)
+                    rows += save(
+                        conn, t, pages, int(res.get("status") or 0), pdf[0] if pdf else None
+                    )
                     conn.commit()
                     got += 1 if pages else 0
                     job.count = got

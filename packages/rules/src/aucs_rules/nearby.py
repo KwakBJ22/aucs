@@ -30,7 +30,9 @@ def nearby_stores(row: dict[str, Any] | None) -> dict[str, Any] | None:
         "top": [[k, int(v)] for k, v in large[:3]],
         "same_parcel": int(row.get("same_parcel") or 0),
         "ground": [k for k, _ in first.most_common(3)],  # 같은 건물 1층 업종
-        "fetched": got.date().isoformat() if hasattr(got, "date") else (str(got)[:10] if got else None),
+        "fetched": got.date().isoformat()
+        if hasattr(got, "date")
+        else (str(got)[:10] if got else None),
     }
 
 

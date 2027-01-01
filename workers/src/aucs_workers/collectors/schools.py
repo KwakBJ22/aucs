@@ -83,12 +83,18 @@ def page(client: httpx.Client, key: str, n: int) -> tuple[list[dict[str, Any]], 
     for attempt in range(3):
         time.sleep(0.3)
         try:
-            r = client.get(URL, params={"serviceKey": key, "pageNo": n, "numOfRows": PER, "type": "json"})
+            r = client.get(
+                URL, params={"serviceKey": key, "pageNo": n, "numOfRows": PER, "type": "json"}
+            )
             text = (r.text or "").strip()
             if not text.startswith("{"):
-                raise SystemExit(f"응답 이상(HTTP {r.status_code}): {text[:300]}\n  → 포털에서 이 자료 활용신청을 확인하세요")
+                raise SystemExit(
+                    f"응답 이상(HTTP {r.status_code}): {text[:300]}\n  → 포털에서 이 자료 활용신청을 확인하세요"
+                )
             d = json.loads(text)
-            if r.status_code != 200 or "OpenAPI_ServiceResponse" in d:  # 11/30: 활용신청 전이면 403 + 「등록되지 않은 서비스키」
+            if (
+                r.status_code != 200 or "OpenAPI_ServiceResponse" in d
+            ):  # 11/30: 활용신청 전이면 403 + 「등록되지 않은 서비스키」
                 msg = f"응답 오류(HTTP {r.status_code}): {text[:300]}\n  → 포털에서 이 자료 활용신청을 확인하세요"
                 LOG.write_text(msg, encoding="utf-8")
                 raise SystemExit(msg)
@@ -97,7 +103,9 @@ def page(client: httpx.Client, key: str, n: int) -> tuple[list[dict[str, Any]], 
             time.sleep(3 * (attempt + 1))
     else:
         raise SystemExit(f"{n}쪽을 못 받음 — 표는 그대로 둠")
-    res = d.get("response") or d  # 11/30 실제 답은 감싸는 「response」 없이 header · body 가 바로 옴
+    res = (
+        d.get("response") or d
+    )  # 11/30 실제 답은 감싸는 「response」 없이 header · body 가 바로 옴
     head = res.get("header") or {}
     if str(head.get("resultCode") or "00") not in ("00", "0"):
         raise SystemExit(f"오류 {head.get('resultCode')} {head.get('resultMsg')} — 표는 그대로 둠")
@@ -107,7 +115,9 @@ def page(client: httpx.Client, key: str, n: int) -> tuple[list[dict[str, Any]], 
         items = items.get("item") or []
     items = [items] if isinstance(items, dict) else items
     if n == 1 and not items:  # 빈 답이면 원문을 남김(11/30 — 승인 뒤 「0곳」)
-        (ROOT / "logs" / "schools_raw.txt").write_text(json.dumps(d, ensure_ascii=False)[:3000], encoding="utf-8")
+        (ROOT / "logs" / "schools_raw.txt").write_text(
+            json.dumps(d, ensure_ascii=False)[:3000], encoding="utf-8"
+        )
     return items, int(body.get("totalCount") or 0)
 
 
@@ -145,7 +155,11 @@ def main() -> None:
         msg = f"[받음] {len(items):,}줄(전체 {total:,}) → 학교 {len(rows):,}곳"
         print(msg)
         if len(rows) < MIN_ROWS:
-            LOG.write_text(msg + f"\n적어서 표를 그대로 둠 · 첫 줄: {json.dumps(items[:1], ensure_ascii=False)}", encoding="utf-8")
+            LOG.write_text(
+                msg
+                + f"\n적어서 표를 그대로 둠 · 첫 줄: {json.dumps(items[:1], ensure_ascii=False)}",
+                encoding="utf-8",
+            )
             raise SystemExit(msg + " — 적어서 표를 그대로 둠")
         with run(conn, "schools", "학교 위치") as job:
             conn.execute("delete from ref.schools")

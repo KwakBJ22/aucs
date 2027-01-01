@@ -24,7 +24,11 @@ def test_detail_five_questions():
         "fail_odds": None,  # 유찰 비율은 detail() 에서 채움(11/7)
     }
     assert d["questions"][2]["body"]["range_krw"] == [791_700_000, 913_500_000]
-    assert d["rounds"][0]["result"] == "유찰" and d["tags"][0] == {"key": "status_report", "label": "현황조사", "ok": False}
+    assert d["rounds"][0]["result"] == "유찰" and d["tags"][0] == {
+        "key": "status_report",
+        "label": "현황조사",
+        "ok": False,
+    }
 
 
 def test_verdict_order():
@@ -187,7 +191,9 @@ def test_build_calc_cases_and_cap():
     lo = build_calc(r, tables, bid_krw=r["min_price_krw"], homes=0, first_time=False, loan_krw=None)
     assert d["at_min_cash_krw"] == lo["selected"]["cash_krw"] > 0
     # 지분 물건(11/30): 단지 시세는 한 채 값이라 「여기까지」를 내지 않음
-    sh = build_calc({**r, "is_share": True}, tables, bid_krw=None, homes=0, first_time=False, loan_krw=None)
+    sh = build_calc(
+        {**r, "is_share": True}, tables, bid_krw=None, homes=0, first_time=False, loan_krw=None
+    )
     assert sh["cap_krw"] is None and sh["cap_parts"] is None
     p = d["cap_parts"]
     assert p["market_krw"] - p["tax_krw"] - p["fix_krw"] == 1_200_000_000 - 39_600_000 - 2_400_000
@@ -322,7 +328,9 @@ def test_restart_note():
     from datetime import date as d
 
     x = {**none, "prev_date": d(2026, 9, 7), "sale_date": d(2026, 10, 19)}
-    spec = "주택도시보증공사로부터 2026.10.12.자에 '… 대항력은 포기하며 …'는 내용의 확약서가 제출됨."
+    spec = (
+        "주택도시보증공사로부터 2026.10.12.자에 '… 대항력은 포기하며 …'는 내용의 확약서가 제출됨."
+    )
     assert restart_note(x, spec) == (
         "10/12 대항력 포기 확약서 제출(매각물건명세서) — 매각조건이 바뀌어 감정가부터 다시 시작했어요"
     )
@@ -358,6 +366,8 @@ def test_cap_notes_sale_rate_ceiling():
     n = cap_notes(r, {}, 386_360_000)
     assert n["rate_krw"] == 354_800_000 and n["rate_pct"] == 88.7
     # 표본이 적으면 안 씀 · 신건이면 안 씀 · 이미 낮으면 그대로
-    assert "rate_krw" not in cap_notes({**r, "sale_rate": {**r["sale_rate"], "small_sample": True}}, {}, 386_360_000)
+    assert "rate_krw" not in cap_notes(
+        {**r, "sale_rate": {**r["sale_rate"], "small_sample": True}}, {}, 386_360_000
+    )
     assert "rate_krw" not in cap_notes({**r, "min_price_krw": 400_000_000}, {}, 386_360_000)
     assert "rate_krw" not in cap_notes(r, {}, 340_000_000)

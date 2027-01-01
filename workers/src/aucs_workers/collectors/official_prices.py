@@ -30,7 +30,11 @@ from aucs_workers.db import connect
 from aucs_workers.jobs.runlog import run
 
 BASE = "https://api.vworld.kr/ned/data"
-OPS = {"apt": "getApartHousingPriceAttr", "house": "getIndvdHousingPriceAttr", "land": "getIndvdLandPriceAttr"}
+OPS = {
+    "apt": "getApartHousingPriceAttr",
+    "house": "getIndvdHousingPriceAttr",
+    "land": "getIndvdLandPriceAttr",
+}
 GAP = 0.1
 ROWS = 1000
 APT = re.compile(r"(아파트|연립|다세대|빌라|공동주택)")
@@ -98,7 +102,9 @@ def kinds_for(usage: str) -> list[str]:
     return ["land"]
 
 
-def fetch(client: httpx.Client, key: str, domain: str, kind: str, pnu: str, year: int) -> dict[str, Any]:
+def fetch(
+    client: httpx.Client, key: str, domain: str, kind: str, pnu: str, year: int
+) -> dict[str, Any]:
     """한 종류 · 한 해. 응답을 그대로 돌려줌(쪽이 여럿이면 합침)."""
     items: list[Any] = []
     page, total, last = 1, 0, {}
@@ -111,7 +117,9 @@ def fetch(client: httpx.Client, key: str, domain: str, kind: str, pnu: str, year
         if r.status_code != 200 or not text.startswith("{"):
             raise ApiError(f"HTTP {r.status_code} {text[:160]}")
         last = json.loads(text)
-        body = next((v for v in last.values() if isinstance(v, dict)), {})  # 응답 이름이 API 마다 다름
+        body = next(
+            (v for v in last.values() if isinstance(v, dict)), {}
+        )  # 응답 이름이 API 마다 다름
         err = body.get("error") or last.get("error")
         if err:
             raise ApiError(str(err)[:160])
@@ -143,7 +151,12 @@ def pick_unit(items: list[dict[str, Any]], address: str | None) -> list[dict[str
         return []  # 주소에 동이 없는데 같은 호수가 여러 동에 있음 → 어느 집인지 모름(11/11 — 다른 동 값이 붙던 것)
     if not hits:
         return []
-    return [max(hits, key=lambda x: (str(x.get("stdrYear")), str(x.get("stdrMt")), str(x.get("lastUpdtDt"))))]
+    return [
+        max(
+            hits,
+            key=lambda x: (str(x.get("stdrYear")), str(x.get("stdrMt")), str(x.get("lastUpdtDt"))),
+        )
+    ]
 
 
 def years(conn: Any, key: str, domain: str, minutes: float) -> int:
@@ -197,13 +210,22 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cap", type=int, default=800)
     ap.add_argument("--probe", action="store_true", help="한 건만 받아 응답을 보여 줌(저장도 함)")
-    ap.add_argument("--recheck", action="store_true", help="이미 받은 아파트·빌라 중 동이 안 맞는 것만 다시 받음(11/11)")
+    ap.add_argument(
+        "--recheck",
+        action="store_true",
+        help="이미 받은 아파트·빌라 중 동이 안 맞는 것만 다시 받음(11/11)",
+    )
     ap.add_argument(
         "--try", dest="try_", nargs="*", metavar="기능",
         help="브이월드 기능 시험(11/21 — 지목을 주는 기능 찾기): 「대지,임야,전답」 땅 한 필지로 불러 첫 줄을 보여 줌",
     )  # fmt: skip
     ap.add_argument("--years", action="store_true", help="지난 5년 공시가격 채우기(11/30)")
-    ap.add_argument("--minutes", type=float, default=600, help="--years 를 이만큼만 돌리고 끝(다음 차례에 이어서)")
+    ap.add_argument(
+        "--minutes",
+        type=float,
+        default=600,
+        help="--years 를 이만큼만 돌리고 끝(다음 차례에 이어서)",
+    )
     a = ap.parse_args()
     key = os.getenv("VWORLD_API_KEY", "").strip().strip("\"'")
     domain = os.getenv("VWORLD_DOMAIN", "https://aucs.co.kr").strip()
@@ -240,9 +262,13 @@ def main() -> None:
             ][: a.cap]
         else:
             rows = conn.execute(TARGETS_SQL, (1 if a.probe else a.cap,)).fetchall()
-        rows.sort(key=lambda r: (r[1], r[2]))  # 같은 필지끼리 붙여 한 번 받은 것을 바로 다시 씀(관심·날짜 순은 cap 안에서만)
+        rows.sort(
+            key=lambda r: (r[1], r[2])
+        )  # 같은 필지끼리 붙여 한 번 받은 것을 바로 다시 씀(관심·날짜 순은 cap 안에서만)
         print(f"[시작] 물건 {len(rows):,}건")
-        cache: dict[tuple[str, str], dict[str, Any]] = {}  # 같은 필지(한 단지 여러 집)는 한 번만 묻기
+        cache: dict[
+            tuple[str, str], dict[str, Any]
+        ] = {}  # 같은 필지(한 단지 여러 집)는 한 번만 묻기
         with httpx.Client(timeout=30, headers={"Accept": "application/json"}) as client:
             for i, (item_id, code, lot, usage, address) in enumerate(rows, 1):
                 pnu = pnu_of(code, lot)
@@ -257,11 +283,15 @@ def main() -> None:
                                 got = fetch(client, key, domain, kind, pnu, this_year - 1)
                             cache[(kind, pnu)] = got
                     except (ApiError, httpx.HTTPError) as e:
-                        print(f"\n[멈춤] {kind} {pnu}: {e}\n  키·서비스(국가중점데이터)·하루 한도를 확인하세요. 받은 데까지 저장했어요.")
+                        print(
+                            f"\n[멈춤] {kind} {pnu}: {e}\n  키·서비스(국가중점데이터)·하루 한도를 확인하세요. 받은 데까지 저장했어요."
+                        )
                         conn.commit()
                         raise SystemExit(1) from e
                     if a.probe:
-                        print(f"--- {item_id} {usage.strip()} · {address} · {kind} · pnu {pnu} · {got['year']}년 {got['total']}건")
+                        print(
+                            f"--- {item_id} {usage.strip()} · {address} · {kind} · pnu {pnu} · {got['year']}년 {got['total']}건"
+                        )
                         print(json.dumps(got["items"][:2], ensure_ascii=False, indent=1)[:2500])
                     if kind == "apt":
                         got = {**got, "items": pick_unit(got["items"], address)}

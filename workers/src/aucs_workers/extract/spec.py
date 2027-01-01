@@ -172,7 +172,9 @@ def table_words(ws: list[Word]) -> tuple[list[Word], bool]:
             none = True
         # 머리 끝 줄 「록 신청일자」 — 12/20: 그 줄 없이 「(배당요구일자)」로 끝나는 양식도 있음(안산 2024타경71202)
         #   「(배당요구일 / 자)」로 끊긴 양식도(인천 2026타경100942)
-        if (re.search(r"신청일자(\s*자\))?$", text) or text.endswith("(배당요구일자)")) and ln[0][2] > 300:
+        if (re.search(r"신청일자(\s*자\))?$", text) or text.endswith("(배당요구일자)")) and ln[0][
+            2
+        ] > 300:
             on = True
             continue
         if on and all(w[4] in HEAD_WORDS for w in ln):  # 그 뒤 남은 머리 조각
@@ -300,7 +302,9 @@ def _parse_tenants(ws: list[Word], retry: bool) -> dict[str, Any]:
                     elif k in ("title", "period") and v and prev.get(k) and v not in prev[k]:
                         prev[k] = prev[k] + v
                 continue
-            row["name_shared"] = True  # 이름 칸이 여러 줄을 한 칸으로 묶은 경우 — 이름은 아래 _borrow_names 가 정함
+            row["name_shared"] = (
+                True  # 이름 칸이 여러 줄을 한 칸으로 묶은 경우 — 이름은 아래 _borrow_names 가 정함
+            )
         rows.append(row)
     # 본 줄 자리(쪽, y) · 이름 자리(쪽, 가운데 y) — 이름 없는 줄은 자리가 가까운 같은 임대차 이름을 씀
     at = [(lines[m][0][0], lines[m][0][1]) for m in mains]
@@ -390,9 +394,18 @@ def merge_fragments(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         prev = out[-1] if out else None
         if prev is not None:
             part = lambda x: not (x.get("name") and x.get("part") and x.get("source"))  # noqa: E731
-            clash = any(prev.get(k) is not None and r.get(k) is not None and prev[k] != r[k] for k in _KEYS)
-            same = any(prev.get(k) is not None and prev.get(k) == r.get(k) for k in (*_KEYS, "name"))
-            names_ok = not (prev.get("name") and r.get("name")) or prev["name"] == r["name"] or part(r) or part(prev)
+            clash = any(
+                prev.get(k) is not None and r.get(k) is not None and prev[k] != r[k] for k in _KEYS
+            )
+            same = any(
+                prev.get(k) is not None and prev.get(k) == r.get(k) for k in (*_KEYS, "name")
+            )
+            names_ok = (
+                not (prev.get("name") and r.get("name"))
+                or prev["name"] == r["name"]
+                or part(r)
+                or part(prev)
+            )
             if not clash and same and names_ok and (part(prev) or part(r)):
                 for k, v in r.items():
                     if v is None:

@@ -130,7 +130,12 @@ def pages(
 #   없어지는 것부터: 매각결과(사이트가 최근 1주만 보여 줌)를 법원마다 한 바퀴 → 입찰 1주 안 물건 목록.
 #   막히면 그날은 멈추고 다음 날 쪽 수를 절반(최소 10쪽)으로. 어디까지 받았는지 logs/nationwide_slice.json 에 이어서.
 SLICE_FILE = CODES_FILE.parent / "nationwide_slice.json"
-SLICE_PAGES, SLICE_MIN_PAGES, SLICE_GAP_SEC, SLICE_ITEM_DAYS = 30, 10, 8.0, 7  # 12/5: 90쪽 다음 날 법원에 막혀 다시 30쪽
+SLICE_PAGES, SLICE_MIN_PAGES, SLICE_GAP_SEC, SLICE_ITEM_DAYS = (
+    30,
+    10,
+    8.0,
+    7,
+)  # 12/5: 90쪽 다음 날 법원에 막혀 다시 30쪽
 
 
 def slice_state(today: date) -> dict[str, Any]:
@@ -141,14 +146,20 @@ def slice_state(today: date) -> dict[str, Any]:
     per = int(s.get("per_hour") or SLICE_PAGES)
     # 12/4: 막힌 지 사흘 지났으면(또는 막힌 적 없으면) 정한 쪽 수로
     try:
-        calm = not s.get("blocked_on") or (today - date.fromisoformat(str(s["blocked_on"]))).days >= 3
+        calm = (
+            not s.get("blocked_on") or (today - date.fromisoformat(str(s["blocked_on"]))).days >= 3
+        )
     except ValueError:
         calm = True
     per = SLICE_PAGES if calm else min(per, SLICE_PAGES)  # 막힌 지 사흘 안이면 줄인 쪽 수(최대 30)
     if s.get("date") != today.isoformat():
         # 12/5 대표님: 매일 처음(매각결과 첫 법원)부터 다시 받아 같은 결과만 되풀이하고 뒤쪽 법원 진행 물건은 거의 못 받았음
         #   → 날이 바뀌어도 받던 자리(단계 · 법원)부터 이어서. 그 법원은 1쪽부터(하루 사이 목록이 밀렸을 수 있어서)
-        phase = str(s.get("resume") or "results") if s.get("phase") == "stop" else str(s.get("phase") or "results")
+        phase = (
+            str(s.get("resume") or "results")
+            if s.get("phase") == "stop"
+            else str(s.get("phase") or "results")
+        )
         if phase not in ("results", "items"):  # 예전 「done」(하루 다 받음) — 새 바퀴
             phase, s["i"] = "results", 0
         s = {"date": today.isoformat(), "phase": phase, "i": int(s.get("i") or 0), "pg": 1, "got": 0, "per_hour": per,
@@ -193,14 +204,26 @@ def run_slice(minutes: float) -> None:
                     if s["i"] >= len(courts):
                         # 12/5: 한 바퀴 끝 — 매각결과 → 진행 물건 → 다시 매각결과 … 쉬지 않고 돎(이틀쯤에 한 바퀴)
                         nxt = "items" if s["phase"] == "results" else "results"
-                        s.update(phase=nxt, i=0, pg=1, got=0, laps=int(s.get("laps") or 0) + (nxt == "results"))
+                        s.update(
+                            phase=nxt,
+                            i=0,
+                            pg=1,
+                            got=0,
+                            laps=int(s.get("laps") or 0) + (nxt == "results"),
+                        )
                         keep()
-                        page.goto(SEARCH_PAGE if nxt == "items" else RESULT_PAGE, wait_until="networkidle", timeout=60000)
+                        page.goto(
+                            SEARCH_PAGE if nxt == "items" else RESULT_PAGE,
+                            wait_until="networkidle",
+                            timeout=60000,
+                        )
                         continue
                     cd, name = courts[s["i"]]
                     results = s["phase"] == "results"
 
-                    def one(cd: str = cd, pg: int = int(s["pg"]), results: bool = results) -> dict[str, Any]:
+                    def one(
+                        cd: str = cd, pg: int = int(s["pg"]), results: bool = results
+                    ) -> dict[str, Any]:
                         if results:
                             return dict(page.evaluate(JS_RESULTS, [cd, pg, PAGE_SIZE]))
                         return dict(page.evaluate(JS_ITEMS, [cd, pg, PAGE_SIZE, d_from, d_to]))
@@ -208,7 +231,9 @@ def run_slice(minutes: float) -> None:
                     try:
                         res = polite.call(one, f"{name} {s['pg']}쪽")
                     except Exception as e:  # noqa: BLE001
-                        if type(e).__name__ == "DailyLimitReached":  # 이번 차례 시간 끝(AUCS_DEADLINE)
+                        if (
+                            type(e).__name__ == "DailyLimitReached"
+                        ):  # 이번 차례 시간 끝(AUCS_DEADLINE)
                             break
                         if type(e).__name__ == "Blocked":
                             s.update(phase="stop", resume=s["phase"], blocked_on=today.isoformat(),
@@ -216,7 +241,9 @@ def run_slice(minutes: float) -> None:
                             keep()
                         raise
                     rows: list[dict[str, Any]] = res["rows"]
-                    saved += save_raw(conn, "court_result_raw" if results else "court_item_raw", cd, rows)
+                    saved += save_raw(
+                        conn, "court_result_raw" if results else "court_item_raw", cd, rows
+                    )
                     conn.commit()
                     left -= 1
                     s["got"] = int(s["got"]) + len(rows)
@@ -234,7 +261,9 @@ def run_slice(minutes: float) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--slice", type=float, metavar="분", help="조금씩(11/29): 이만큼 분 · 30쪽까지 이어 받기")
+    ap.add_argument(
+        "--slice", type=float, metavar="분", help="조금씩(11/29): 이만큼 분 · 30쪽까지 이어 받기"
+    )
     ap.add_argument(
         "--codes", action="store_true", help="법원 목록만 받아 logs/court_codes.json 에"
     )

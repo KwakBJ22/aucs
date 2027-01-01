@@ -111,7 +111,9 @@ def call(
             time.sleep(2 * (attempt + 1))
             continue
         body = (r.text or "").strip()
-        if r.status_code >= 500:  # 12/29: 504 「서비스 연결실패(05)」는 온비드 쪽 잠깐 장애 — 바로 포기하지 않고 다시
+        if (
+            r.status_code >= 500
+        ):  # 12/29: 504 「서비스 연결실패(05)」는 온비드 쪽 잠깐 장애 — 바로 포기하지 않고 다시
             last = ApiError("온비드 서버가 답하지 않음", str(r.status_code))
             time.sleep(10 * (attempt + 1))
             continue
@@ -276,7 +278,11 @@ RESULT_SQL = (
 def save_results(conn: psycopg.Connection[Any], raw: list[dict[str, Any]]) -> int:
     ok = [(p, r) for r in raw if (p := parse_result(r))]
     with conn.cursor() as cur:
-        save_raw(cur, "result", [(f"{p['mng_no']}|{p['opened_at']:%Y%m%d%H%M}|{p['notice_no']}", r) for p, r in ok])
+        save_raw(
+            cur,
+            "result",
+            [(f"{p['mng_no']}|{p['opened_at']:%Y%m%d%H%M}|{p['notice_no']}", r) for p, r in ok],
+        )
         cur.executemany(RESULT_SQL, [p for p, _ in ok])
     conn.commit()
     return len(ok)

@@ -22,7 +22,9 @@ def test_runs_before_same_ip_rest_only_off_hotspot(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(Polite, "call", boom)
     monkeypatch.setattr(Polite, "_spend", boom, raising=False)
-    monkeypatch.setattr(m, "subprocess", SimpleNamespace(call=lambda cmd, **k: calls.append(cmd) or 0))
+    monkeypatch.setattr(
+        m, "subprocess", SimpleNamespace(call=lambda cmd, **k: calls.append(cmd) or 0)
+    )
     monkeypatch.setattr(kapa_queue, "is_hotspot", lambda: hot[0])
     monkeypatch.setattr(pc_settings, "apply", lambda: {"pc": 1, "role": "main", "ip": "1.2.3.4"})
     monkeypatch.setattr(pc_settings, "_peers", lambda ip, host: [("jieun", 2, "docs")])

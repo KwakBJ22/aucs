@@ -33,13 +33,21 @@ where a.item_id = old.item_id and a.version = old.version
 
 def main() -> None:
     with connect() as conn, run(conn, "prune_analysis", "분석 옛 판 정리") as job:
-        ids = [r[0] for r in conn.execute("select item_id from analysis.item_latest order by item_id").fetchall()]
+        ids = [
+            r[0]
+            for r in conn.execute(
+                "select item_id from analysis.item_latest order by item_id"
+            ).fetchall()
+        ]
         gone = 0
         for i in range(0, len(ids), BATCH):
             gone += conn.execute(PRUNE_SQL, (ids[i : i + BATCH],)).rowcount or 0
             conn.commit()
         job.count = gone
-    print(f"분석 옛 판 {gone:,}줄 지움 (물건 {len(ids):,}개 · 최신 {KEEP_TOP}판 + {KEEP_DAYS}일 안 날마다 마지막 판은 남김)", flush=True)
+    print(
+        f"분석 옛 판 {gone:,}줄 지움 (물건 {len(ids):,}개 · 최신 {KEEP_TOP}판 + {KEEP_DAYS}일 안 날마다 마지막 판은 남김)",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

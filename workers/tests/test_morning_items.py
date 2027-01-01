@@ -26,11 +26,17 @@ class Clock:
         return self.start + timedelta(seconds=self.t - self.t0)
 
 
-def fake_court(monkeypatch: Any, tmp_path: Any, clock: Clock, pages: dict[str, int], req_sec: float = 0.5) -> None:
+def fake_court(
+    monkeypatch: Any, tmp_path: Any, clock: Clock, pages: dict[str, int], req_sec: float = 0.5
+) -> None:
     """법원 대신 가짜 화면 — 법원 코드마다 정한 쪽 수를 돌려줌. 장부 · 시계도 가짜."""
     monkeypatch.setattr(polite, "LOGS", tmp_path)
     monkeypatch.setattr(polite, "now_kst", clock.now)
-    monkeypatch.setattr(polite, "time", SimpleNamespace(time=lambda: clock.t, monotonic=lambda: clock.t, sleep=clock.sleep))
+    monkeypatch.setattr(
+        polite,
+        "time",
+        SimpleNamespace(time=lambda: clock.t, monotonic=lambda: clock.t, sleep=clock.sleep),
+    )
 
     class Page:
         def goto(self, *a: Any, **k: Any) -> None:
@@ -72,14 +78,22 @@ def test_block_record_pc_follows_aucs_pc(monkeypatch, tmp_path) -> None:  # type
         monkeypatch.setenv("AUCS_PC", n)
         polite.record_block("court", "시험", "의정부 28쪽", 200, "")
         polite.Polite(sleep=lambda s: None, jitter=False)._spend()
-        assert json.loads((tmp_path / "court_budget.json").read_text(encoding="utf-8"))["pc"] == f"{n}번 PC"
-    rows = [json.loads(x) for x in (tmp_path / polite.BLOCK_LOG).read_text(encoding="utf-8").splitlines()]
+        assert (
+            json.loads((tmp_path / "court_budget.json").read_text(encoding="utf-8"))["pc"]
+            == f"{n}번 PC"
+        )
+    rows = [
+        json.loads(x)
+        for x in (tmp_path / polite.BLOCK_LOG).read_text(encoding="utf-8").splitlines()
+    ]
     assert [r["pc"] for r in rows] == ["1번 PC", "2번 PC", "3번 PC"]
 
 
 def test_decide() -> None:
     assert daily.decide("ok", True) == daily.decide("ok", False) == "done"
-    assert daily.decide("running", True) == daily.decide("running", False) == "wait"  # 어느 PC 든 받는 중이면 겹치지 않음
+    assert (
+        daily.decide("running", True) == daily.decide("running", False) == "wait"
+    )  # 어느 PC 든 받는 중이면 겹치지 않음
     assert daily.decide("none", True) == "wait"  # 2번이 살아 있음 — 3번은 부르지 않음
     assert daily.decide("none", False) == "take"  # 2번이 없거나 같은 주소
     assert daily.decide("stopped", True) == "take"  # 2번이 그날 막힘
@@ -138,7 +152,13 @@ def test_own_collection_past_0830_keeps_running_behind(step) -> None:  # type: i
 
 @pytest.mark.parametrize(
     ("state", "blocked", "called"),
-    [("none", False, 1), ("stopped", False, 1), ("ok", False, 0), ("running", False, 0), ("none", True, 0)],
+    [
+        ("none", False, 1),
+        ("stopped", False, 1),
+        ("ok", False, 0),
+        ("running", False, 0),
+        ("none", True, 0),
+    ],
 )
 def test_docs_pc_collects_items_once(monkeypatch, tmp_path, state, blocked, called) -> None:  # type: ignore[no-untyped-def]
     calls: list[list[str]] = []
@@ -154,9 +174,15 @@ def test_docs_pc_collects_items_once(monkeypatch, tmp_path, state, blocked, call
     monkeypatch.setattr(ch, "ITEMS_LAST_HOUR", 24)
     monkeypatch.setattr(ch, "extra_blocked", lambda: blocked)
     monkeypatch.setattr(ch, "LOCK", tmp_path / "lock")
-    monkeypatch.setattr(ch.subprocess, "Popen", lambda cmd: calls.append(cmd) or SimpleNamespace(wait=lambda timeout: 0))
+    monkeypatch.setattr(
+        ch.subprocess,
+        "Popen",
+        lambda cmd: calls.append(cmd) or SimpleNamespace(wait=lambda timeout: 0),
+    )
     ch.morning_items()
-    assert len(calls) == called and all(c[-2:] == ["aucs_workers.collectors.court_items", "--resume"] for c in calls)
+    assert len(calls) == called and all(
+        c[-2:] == ["aucs_workers.collectors.court_items", "--resume"] for c in calls
+    )
 
 
 def test_resume_from_last_touched_court() -> None:
@@ -164,7 +190,9 @@ def test_resume_from_last_touched_court() -> None:
     from aucs_workers.collectors.court_items import left_courts
 
     def conn(got: dict[str, int]) -> Any:
-        return SimpleNamespace(execute=lambda sql: SimpleNamespace(fetchall=lambda: list(got.items())))
+        return SimpleNamespace(
+            execute=lambda sql: SimpleNamespace(fetchall=lambda: list(got.items()))
+        )
 
     codes = list(COURTS)
     assert list(left_courts(conn({}))) == codes
