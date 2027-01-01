@@ -16,7 +16,7 @@ def test_home_feed_bundles_lists_market_notices(monkeypatch) -> None:
         return {"total": 1, "items": [{"item_id": k.get("source", "all")}]}
 
     monkeypatch.setattr(items, "list_items", fake_list)
-    monkeypatch.setattr(pro, "market", lambda f, today: {"courts": []})
+    monkeypatch.setattr(pro, "market", lambda f, today, **k: {"courts": []})
     monkeypatch.setattr(admin_ops, "notices", lambda active_only: [{"title": "공지"}])
     monkeypatch.setattr(picks, "home_picks", lambda **k: {"picks": [], "soon": [], "next": []})
     r = client.get("/home-feed?sigungu=강남구&market=true").json()

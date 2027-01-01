@@ -1369,9 +1369,7 @@ def main() -> None:
                     add_data(budget, 0, max(up, 0))
                     job.count += 1
                     got += 1
-                    budget["count"] = (
-                        int(budget["count"]) + 1
-                    )  # 실제 받은 것만(12/29) — 「없음」 · 캡차 못 풂은 세지 않음
+                    budget["count"] = int(budget["count"]) + 1  # 실제 받은 것만(12/29) — 「없음」 · 캡차 못 풂은 세지 않음  # fmt: skip
                     save_budget(budget)
                     probe_res = "받음(풀림)"
                     if budget.get("rest_until"):  # 막힘 뒤 시험 한 건이 받힘 — 느리게 이어 받음

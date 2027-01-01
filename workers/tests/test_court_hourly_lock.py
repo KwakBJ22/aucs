@@ -72,8 +72,10 @@ def test_docs_pc_runs_only_archive(tmp_path, monkeypatch) -> None:  # type: igno
     # 11/26 밤: 2번 PC 는 명세서 원본 → 서류 보관
     # 11/29 대표님: 감정평가서 원본을 뒤에서(--hourly) · 지난 60일 명세서(--old)는 미룸
     # 12/15: 감정평가서는 --assist 창(7:10 전에는 띄우지 않음) — 시각에 따라 달라 순서만 봄
+    # 12/29~30: 급한 명세서(--soon) · 빈 곳(--gaps) · 새 사건(--new) · 물건상세(--details) 뒤 보관(--archive) → 지난 명세서(--old)
     assert [c[-1] for c in calls if "aucs_workers.collectors.kapa_pdf" not in c] == [
-        "aucs_workers.collectors.court_spec", "5", "--old", "--archive"]  # fmt: skip
+        "aucs_workers.collectors.court_spec", "--soon", "--gaps", "--new", "--details", "5",
+        "--archive", "--old"]  # fmt: skip
     calls.clear()
     monkeypatch.setenv("AUCS_ROLE", "main")
     monkeypatch.setattr(m, "docs_pc_alive", lambda: True)

@@ -13,10 +13,13 @@ class _P:
 def test_archive_skips_status_when_already_have() -> None:
     # 11/24: 현황조사서는 한 번 쓰면 거의 안 바뀜 → 이미 받은 사건은 문건송달만
     p = _P()
-    out = m.fetch_case(None, p, "B000250", "2025타경1", docs_only=True, has_status=True)  # type: ignore[arg-type]
+    # 12/17: 감정평가서 정보도 함께 물음(need_appraisal) — 여기서는 현황조사서만 보려고 끔
+    out = m.fetch_case(
+        None, p, "B000250", "2025타경1", docs_only=True, has_status=True, need_appraisal=False
+    )  # type: ignore[arg-type]
     assert p.what == ["문건송달"] and "status_report" not in out
     p = _P()
-    m.fetch_case(None, p, "B000250", "2025타경1", docs_only=True)  # type: ignore[arg-type]
+    m.fetch_case(None, p, "B000250", "2025타경1", docs_only=True, need_appraisal=False)  # type: ignore[arg-type]
     assert p.what == ["문건송달", "현황조사"]
 
 
