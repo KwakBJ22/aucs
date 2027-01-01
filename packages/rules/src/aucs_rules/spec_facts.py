@@ -26,27 +26,39 @@ def _stated(rx: re.Pattern[str], text: str) -> bool:
     return any(not _VOID.match(text, m.end()) for m in rx.finditer(text))
 
 
-# 1/1 분묘: 「분묘기지권 성립 여지 · 성립여부 불분명」인데 무덤이 실제로 있다고 적힌 것만. 「분묘는 발견하지 못하였으나 …
-#   성립할 수도」 · 「존부 불분명」은 무덤이 있다고 말할 수 없어 뺌
+# 1/1 분묘: 무덤이 있다고 적혀 있으면 분묘기지권 말이 없어도 경고. 불분명 · 확인 안 됨 · 없음 · 옆 땅의 무덤은 아님
+_GRAVE_HERE = re.compile(
+    r"(?:\d+\s*(?:여\s*)?기|수\s*기|수십\s*(?:여\s*)?기|다수)(?:의)?\s*(?:제시\s*외\s*)?(?:유연\s*)?(?:분묘|평장묘)"
+    r"|(?:분묘|평장묘|봉안묘|납골묘)[^.。]{0,25}?(?:\d+\s*(?:여\s*)?기|수\s*기|수십\s*(?:여\s*)?기)"
+    r"|(?:분묘|평장묘|봉안묘|납골묘)(?:\s*등|\s*및\s*시설물)?(?:\([^)]{0,20}\))?(?:[가이를의]|\([^)]{0,20}\))?\s*(?:다수\s*)?(?:일부\s*(?:가\s*)?)?(?:소재|설치)"
+)
+# 그 말이 든 마디(앞 30자, 쉼표 뒤부터) · 바로 뒤에 있으면 「있다」가 아님
+_GRAVE_NOT = re.compile(
+    r"없|않|못|발견|확인되지|여부|가능|할\s*수|있을|경우|인접|인근|처럼|보이|배제|단정"
+)
+_GRAVE_NOT_AFTER = re.compile(r"\s*(?:등\s*)?(?:불분명|미상|확인|재확인|할)")
+# 「묘비 없는 분묘」 · 「연고를 알 수 없는」 · 「구애됨이 없이 평가」의 「없」은 무덤이 없다는 말이 아님
+_GRAVE_NOISE = re.compile(r"묘비\s*없는|연고(?:자)?를?\s*(?:알\s*수\s*)?없는|구애(?:됨)?(?:이)?\s*없이|['‘’\"]")
 _GRAVE_CLAIM = re.compile(
     r"분묘\s*기지\s*권(?:(?!(?<![\d\s])[.。]).){0,40}?(?:성립(?!하지|되지|\s*(?:여지\s*)?없)|불분명|불명)"
-    r"|분묘(?:(?!(?<![\d\s])[.。]).){0,60}?성립\s*여부[는가]?\s*(?:불분명|불명)"
 )
 _GRAVE_DOUBT = re.compile(
-    r"분묘(?:(?!(?<![\d\s])[.。]).){0,30}?(?:없|발견하지\s*못|발견되지\s*않|발견할\s*수\s*없|확인되지\s*않"
-    r"|존부|존재\s*여부|소재\s*여부|소재\s*가능|있을\s*경우|존재하는\s*경우|발견되는)"
+    r"분묘(?:(?!(?<![\d\s])[.。]).){0,30}?(?:없|발견|확인되지|존부|소재\s*여부|존재\s*여부|소재\s*가능|소재할|있을|존재하는\s*경우)"
+    r"|인접(?:(?!(?<![\d\s])[.。]).){0,20}?분묘"
 )
-_GRAVE_HERE = re.compile(
-    r"분묘[^.。]{0,15}?(?:\d+\s*(?:여\s*)?기|수\s*기|수십\s*여?\s*기)"
-    r"|분묘(?:가|를)?\s*(?:일부\s*)?(?:소재(?!\s*(?:여부|가능|할))|설치)"
-)
+_SENTENCE = re.compile(r"(?<![\d\s])[.。]\s*| - |\* | (?=\d{1,2}\.\s?[가-힣(])")
 
 
-def _grave_right(text: str) -> bool:
-    """무덤이 있고 분묘기지권이 생길 수 있다고 적힌 글인지."""
-    return bool(_GRAVE_CLAIM.search(text)) and (
-        not _GRAVE_DOUBT.search(text) or bool(_GRAVE_HERE.search(text))
-    )
+def _grave(text: str) -> bool:
+    """이 땅에 무덤이 있다고 적힌 글인지."""
+    text = _GRAVE_NOISE.sub("", text)
+    for s in _SENTENCE.split(text):
+        for m in _GRAVE_HERE.finditer(s):
+            before = s[max(0, m.start() - 30) : m.start()].split(",")[-1]
+            after = re.split(r"[(,]", s[m.end() : m.end() + 12])[0]
+            if not _GRAVE_NOT.search(before + m.group() + after) and not _GRAVE_NOT_AFTER.match(after):
+                return True
+    return bool(_GRAVE_CLAIM.search(text)) and not _GRAVE_DOUBT.search(text)
 
 
 def _has(text: str | None) -> bool:
@@ -80,7 +92,7 @@ def spec_facts(spec: dict[str, Any] | None) -> dict[str, Any]:
         out["illegal_building"] = True
     if _stated(_LAND_RIGHT, text):
         out["unregistered_land_right"] = True
-    if _grave_right(f"{sup or ''}. {remark}"):
+    if _grave(f"{sup or ''}. {remark}"):
         out["grave_right"] = True
     if _LIEN.search(text):
         out["lien_reported"] = True
@@ -186,7 +198,7 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
         out["illegal_building"] = True
     if _stated(_LAND_RIGHT, text):
         out["unregistered_land_right"] = True
-    if _grave_right(text):
+    if _grave(text):
         out["grave_right"] = True
     if _LIEN.search(text) and (_N_LIEN_OPEN.search(text) or not _N_LIEN_NO.search(text)):
         out["lien_reported"] = True

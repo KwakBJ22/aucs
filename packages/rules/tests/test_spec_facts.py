@@ -249,7 +249,7 @@ def test_note_illegal_land_right_grave():
     assert note_facts("지상에 분묘 2기 소재함. 분묘기지권 성립여부 불분명")["grave_right"]
     for none in ("분묘는 발견하지 못하였으나, 추후 발견되면 분묘기지권이 성립할 수도 있음",
                  "분묘의 존부 여부 불분명(분묘가 존재하는 경우 분묘기지권 성립여지 있음)",
-                 "분묘 2기 소재함"):  # fmt: skip
+                 "인접 필지에 분묘 1기가 소재함", "분묘 소재 여부는 별도 확인이 필요함"):  # fmt: skip
         assert "grave_right" not in note_facts(none)
     assert spec_facts({"superficies": "지상 분묘 3기 소재, 분묘기지권 성립여지 있음"})["grave_right"]
 
@@ -266,3 +266,9 @@ def test_wording_by_note():
     farm = {"farmland_permit": True}
     assert "원상회복" in title({**farm, "note": "원상회복명령이 발하여질 가능성 있음"}, "risk.farmland")
     assert "원상회복" not in title({**farm, "note": "원상회복명령이 발하여질 가능성 없음"}, "risk.farmland")
+
+def test_grave_stated_without_right():
+    for here in ("분묘 2기 소재함", "지상에 묘비없는 분묘1기가 소재함", "분묘 소재로 인하여 제한받는 가격임", "4~5기의 분묘가 관찰됨"):
+        assert note_facts(here)["grave_right"], here
+    for none in ("현재 분묘는 없는 것으로 보임", "지적경계 및 분묘소재 등 재확인 요망", "분묘가 소재할 경우 확인"):
+        assert "grave_right" not in note_facts(none), none
