@@ -11,7 +11,7 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: uv sync
       - run: pnpm install --frozen-lockfile
-      - run: ./scripts/check.sh
+      - run: bash ./scripts/check.sh
   secrets:
     runs-on: ubuntu-latest
     steps:
