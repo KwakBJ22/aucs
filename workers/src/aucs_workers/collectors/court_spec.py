@@ -39,6 +39,7 @@ from aucs_workers.collectors.polite import DailyLimitReached, Polite
 from aucs_workers.db import connect
 from aucs_workers.doc_files import save_file
 from aucs_workers.extract.spec import parse_tenants, words_from_texts
+from aucs_workers.jobs.purge import ENDED_SQL, ended_cut
 from aucs_workers.jobs.runlog import run
 
 SPEC_DAYS = 7  # 입찰 이만큼 안(법원 1주 전 공개)
@@ -245,6 +246,9 @@ def reparse(
         + " order by d.case_id, d.doc_kind, d.fetched_at desc",
         {"case": case_id},
     ).fetchall()
+    # 이름을 지운 끝난 사건은 다시 읽지 않음(1/1 — 다시 읽어 48사건 238줄의 실명이 되살아났음)
+    ended = {r[0] for r in conn.execute(ENDED_SQL, {"cut": ended_cut(date.today())}).fetchall()}
+    rows = [r for r in rows if r[0] not in ended]
     n = 0
     for case_id, item_id, ws in rows:
         words = [tuple(w) for w in ws]

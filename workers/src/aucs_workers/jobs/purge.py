@@ -15,19 +15,30 @@ from datetime import date, timedelta
 from aucs_workers.db import connect
 from aucs_workers.jobs.runlog import run
 
-CLOSED_SQL = """
+# 끝난 사건 = 모든 물건의 매각기일이 지우는 날(cut)보다 앞 — 명세서 다시 읽기(court_spec.reparse)도 같은 기준
+ENDED_SQL = """
 select c.case_id from core.cases c
 where exists (select 1 from core.items i where i.case_id = c.case_id)
   and not exists (select 1 from core.items i where i.case_id = c.case_id
                   and (i.sale_date is null or i.sale_date >= %(cut)s))
-  and (exists (select 1 from core.tenants t where t.case_id = c.case_id and t.name_raw is not null)
+"""
+
+CLOSED_SQL = (
+    ENDED_SQL
+    + """  and (exists (select 1 from core.tenants t where t.case_id = c.case_id and t.name_raw is not null)
        or exists (select 1 from core.rights x where x.case_id = c.case_id and x.holder_raw is not null))
 """
+)
+
+
+def ended_cut(today: date) -> date:
+    """이 날보다 먼저 매각기일이 지난 사건은 실명을 지움(매각 + 30일)."""
+    return today - timedelta(days=30)
 
 
 def main() -> None:
     """끝난 사건 실명 비움(법원 원문·사진 · 올린 등기부 원본은 남김, 11/4 · 11/17) · 3개월 지난 상세 열람 기록 지움."""
-    cut = date.today() - timedelta(days=30)
+    cut = ended_cut(date.today())
     with connect() as conn, run(conn, "purge", "끝난 사건 실명 비우기") as job:
         closed = [r[0] for r in conn.execute(CLOSED_SQL, {"cut": cut}).fetchall()]
         job.count = len(closed)
