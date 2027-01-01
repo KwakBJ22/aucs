@@ -82,7 +82,9 @@ def _col(x: float, cols: list[tuple[str, float]]) -> str:
     return name
 
 
-def _header_cols(lines: list[list[Word]], shifted: bool = False) -> list[tuple[str, float]]:
+def _header_cols(
+    lines: list[list[Word]], shifted: bool = False, movein: bool = False
+) -> list[tuple[str, float]]:
     """머리 줄(「성 명 · 부분 · 구 분 · 권 원 · (점유기간)」 · 「보 증 금 차 임 … 확정일자 요구여부」)에서 칸 왼쪽을 고침 — 못 찾으면 기본값.
 
     12/20: 앞 칸이 오른쪽으로 밀린 양식(서울북부 2025타경5735 — 성명 63 · 부분 131)이 있어 앞 다섯 칸도 머리에서 읽음.
@@ -111,6 +113,10 @@ def _header_cols(lines: list[list[Word]], shifted: bool = False) -> list[tuple[s
             if "차" in t:
                 cols["rent"] = t["차"][2] - 25
             break
+    if movein:  # 전입 칸도 머리에서(1/1) — 기본 양식(머리 384 · 날짜 389)보다 왼쪽일 때만 당김
+        head = next((w[2] for ln in lines for w in ln if w[4].startswith("전입신고일") and 300 < w[2] < 440), None)  # fmt: skip
+        if head is not None and head - 6 < cols["move_in"] - 1:
+            cols["move_in"] = head - 6
     return sorted(cols.items(), key=lambda c: c[1])
 
 
@@ -192,22 +198,47 @@ def table_words(ws: list[Word]) -> tuple[list[Word], bool]:
 
 
 def parse_tenants(ws: list[Word]) -> dict[str, Any]:
+    """낱말 → 임차인 줄. 읽은 뒤 전입일이 빈 줄만, 전입 칸을 머리 자리에 맞춰 다시 읽은 값으로 채움(1/1).
+
+    서울중앙 양식은 머리 370 · 날짜 374 라 기본값 378 이면 날짜가 차임 칸으로 들어가 전입일이 사라졌음. 칸을 옮겨
+    통째로 다시 읽으면 줄 합치기 판단까지 바뀌어(명세서 21장의 줄 수) 빈 전입일만 채움 — 이름 · 보증금 · 줄은 그대로.
+    """
+    res = _read(ws)
+    if any(r["move_in_date"] is None for r in res["rows"]):
+        _fill_move_in(res["rows"], _read(ws, movein=True)["rows"])
+    return res
+
+
+def _fill_move_in(rows: list[dict[str, Any]], other: list[dict[str, Any]]) -> None:
+    """같은 이름(보증금이 있으면 같은 보증금)의 전입일이 하나로 정해질 때만 채움."""
+    for r in rows:
+        if r["move_in_date"] or not r.get("name"):
+            continue
+        cand = [o for o in other if o.get("name") == r["name"] and o["move_in_date"]]
+        if r["deposit_krw"] is not None:
+            cand = [o for o in cand if o["deposit_krw"] in (r["deposit_krw"], None)]
+        dates = {o["move_in_date"] for o in cand}
+        if len(dates) == 1:
+            r["move_in_date"] = dates.pop()
+
+
+def _read(ws: list[Word], movein: bool = False) -> dict[str, Any]:
     """낱말 → {"none": 임차내역 없음, "rows": [임차인 줄]}.
 
     12/20: 한 줄도 못 읽었고 「임차내역 없음」도 아니면, 칸이 밀린 양식 · 끊긴 출처 글자로 한 번 더 읽음
     (진행 사건 17건이 현황조사서엔 임차인이 있는데 명세서에서 못 읽어 0명이었음). 잘 읽던 것은 그대로.
     """
-    res = _parse_tenants(ws, retry=False)
+    res = _parse_tenants(ws, retry=False, movein=movein)
     if res["rows"] or res["none"]:
         return res
-    again = _parse_tenants(ws, retry=True)
+    again = _parse_tenants(ws, retry=True, movein=movein)
     return again if again["rows"] else res
 
 
-def _parse_tenants(ws: list[Word], retry: bool) -> dict[str, Any]:
+def _parse_tenants(ws: list[Word], retry: bool, movein: bool) -> dict[str, Any]:
     tws, none = table_words(ws)
     all_lines = _lines(ws)
-    cols = _header_cols(all_lines, shifted=retry)
+    cols = _header_cols(all_lines, shifted=retry, movein=movein)
     lines = _lines(tws)
     mains = [i for i, ln in enumerate(lines) if _is_main(ln, cols, loose=retry)]
     if not mains:
@@ -509,11 +540,17 @@ def merge_same(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         twin["source"] = " · ".join(x for x in (twin["source"], r["source"]) if x)
         if heir:
             twin["heir"] = r["name"]
+        if twin["move_in_date"] is None and r["move_in_date"] is not None:
+            # 1/1: 앞 줄(등기)은 비고 뒤 줄(권리신고)에만 있는 전입일 — 합치는 판단이 바뀌지 않게 끝에 옮김
+            twin.setdefault("_move_in", r["move_in_date"])
         for k in ("claim_date", "fixed_date", "monthly_rent_krw", "part", "period", "deposit_krw"):
             if twin.get(k) is None and r.get(k) is not None:
                 twin[k] = r[k]
         if twin.get("claim_date") is None and r.get("claim_text"):
             twin["claim_text"] = r["claim_text"]
+    for o in out:
+        if "_move_in" in o:
+            o["move_in_date"] = o["move_in_date"] or o.pop("_move_in")
     return out
 
 
