@@ -249,7 +249,7 @@ def preload(
     for r in cur.execute(SHARE_SQL.format(where="case_id = any(%s)"), (cases,)).fetchall():
         pre.shares[(r["case_id"], r["doc_kind"])] = r["lst"]
     pre.jibun = load_jibun(
-        cur, [i for i in pre.items.values() if (i["case_id"], _detail_kind(i)) not in pre.shares]
+        cur, [i for i in pre.items.values() if (i["case_id"], detail_kind(i)) not in pre.shares]
     )
     if _table_ready(cur, "core.building_units"):
         pre.units = {r["item_id"]: r for r in cur.execute(UNIT_SQL + " where item_id = any(%s)", (ids,)).fetchall()}  # fmt: skip
@@ -507,7 +507,7 @@ def load_spec_info(cur: Any, item: dict[str, Any], pre: Pre | None = None) -> di
     return dict((row or {}).get("info") or {})
 
 
-def _detail_kind(item: dict[str, Any]) -> str:
+def detail_kind(item: dict[str, Any]) -> str:
     return f"item_detail_{item.get('item_no') or 1}"
 
 
@@ -547,7 +547,7 @@ def load_share_lists(
     cur: Any, item: dict[str, Any], pre: Pre | None = None
 ) -> list[tuple[str | None, str | None]]:
     """매각 목록마다 (지분 글, 토지 01 · 건물 02 · 집합건물 03) — 물건상세, 없으면 목록."""
-    key = (item["case_id"], _detail_kind(item))
+    key = (item["case_id"], detail_kind(item))
     if pre is not None:
         lst, jibun = pre.shares.get(key), pre.jibun.get(item["item_id"], [])
     else:

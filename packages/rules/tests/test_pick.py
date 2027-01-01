@@ -168,3 +168,18 @@ def test_prior_tenant_unknown_deposit_not_picked_11_29() -> None:
     )
     known = {**unk, "title": "말소기준보다 먼저 전입한 임차인 1명 · 보증금 5,000만 원 — 배당에서 다 못 받은 보증금은 떠안아요 · 매각물건명세서 확인"}  # fmt: skip
     assert pick_score(_x(analysis={**base, "signals": [known]})).value["excluded"] is None
+
+
+def test_new_1_2_signals_block_safe_reason() -> None:
+    # 1/2: 새 mid 이상 신호가 있으면 「위험 신호 없음」이 안 나옴
+    from aucs_rules.risk import signals
+
+    for fact in (
+        {"share_part": "mid"}, {"share_unsure": True}, {"redev_note": "high"},
+        {"fraud_first": True}, {"no_relocation": True},
+    ):  # fmt: skip
+        sig = [{"rule_id": s.rule_id, "level": s.level, "status": str(s.status), "title": s.title} for s in signals(fact)]
+        assert sig and sig[0]["level"] in ("mid", "high"), fact
+        a = {"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80},
+             "signals": sig, "tenant_count": 0}  # fmt: skip
+        assert "위험 신호 없음" not in pick_score(_x(analysis=a), "live").value["reasons"], fact

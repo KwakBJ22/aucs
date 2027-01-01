@@ -23,6 +23,7 @@
   early_no_signal 말소기준보다 먼저 전입한 줄이 있는데 임차인 경고가 없는 물건(확약이 덮는 줄은 뺌)
   region_ri    주소에 「리」가 있는데 지역 코드가 읍면(00)에 머문 물건(필지 조회가 빔)
   pick_safe    추천에는 「위험 신호 없음」인데 분석에 T1 신호(심각 · 높음 · 중간)가 있는 물건
+  share_lost   법원 지분 칸의 합이 1 미만인 목록이 있는데 지분 신호가 없는 물건
   golden       사람이 원문과 맞대 본 물건(golden_items.json)의 정답과 지금 분석이 다름 — 고친 것이 다른 곳을 망가뜨림
   changes      하루 안에 다시 분석된 물건 중 신호 · 임차인 수가 바뀐 것(빨간 불 아님 — 규칙을 고친 효과를 건수로)
 결과는 ops.job_runs.message(JSON)에 — 빨간 불 판단은 ops_watch.red_lights 한 곳(LIMITS 넘으면).
@@ -43,11 +44,14 @@ import psycopg
 from aucs_rules import ENGINE_VERSION
 from aucs_rules.find_filter import VEHICLES
 from aucs_rules.risk import RULE_TYPE
+from aucs_rules.share import share_state
 from aucs_rules.spec_facts import note_facts
 from aucs_rules.tenants import base_date_of, merge_guarantor, pledger_may_be, uncovered_tenants
+from psycopg.rows import dict_row
 
 from aucs_workers.db import connect
 from aucs_workers.extract.spec import movein_dates
+from aucs_workers.jobs.analyze import SHARE_SQL, detail_kind, load_jibun
 from aucs_workers.jobs.runlog import run
 
 REAL_ESTATE = f"coalesce(i.usage_name, '') !~ '{VEHICLES}'"  # court_docs 와 같은 뜻
@@ -226,6 +230,37 @@ where {LIVE}
   and (exists (select 1 from analysis.pick_scores p where p.item_id = i.item_id and p.reasons::text like '%위험 신호 없음%')
        or exists (select 1 from analysis.collection_items c where c.item_id = i.item_id and c.key = 'safe'))
 """
+SHARE_LOST_SQL = f"""
+select i.item_id, i.case_id, i.item_no, i.doc_key from core.items i
+join analysis.item_latest a on a.item_id = i.item_id
+where {LIVE} and {REAL_ESTATE} and not i.is_share
+  and not jsonb_path_exists(a.result, '$.signals[*] ? (@.rule_id == "risk.share" || @.rule_id == "risk.share_part")')
+"""
+
+
+def share_lost(conn: psycopg.Connection) -> list[str]:
+    """지분 칸 합이 1 미만인데 지분 신호가 없는 물건 — 분석과 같은 읽기(물건상세, 없으면 목록)."""
+    cur = conn.cursor(row_factory=dict_row)
+    items = cur.execute(SHARE_LOST_SQL).fetchall()
+    cases = sorted({i["case_id"] for i in items})
+    lists: dict[tuple[str, str], Any] = {}
+    for k in range(0, len(cases), 500):
+        for r in cur.execute(SHARE_SQL.format(where="case_id = any(%s)"), (cases[k : k + 500],)).fetchall():
+            lists[(r["case_id"], r["doc_kind"])] = r["lst"]
+    jibun = load_jibun(cur, [i for i in items if (i["case_id"], detail_kind(i)) not in lists])
+    out = []
+    for i in items:
+        lst = lists.get((i["case_id"], detail_kind(i)))
+        parts = (
+            [(o.get("dspslStkCtt"), o.get("auctnLstDvsCd")) for o in lst]
+            if lst
+            else [(t, None) for t in jibun.get(i["item_id"], [])]
+        )
+        if share_state(parts) in ("all", "some", "land"):
+            out.append(i["item_id"])
+    return out
+
+
 # 임차인 경고로 치는 신호 — 확약 · 지상권 말소(떠안지 않음) 안내는 아님, 세금 먼저(T4)는 임차인 경고를 겸함
 WARNS = {r for r, t in RULE_TYPE.items() if t == "T1"} - {
     "risk.lease_reg_released",
@@ -390,6 +425,7 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
                                   if early_missed(b, p, r, t or [])])  # fmt: skip
     q("region_ri", lambda: rows(REGION_RI_SQL))
     q("pick_safe", lambda: rows(PICK_SAFE_SQL))
+    q("share_lost", lambda: share_lost(conn))
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     g = _latest2(cur, [k for k in expected if not k.startswith("_")])
     found["golden"] = golden_misses(expected, {k: v[0] for k, v in g.items()})
