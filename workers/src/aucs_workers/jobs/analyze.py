@@ -50,6 +50,7 @@ from aucs_rules.sale_rate import (
     new_item,
     rate_range,
 )
+from aucs_rules.share import share_state
 from aucs_rules.small_lease_region import region_class
 from aucs_rules.spec_facts import note_facts, spec_facts
 from aucs_rules.tenants import (
@@ -110,6 +111,8 @@ class Pre:
     overrides: set[str] = field(default_factory=set)  # 관리자가 판단한 신호가 있는 물건
     zones: dict[tuple[str, str], list[dict[str, Any]]] | None = None  # 서울 정비구역(구 · 동)
     units: dict[str, dict[str, Any]] = field(default_factory=dict)  # 물건 → 그 호 전유공용(11/16)
+    shares: dict[tuple[str, str], Any] = field(default_factory=dict)  # (사건, 물건상세) → 매각 목록
+    jibun: dict[str, list[str | None]] = field(default_factory=dict)  # 상세 없는 물건 → 목록의 지분 글
     complexes: dict[str, dict[str, Any]] = field(default_factory=dict)  # 필지번호 → 단지(11/16)
     stores: dict[str, dict[str, Any]] = field(default_factory=dict)  # 물건 → 주변 가게(11/16)
     land_trades: dict[str, list[dict[str, Any]]] = field(
@@ -243,6 +246,11 @@ def preload(
         pre.docs[(r["case_id"], r["doc_kind"])] = r["payload"]
     for r in cur.execute(SPEC_SQL.format(where="case_id = any(%s)"), (cases,)).fetchall():
         pre.specs[(r["case_id"], r["doc_kind"])] = r["info"]
+    for r in cur.execute(SHARE_SQL.format(where="case_id = any(%s)"), (cases,)).fetchall():
+        pre.shares[(r["case_id"], r["doc_kind"])] = r["lst"]
+    pre.jibun = load_jibun(
+        cur, [i for i in pre.items.values() if (i["case_id"], _detail_kind(i)) not in pre.shares]
+    )
     if _table_ready(cur, "core.building_units"):
         pre.units = {r["item_id"]: r for r in cur.execute(UNIT_SQL + " where item_id = any(%s)", (ids,)).fetchall()}  # fmt: skip
     for i in pre.items.values():  # 그 호 대장 전유 용도 — 시세 종류를 고를 때 씀(12/3)
@@ -497,6 +505,58 @@ def load_spec_info(cur: Any, item: dict[str, Any], pre: Pre | None = None) -> di
         SPEC_SQL.format(where="case_id = %s and doc_kind = %s"), (item["case_id"], kind)
     ).fetchone()
     return dict((row or {}).get("info") or {})
+
+
+def _detail_kind(item: dict[str, Any]) -> str:
+    return f"item_detail_{item.get('item_no') or 1}"
+
+
+# 지분 칸은 내용이 있는 가장 최근 물건상세에서(최신 것이 빈 답일 수 있음, 1/2)
+SHARE_SQL = """select distinct on (case_id, doc_kind) case_id, doc_kind, payload->'dma_result'->'gdsDspslObjctLst' as lst
+  from raw.court_doc_raw where {where} and left(doc_kind, 12) = 'item_detail_'
+   and jsonb_typeof(payload->'dma_result'->'gdsDspslObjctLst') = 'array'
+   and payload->'dma_result'->'gdsDspslObjctLst' <> '[]'::jsonb
+  order by case_id, doc_kind, fetched_at desc"""
+
+
+def load_jibun(cur: Any, items: list[dict[str, Any]]) -> dict[str, list[str | None]]:
+    """물건상세가 없는 물건의 지분 글 — 목록 원문의 maejibun(목록마다 한 줄). 색인(doc_key)을 타게 키를 만들어 물음."""
+    # docid = 법원 7자 + 사건 14자 + 물건 번호 + 목록 번호
+    heads = {
+        (i["doc_key"][: 21 + len(str(i.get("item_no") or 1))], str(i.get("item_no") or 1)): i["item_id"]
+        for i in items
+        if i.get("doc_key")
+    }
+    out: dict[str, list[str | None]] = {}
+    if not heads:
+        return out
+    keys = [h + str(n) for h, _ in heads for n in range(1, 100)]
+    for r in cur.execute(
+        """select distinct on (doc_key) doc_key, payload->>'maemulSer' as no, payload->>'mokmulSer' as mok,
+                  payload->>'maejibun' as jibun from raw.court_item_raw where doc_key = any(%s)
+           order by doc_key, sale_date desc, fetched_at desc""",
+        (keys,),
+    ).fetchall():
+        head = r["doc_key"][: len(r["doc_key"]) - len(r["mok"] or "")]
+        if item_id := heads.get((head, r["no"])):
+            out.setdefault(item_id, []).append(r["jibun"])
+    return out
+
+
+def load_share_lists(
+    cur: Any, item: dict[str, Any], pre: Pre | None = None
+) -> list[tuple[str | None, str | None]]:
+    """매각 목록마다 (지분 글, 토지 01 · 건물 02 · 집합건물 03) — 물건상세, 없으면 목록."""
+    key = (item["case_id"], _detail_kind(item))
+    if pre is not None:
+        lst, jibun = pre.shares.get(key), pre.jibun.get(item["item_id"], [])
+    else:
+        row = cur.execute(SHARE_SQL.format(where="case_id = %s and doc_kind = %s"), key).fetchone()
+        lst = row["lst"] if row else None
+        jibun = [] if lst else load_jibun(cur, [item]).get(item["item_id"], [])
+    if lst:
+        return [(o.get("dspslStkCtt"), o.get("auctnLstDvsCd")) for o in lst]
+    return [(t, None) for t in jibun]
 
 
 def load_spec(detail: dict[str, Any]) -> dict[str, Any] | None:
@@ -773,6 +833,9 @@ def _hash(obj: Any) -> str:
     ).hexdigest()[:16]
 
 
+_HOME_USE = re.compile(r"아파트|다세대|연립주택,다세대,빌라|연립주택|연립|오피스텔")
+
+
 def analyze_item(
     conn: psycopg.Connection,
     item_id: str,
@@ -794,6 +857,10 @@ def analyze_item(
             item = {**item, "unit_use": unit_use(load_unit_complex(cur, item)[0])}
     if not item:
         return False
+    # 1/2: 비고에 「지분」이 없어도 법원 지분 칸이 모든 목록 1 미만이면 지분 매각
+    share = None if item.get("is_share") else share_state(load_share_lists(cur, item, pre))
+    if share == "all":
+        item = {**item, "is_share": True}
     if pre is not None:
         events = pre.events.get(item["case_id"], [])
         tenants = pre.tenants.get(item["case_id"], [])
@@ -972,6 +1039,12 @@ def analyze_item(
             **tp,
             "min_price_krw": item.get("min_price_krw"),
         }  # 12/3: 보증금이 최저가보다 많은지
+    # 일부 목록만 지분 — 아파트 · 다세대 등에서 지분이 땅 목록뿐이면(건물은 온전) 알림만
+    if share in ("some", "land"):
+        home = _HOME_USE.fullmatch(_usage(item) or "")
+        facts["share_part"] = "info" if share == "land" and home else "mid"
+    elif share == "unsure":
+        facts["share_unsure"] = True
     # 법원 유찰 횟수가 아니라 지금 최저가가 감정가에서 몇 번 내린 값인가(0077, 11/24)
     eff_failed = effective_failed(
         item["failed_count"], item["appraisal_krw"], item["min_price_krw"], item.get("price_round")
@@ -1070,6 +1143,8 @@ def analyze_item(
                # 12/20: 현황조사서가 새로 들어와도 임차인 · 신호가 같으면 「같다」고 보고 옛 결과(「못 받음」 · 점유 글)를 두었음
                #   (의정부 2026타경70030 등 4건이 추천에서 빠져 있었음) → 받았는지 · 점유 글도 넣음
                **({"sr": [True, poss]} if has_sr else {})})  # fmt: skip
+    if share == "all":  # 수집기 저장(store._ITEM)은 true 를 false 로 되돌리지 않음
+        cur.execute("update core.items set is_share = true where item_id = %s", (item_id,))
     last = cur.execute(
         "select version, input_hash from analysis.item_analysis where item_id = %s order by version desc limit 1",
         (item_id,),

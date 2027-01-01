@@ -182,6 +182,10 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         add("risk.superficies", "fatal", "법정지상권 성립 여지")
     if f.get("is_share"):
         add("risk.share", "fatal", "지분 매각 — 공유자 우선매수")
+    if lv := f.get("share_part"):  # 1/2: 일부 목록만 지분(법원 지분 칸)
+        add("risk.share_part", lv, "일부 목록은 지분만 팔려요 — 매각물건명세서 확인", Status.NEEDS_CHECK)
+    if f.get("share_unsure"):
+        add("risk.share_unsure", "mid", "지분 매각일 수 있어요 — 매각물건명세서 확인", Status.NEEDS_CHECK)
     if f.get("lease_registration_with_power"):
         add("risk.lease_reg", "fatal", "대항력 있는 임차권등기")
     if f.get("prior_assumed_rights"):
