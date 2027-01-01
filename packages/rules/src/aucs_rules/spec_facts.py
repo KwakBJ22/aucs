@@ -8,10 +8,22 @@ import re
 from typing import Any
 
 _NONE = re.compile(r"^\s*(해당\s*사항\s*없음|해당\s*없음|없음|-|\.)?\s*$")
-_ILLEGAL = re.compile(r"위반\s*건축")
 _LAND_RIGHT = re.compile(r"대지권\s*미등기|대지권\s*없음|토지\s*별도\s*등기|별도\s*등기")
 _LIEN = re.compile(r"유치권")
 _SUPERFICIES = re.compile(r"법정\s*지상권|지상권")
+
+
+# 1/1: 「위반건축물 … 본건과 관련 없음」 · 「별도등기 있으나 효력 없음」 · 「말소됨」은 위험이 아님(같은 문장 안 80자)
+_VOID = re.compile(
+    r"(?:(?!(?<![\d\s])[.。]).){0,80}?(?:본건(?:과|과는)?\s*(?:관련\s*없|무관)|효력\s*(?:이\s*)?없"
+    r"|말소(?:됨|되었|된\s*상태|하였)|매각으로\s*(?:인하여\s*)?소멸)"
+)
+_ILLEGAL_WORD = re.compile(r"위반\s*건축(?!물?\s*여부)|무단\s*(?:증축|증\s*·?\s*개축|개축)")
+
+
+def _stated(rx: re.Pattern[str], text: str) -> bool:
+    """그 말이 「관련 없음 · 효력 없음」 없이 한 번이라도 적혀 있는지."""
+    return any(not _VOID.match(text, m.end()) for m in rx.finditer(text))
 
 
 def _has(text: str | None) -> bool:
@@ -41,9 +53,9 @@ def spec_facts(spec: dict[str, Any] | None) -> dict[str, Any]:
     remark = " ".join(x for x in (spec.get("remark"), spec.get("item_remark")) if x)
     text = " ".join(x for x in (keep, sup, remark) if x)
     out: dict[str, Any] = {"spec_note": remark}
-    if _ILLEGAL.search(text):
+    if _stated(_ILLEGAL_WORD, text):
         out["illegal_building"] = True
-    if _LAND_RIGHT.search(text):
+    if _stated(_LAND_RIGHT, text):
         out["unregistered_land_right"] = True
     if _LIEN.search(text):
         out["lien_reported"] = True
@@ -144,6 +156,11 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
         # 11/25 수원 2025타경58164: 임차인 본인 · 신청채권자가 낸 확약도 같음 — 화면 글만 「보증기관」이 아니게
         if not _GUARANTOR.search(text):
             out["lease_reg_released_by"] = "other"
+    # 1/1: 법원 목록 비고에만 적힌 위반건축물 · 대지권 미등기 · 별도등기
+    if _stated(_ILLEGAL_WORD, text):
+        out["illegal_building"] = True
+    if _stated(_LAND_RIGHT, text):
+        out["unregistered_land_right"] = True
     if _LIEN.search(text) and (_N_LIEN_OPEN.search(text) or not _N_LIEN_NO.search(text)):
         out["lien_reported"] = True
     if _N_SUP.search(text) and not _N_SUP_NO.search(text):

@@ -248,6 +248,8 @@ NOTE_RULE = {
     "resale": "risk.resale",
     "senior_tenant_assumed": "risk.senior_tenant",
     "lease_reg_released": "risk.lease_reg_released",
+    "illegal_building": "risk.illegal",
+    "unregistered_land_right": "risk.land_right",
 }
 
 
