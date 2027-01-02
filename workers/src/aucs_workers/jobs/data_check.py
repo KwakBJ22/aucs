@@ -22,6 +22,7 @@
   movein_lost  명세서 전입 칸에 날짜가 있는데 임차인 줄의 전입일에 없는 물건
   early_no_signal 말소기준보다 먼저 전입한 줄이 있는데 임차인 경고가 없는 물건(확약이 덮는 줄은 뺌)
   region_ri    주소에 「리」가 있는데 지역 코드가 읍면(00)에 머문 물건(필지 조회가 빔)
+  dong_wrong   지번 주소의 동 이름과 지역 코드의 동 이름이 다르고 같은 시군구에 맞는 동이 있는 물건(0111)
   pick_safe    추천에는 「위험 신호 없음」인데 분석에 T1 신호(심각 · 높음 · 중간)가 있는 물건
   share_lost   법원 지분 칸의 합이 1 미만인 목록이 있는데 지분 신호가 없는 물건
   golden       사람이 원문과 맞대 본 물건(golden_items.json)의 정답과 지금 분석이 다름 — 고친 것이 다른 곳을 망가뜨림
@@ -220,6 +221,11 @@ REGION_RI_SQL = f"""
 select i.item_id from core.items i
 where {LIVE} and right(i.region_code, 2) = '00'
   and i.address ~ '(읍|면)[[:space:]]+[가-힣0-9]+리([[:space:]]|$)'
+"""
+DONG_WRONG_SQL = f"""
+select i.item_id from core.items i
+join ref.regions r on r.region_code = i.region_code and r.level = 'dong'
+where {LIVE} and left(ref.region_code_for(i.region_code, i.address), 8) <> left(i.region_code, 8)
 """
 PICK_SAFE_SQL = f"""
 select i.item_id from core.items i
@@ -424,6 +430,7 @@ def check(conn: psycopg.Connection, today: date) -> dict[str, Any]:
     q("early_no_signal", lambda: [i for i, b, p, r, t in cur.execute(EARLY_SQL).fetchall()
                                   if early_missed(b, p, r, t or [])])  # fmt: skip
     q("region_ri", lambda: rows(REGION_RI_SQL))
+    q("dong_wrong", lambda: rows(DONG_WRONG_SQL))
     q("pick_safe", lambda: rows(PICK_SAFE_SQL))
     q("share_lost", lambda: share_lost(conn))
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
