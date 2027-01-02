@@ -128,9 +128,20 @@ def notify(title: str, msg: str) -> None:
     notify_phone(title, msg, high=True)
 
 
+def open_page(page: Any, url: str, wait: int = 4000) -> None:
+    """화면 열기 — 1/2 대표님: 결제대상에 담긴 것이 있으면 화면마다 「결제할 등기사항증명서가 존재합니다」 창이 뜸
+    → 「취소」(= 결제하지 않고 이어 감). 「확인」은 결제 화면으로 가므로 누르지 않음."""
+    page.goto(url, wait_until="domcontentloaded")
+    page.wait_for_timeout(wait)
+    for _ in range(2):
+        if not page.get_by_text("결제할 등기사항증명서가 존재합니다").first.is_visible():
+            return
+        page.get_by_text("취소", exact=True).locator("visible=true").first.click()
+        page.wait_for_timeout(1500)
+
+
 def logged_in(page: Any) -> bool:
-    page.goto(HOME, wait_until="domcontentloaded")
-    page.wait_for_timeout(4000)
+    open_page(page, HOME)
     return page.locator("a:visible", has_text="로그아웃").count() > 0
 
 
@@ -160,7 +171,7 @@ def _click(page: Any, suffix: str, wait: int = 3500) -> None:
 
 def cart_one(page: Any, address: str) -> tuple[str | None, str]:
     """(담은 고유번호, 까닭)."""
-    page.goto(SEARCH, wait_until="domcontentloaded")
+    open_page(page, SEARCH, 3000)
     box = page.locator('[id$="sbx_smpl_swrd___input"]')
     box.wait_for(timeout=20000)
     box.click()
@@ -197,8 +208,7 @@ def fetch_all(page: Any, s: dict[str, Any]) -> int:
     """미열람(결제됨) 건을 하나씩 열람 → 저장."""
     got = 0
     for _ in range(30):  # 한 번에 30건까지
-        page.goto(RESULT, wait_until="domcontentloaded")
-        page.wait_for_timeout(4000)
+        open_page(page, RESULT)
         if page.locator('[id$="btn_rcent_1month"]:visible').count():
             _click(page, "btn_rcent_1month", 800)
         _click(page, "btn_srch", 4000)
