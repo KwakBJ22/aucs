@@ -982,6 +982,8 @@ def analyze_item(
         # 토지 이용 계획에 「정비구역」(11/14) — 가까운 구역을 이어 단계를 알고, 못 이으면 구역 안이라는 것만
         redev = near_zone(cur, item_id) or {
             "name": None, "biz_type": None, "stage": None, "how": "토지 이용 계획"}  # fmt: skip
+    if facts.get("redev_none"):  # 법원 서류가 정비사업 없음 — 구역 줄 · 「정비구역 안」 · 추천 이유를 내지 않음(1/2)
+        redev, plan_z = None, None if plan_z == "zone" else plan_z
     if redev:
         facts["in_redev_zone"] = redev
         # 규제지역(투기과열지구)이면 낙찰자 조합원 자격까지 가름(REDEV-01) — 서울만.

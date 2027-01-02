@@ -145,7 +145,8 @@ def near_zone(cur: Any, item_id: str) -> dict[str, Any] | None:
     zones = [r if isinstance(r, dict) else dict(zip(keys, r, strict=True)) for r in rows]
     for z in zones:
         if zone_usable(z.get("stage"), z.get("biz_type")) and zone_kind(z.get("biz_type")):
-            out = {"name": z["name"], "biz_type": z["biz_type"], "stage": z["stage"],
+            # 이름 앞에 짐작임을 적음 — 상세의 구역 이름이 그대로 이 글(1/2)
+            out = {"name": f"가까운 구역 {z['name']}", "biz_type": z["biz_type"], "stage": z["stage"],
                    "how": f"토지 이용 계획 · 가까운 구역(약 {z['m']}m)"}  # fmt: skip
             return with_detail(out, z, [x for x in zones if x["addr"] == z["addr"]])
     return None

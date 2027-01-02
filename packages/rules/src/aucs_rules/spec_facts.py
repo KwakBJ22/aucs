@@ -217,6 +217,13 @@ _REDEV_CASH = re.compile(
 _REDEV_LEVY = re.compile(r"분담금(?!\s*(은|이)?\s*없)|조합원\s*분양\s*가")
 
 
+# 1/2 법원 서류가 「정비사업 없음」이라고 한 글 — 토지이용계획으로 이은 구역보다 이것을 따름(B000215-2026타경50353-1)
+_REDEV_NONE_SAID = re.compile(
+    r"존치\s*(관리\s*)?구역|정비\s*사업\)?\s*(의\s*)?(시행\s*)?(이력|진행\s*단계)?\s*(이|은|가)?\s*없"
+    r"|(정비|재개발|재건축)\s*(사업\s*)?(예정\s*)?구역(이|은)?\s*아(님|닙니|니)"
+)
+
+
 def redev_level(text: str) -> str | None:
     """비고 글의 정비사업 단계 → 'high' / 'info' / None(사업 없음 · 말 없음)."""
     text = re.sub(r"도로\s*정비\s*사업", "", text)
@@ -242,6 +249,8 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
         out["fraud_first"] = True
     if lv := redev_level(text):
         out["redev_note"] = lv
+    if _REDEV_NONE_SAID.search(text):
+        out["redev_none"] = True
     if _REDEV.search(text):
         if _REDEV_CASH.search(text):
             out["redev_cash"] = True

@@ -69,3 +69,15 @@ def test_redev_cash_and_levy_beside_zone_signal():
     assert {"risk.redev_member", "risk.redev_levy"} <= got
     asked = note_facts("가로주택정비사업 구역. 조합원의 지위승계 및 현금청산 대상여부는 조합에 확인이 필요함")
     assert "redev_cash" not in asked and "redev_levy" not in asked
+
+
+def test_redev_guess_zone_and_none_said():
+    near = {"biz_type": "재개발(주택정비형)", "stage": "관리처분", "how": "토지 이용 계획 · 가까운 구역(약 228m)"}
+    got = {s.rule_id: (s.level, s.title) for s in signals({"in_redev_zone": near, "regulated_area": True})}
+    assert got["risk.redev_member"] == ("mid", "정비구역으로 나와요 — 어느 구역인지와 조합원 자격은 구청 · 조합에 확인")
+    f = note_facts("이 사건 토지는 재정비 촉진지구 내 존치구역으로 정비사업 시행 이력이 없다고 함")
+    assert f["redev_none"]
+    ids = [s.rule_id for s in signals({**f, "in_redev_zone": near})]
+    assert "risk.redev_none" in ids and "risk.redev_member" not in ids
+    for other in ("재건축 정비사업 진행 중", "컨테이너 존치기간은 2028년까지", "분담금은 확인된 바 없음"):
+        assert "redev_none" not in note_facts(other), other
