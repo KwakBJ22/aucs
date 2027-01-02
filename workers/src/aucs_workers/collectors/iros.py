@@ -128,21 +128,32 @@ def notify(title: str, msg: str) -> None:
     notify_phone(title, msg, high=True)
 
 
+def close_cart_popup(page: Any) -> bool:
+    """「결제할 등기사항증명서가 존재합니다 … 추가를 원하시면 '취소'」 창이면 「취소」(= 결제 않고 이어 감) — 닫았으면 True.
+    1/2 대표님: 결제대상에 담긴 것이 있으면 화면을 열 때 · 「다음」을 누를 때 뜸. 「확인」은 결제 화면으로 가므로 누르지 않음."""
+    if not page.get_by_text("결제할 등기사항증명서가 존재합니다").filter(visible=True).count():
+        return False
+    page.get_by_text("취소", exact=True).filter(visible=True).last.click()
+    page.wait_for_timeout(1500)
+    return True
+
+
 def open_page(page: Any, url: str, wait: int = 4000) -> None:
-    """화면 열기 — 1/2 대표님: 결제대상에 담긴 것이 있으면 화면마다 「결제할 등기사항증명서가 존재합니다」 창이 뜸
-    → 「취소」(= 결제하지 않고 이어 감). 「확인」은 결제 화면으로 가므로 누르지 않음."""
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_timeout(wait)
-    for _ in range(2):
-        if not page.get_by_text("결제할 등기사항증명서가 존재합니다").first.is_visible():
+    for _ in range(3):  # 창이 조금 늦게 뜨기도 함
+        if close_cart_popup(page):
             return
-        page.get_by_text("취소", exact=True).locator("visible=true").first.click()
-        page.wait_for_timeout(1500)
+        page.wait_for_timeout(1000)
 
 
 def logged_in(page: Any) -> bool:
     open_page(page, HOME)
-    return page.locator("a:visible", has_text="로그아웃").count() > 0
+    try:
+        page.get_by_text("로그아웃", exact=True).filter(visible=True).first.wait_for(timeout=8000)
+        return True
+    except Exception:  # noqa: BLE001 — 로그인 안 됨
+        return False
 
 
 def ensure_login(page: Any, wait_min: int) -> bool:
@@ -157,7 +168,8 @@ def ensure_login(page: Any, wait_min: int) -> bool:
     while time.time() < end:
         page.wait_for_timeout(15000)
         try:
-            if page.locator("a:visible", has_text="로그아웃").count() > 0:
+            close_cart_popup(page)
+            if page.get_by_text("로그아웃", exact=True).filter(visible=True).count():
                 return True
         except Exception:  # noqa: BLE001 — 로그인 중 화면이 바뀜
             pass
@@ -177,6 +189,7 @@ def cart_one(page: Any, address: str) -> tuple[str | None, str]:
     box.click()
     box.type(search_text(address), delay=40)
     _click(page, "btn_smpl_srch", 4000)
+    close_cart_popup(page)
     rows = page.evaluate(
         """() => [...document.querySelectorAll('table[id$="grd_smpl_srch_rslt_body_table"] tr')]
               .filter(r => r.offsetParent && /\\d{4}-\\d{4}-\\d{6}/.test(r.innerText))
@@ -196,15 +209,16 @@ def cart_one(page: Any, address: str) -> tuple[str | None, str]:
         b = boxes.nth(n)
         if b.is_checked() != (n == i):
             b.click()
-    steps = ("소재지번 선택", "용도(기본값)", "등록번호 미공개(기본값)", "결제대상 확인")
-    for step in steps:
+    # 소재지번 선택 → 용도(기본값) → 등록번호 미공개(기본값) → 결제대상 확인. 중간에 결제대상 창이 뜨면 「취소」 뒤 다시 「다음」
+    for _ in range(8):
+        close_cart_popup(page)
         if page.locator('[id$="btn_all_bpay"]:visible').count():
             break
         nxt = page.locator('[id$="btn_next"]:visible')
         if not nxt.count():
-            return None, fail_shot(page, f"{step} 앞에서 「다음」 단추가 없음")
+            return None, fail_shot(page, "「다음」 단추가 없음")
         nxt.first.click()
-        page.wait_for_timeout(4000)
+        page.wait_for_timeout(3500)
     if page.locator('[id$="btn_all_bpay"]:visible').count():
         return rows3[i][0], why
     return None, fail_shot(page, "결제대상 화면까지 못 감")
