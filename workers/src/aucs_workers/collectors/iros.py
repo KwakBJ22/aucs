@@ -151,10 +151,30 @@ def open_page(page: Any, url: str, wait: int = 4000) -> None:
         page.wait_for_timeout(1000)
 
 
+def open_result(page: Any) -> None:
+    """신청결과 확인(미열람 · 재열람) — 큰 틀 메뉴로(열람 창이 큰 틀 안에서 뜨게). 메뉴가 안 되면 화면만 따로 여는 주소로."""
+    open_page(page, HOME, 3000)
+    try:
+        page.get_by_role("link", name="열람·발급", exact=True).filter(visible=True).first.hover()
+        page.wait_for_timeout(800)
+        page.locator('a[id$="gen_depth1_0_gen_depth2_0_gen_depth3_6_btn_top_menu3b"]').click()
+        page.wait_for_timeout(800)
+        page.locator(
+            'a[id$="gen_depth1_0_gen_depth2_0_gen_depth3_6_gen_depth4_0_btn_top_menu4"]'
+        ).click()
+        page.wait_for_timeout(4000)
+        close_cart_popup(page)
+        if page.locator('[id$="btn_srch"]:visible').count():
+            return
+    except Exception:  # noqa: BLE001
+        pass
+    open_page(page, RESULT)
+
+
 def logged_in(page: Any) -> bool:
     open_page(page, HOME)
     try:
-        page.get_by_text("로그아웃", exact=True).filter(visible=True).first.wait_for(timeout=8000)
+        page.get_by_text("로그아웃").filter(visible=True).first.wait_for(timeout=15000)
         return True
     except Exception:  # noqa: BLE001 — 로그인 안 됨
         return False
@@ -173,7 +193,7 @@ def ensure_login(page: Any, wait_min: int) -> bool:
         page.wait_for_timeout(15000)
         try:
             close_cart_popup(page)
-            if page.get_by_text("로그아웃", exact=True).filter(visible=True).count():
+            if page.get_by_text("로그아웃").filter(visible=True).count():
                 return True
         except Exception:  # noqa: BLE001 — 로그인 중 화면이 바뀜
             pass
@@ -187,12 +207,15 @@ def _click(page: Any, suffix: str, wait: int = 3500) -> None:
 
 def cart_one(page: Any, address: str) -> tuple[str | None, str]:
     """(담은 고유번호, 까닭)."""
-    open_page(page, SEARCH, 3000)
-    box = page.locator('[id$="sbx_smpl_swrd___input"]')
+    # 1/2: 검색 화면만 따로 여는 주소(SEARCH)에서는 「다음」이 안 넘어감(다음 단계가 사이트 큰 틀 안에 열림)
+    #   → 첫 화면 검색 칸에서 찾아 큰 틀 안의 검색 결과로 감(그 뒤 요소 id 는 「mf_wfm_potal_main_wfm_content_…」 — 끝말로 찾음)
+    open_page(page, HOME, 3000)
+    box = page.locator('[id$="sch_realCorp___input"]')
     box.wait_for(timeout=20000)
     box.click()
     box.type(search_text(address), delay=40)
-    _click(page, "btn_smpl_srch", 4000)
+    box.press("Enter")
+    page.wait_for_timeout(5000)
     close_cart_popup(page)
     rows = page.evaluate(
         """() => [...document.querySelectorAll('table[id$="grd_smpl_srch_rslt_body_table"] tr')]
@@ -257,7 +280,7 @@ def fetch_all(page: Any, s: dict[str, Any]) -> int:
     """미열람(결제됨) 건을 하나씩 열람 → 저장."""
     got = 0
     for _ in range(30):  # 한 번에 30건까지
-        open_page(page, RESULT)
+        open_result(page)
         if page.locator('[id$="btn_rcent_1month"]:visible').count():
             _click(page, "btn_rcent_1month", 800)
         _click(page, "btn_srch", 4000)
