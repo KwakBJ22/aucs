@@ -384,6 +384,7 @@ export const copy = {
       check: "무엇을 확인하나",
     },
     holdAnswer: "공매엔 명세서가 없어요 · 등기부로 확인",
+    shareOnly: "지분만 팔려요 — 나머지 주인과 나눠 가져요",
     closeShort: (iso: string | null) => (iso ? `마감 ${iso.slice(5, 10)}` : "일정 미정"),
     missingTitle: "공매엔 없는 자료",
     missingWhy: "법원 경매처럼 공개되지 않아요. 그래서 현장·전입세대·등기부를 더 꼼꼼히 봐요.",

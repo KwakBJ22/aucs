@@ -8,6 +8,7 @@ from typing import Any
 from aucs_rules.building import lot_key, parse_jibun, summarize
 from aucs_rules.fmt import won
 from aucs_rules.price import Trade, market_price, trade_region
+from aucs_rules.share import ONBID_SHARE_LINE
 
 from aucs_api.cache import memo
 from aucs_api.db import batch, connect
@@ -196,7 +197,8 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
     base = onbid_card({**r, "next_round": None}, today)
     app, mn = r["appraisal_krw"], r["min_price_krw"]
     area = r["building_m2"] or r["land_m2"]
-    mkt = market_of(trades, r["lot_no"], float(area) if area else None, today)
+    # 지분은 한 채 전체 시세와 견주지 않음(1/2)
+    mkt = None if base["share"] else market_of(trades, r["lot_no"], float(area) if area else None, today)
     housing = bool(re.search(HOUSING, f"{r['usage_name'] or ''} {r['title'] or ''}"))
     exp = expected_rates(housing)
     for e in exp:
@@ -218,6 +220,8 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         warnings.insert(0, TRUST)
     elif r["kind"] == "seized":
         warnings.append(TAX_FIRST)
+    if base["share"]:
+        warnings.insert(0, ONBID_SHARE_LINE)
     verdict = (
         "신탁공매예요 · 판정은 전문가 확인 뒤에 해요"
         if r["kind"] == "trust"
@@ -245,7 +249,7 @@ def detail(item_id: str, today: date) -> dict[str, Any] | None:
         "verdict": verdict,
         "fatal": "온비드 목록에서 빠졌어요 · 취소일 수 있어요"
         if r["status_code"] == "gone"
-        else warnings[0],
+        else next(iter(warnings), None),
         "warnings": warnings,
         "missing_docs": MISSING,
         "building": bldg,

@@ -95,7 +95,7 @@ function Worth({ d }: { d: OnbidDetail }) {
             )}
           </>
         ) : (
-          <p className="sub">{t.marketNone}</p>
+          <p className="sub">{d.share ? t.shareOnly : t.marketNone}</p>
         )}
       </div>
       <div>
@@ -201,7 +201,7 @@ export function OnbidItem({ d }: { d: OnbidDetail }) {
   const solo = d.expected.find((e) => e.bucket === "혼자");
   const qs: { key: Question["key"]; answer: string; tone: Question["tone"] }[] = [
     { key: "buy", answer: [d.kind_name, d.usage].filter(Boolean).join(" · "), tone: "gray" },
-    { key: "hold", answer: t.holdAnswer, tone: d.kind === "trust" ? "orange" : "red" },
+    { key: "hold", answer: d.share ? t.shareOnly : t.holdAnswer, tone: d.kind === "trust" ? "orange" : "red" },
     {
       key: "worth",
       answer: t.worthAnswer(

@@ -126,6 +126,7 @@ export function ItemCard({ c, why }: { c: Card; why?: string }) {
             {copy.walk.card(c.station.name, c.station.walk_min)}
           </div>
         )}
+        {c.share && <div className="ic-note ellipsis">{copy.onbid.shareOnly}</div>}
         {c.cash_notax && <div className="ic-note ellipsis">{t.cashNoTax}</div>}
         {why && <div className="ic-why">{why}</div>}
         {!why && !onbid && c.below_appraisal_krw > 0 && (

@@ -29,7 +29,7 @@ const answer = (d: ItemDetail | OnbidDetail | null, key: string): string => {
   if (!d) return "-";
   if (isOnbid(d)) {
     const solo = d.expected.find((e) => e.bucket === "혼자");
-    if (key === "hold") return ob.holdAnswer;
+    if (key === "hold") return d.share ? ob.shareOnly : ob.holdAnswer;
     if (key === "worth")
       return ob.worthAnswer(
         d.market ? won(d.market.price_krw) : null,

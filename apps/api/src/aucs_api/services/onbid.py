@@ -7,6 +7,7 @@ from typing import Any
 
 from aucs_rules.find_filter import ONBID_VISIBLE, court_where, onbid_where
 from aucs_rules.pick import usage_kind
+from aucs_rules.share import onbid_share
 
 from aucs_api.services.items import rate_pct
 
@@ -76,6 +77,7 @@ def onbid_card(r: dict[str, Any], today: date) -> dict[str, Any]:
         "lat": None,
         "lon": None,
         "top_signal": TRUST_SIGNAL if r["kind"] == "trust" else None,
+        "share": onbid_share(r.get("title"), r.get("address")),  # 지분 공매 — 카드 · 상세에 한 줄
         "unknown_count": 0,
         "data_status": {},
         "next_round": (

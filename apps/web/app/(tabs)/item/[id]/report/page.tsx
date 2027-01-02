@@ -67,7 +67,7 @@ function Report() {
   const answers: [string, string][] = ob
     ? [
         [copy.onbid.q.buy, [d.kind_name, d.usage].filter(Boolean).join(" · ")],
-        [copy.onbid.q.hold, copy.onbid.holdAnswer],
+        [copy.onbid.q.hold, d.share ? copy.onbid.shareOnly : copy.onbid.holdAnswer],
         [
           copy.onbid.q.worth,
           d.expected

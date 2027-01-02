@@ -48,3 +48,12 @@ def share_state(lists: list[tuple[str | None, str | None]]) -> str | None:
     if shared:
         return "land" if all(k == "01" for k in shared) else "some"
     return "unsure" if any(p is None for p, _ in parts) else None
+
+
+# 공매는 지분 칸이 없어 제목 · 주소 글로(1/2). 「대지지분 23㎡」 같은 아파트 대지 몫은 지분 매각이 아님
+ONBID_SHARE_LINE = "지분만 팔려요 — 나머지 주인과 나눠 가져요"
+
+
+def onbid_share(title: str | None, address: str | None) -> bool:
+    text = re.sub(r"대지\s*(권\s*)?지분", "", f"{title or ''} {address or ''}")
+    return "지분" in text
