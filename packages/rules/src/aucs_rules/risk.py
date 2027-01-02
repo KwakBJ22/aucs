@@ -511,7 +511,7 @@ def signals(f: dict[str, Any]) -> list[Signal]:
         or (s.rule_id == "risk.prior_rights" and "임차" in s.title)
         for s in out
     ):
-        add("risk.pledge_said", "info", "대항력을 포기한다는 확약서가 나와 있어요 — 이 임차인 것인지 명세서로 확인",
+        add("risk.pledge_said", "info", "대항력을 포기한다는 글이 법원 서류에 있어요 — 이 임차인 것인지 명세서로 확인",
             Status.NEEDS_CHECK)  # fmt: skip
     return sorted(out, key=lambda s: LEVEL_ORDER[s.level])
 
