@@ -196,12 +196,37 @@ def cart_one(page: Any, address: str) -> tuple[str | None, str]:
         b = boxes.nth(n)
         if b.is_checked() != (n == i):
             b.click()
-    _click(page, "btn_next")  # 소재지번 선택
-    _click(page, "btn_next")  # 용도(열람 · 전부 · 말소사항포함 — 기본값)
-    _click(page, "btn_next")  # (주민)등록번호 미공개(기본값)
-    _click(page, "btn_next", 4500)  # → 결제대상 확인
-    ok = page.locator('[id$="btn_all_bpay"]:visible').count() > 0
-    return (rows3[i][0], why) if ok else (None, "결제대상 화면까지 못 감")
+    steps = ("소재지번 선택", "용도(기본값)", "등록번호 미공개(기본값)", "결제대상 확인")
+    for step in steps:
+        if page.locator('[id$="btn_all_bpay"]:visible').count():
+            break
+        nxt = page.locator('[id$="btn_next"]:visible')
+        if not nxt.count():
+            return None, fail_shot(page, f"{step} 앞에서 「다음」 단추가 없음")
+        nxt.first.click()
+        page.wait_for_timeout(4000)
+    if page.locator('[id$="btn_all_bpay"]:visible').count():
+        return rows3[i][0], why
+    return None, fail_shot(page, "결제대상 화면까지 못 감")
+
+
+def fail_shot(page: Any, why: str) -> str:
+    """막힌 화면을 logs/iros_fail_시각.png 로 남기고 화면에 뜬 안내 글을 까닭에 붙임(1/2 — 어디서 막히는지 보려고)."""
+    f = ROOT / "logs" / f"iros_fail_{datetime.now():%m%d_%H%M%S}.png"
+    try:
+        page.screenshot(path=str(f), full_page=True)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        msg = page.evaluate(
+            """() => [...document.querySelectorAll('div,p,span')]
+                  .filter(e => e.offsetParent && e.children.length === 0 && /니다/.test(e.innerText)
+                          && getComputedStyle(e.closest('[class*=w2window],[class*=popup],[role=dialog]') || document.body).position !== 'static')
+                  .map(e => e.innerText.trim()).slice(0, 3).join(' / ')"""
+        )
+    except Exception:  # noqa: BLE001
+        msg = ""
+    return f"{why}{(' — 화면 글: ' + msg[:200]) if msg else ''} (화면 {f.name})"
 
 
 def fetch_all(page: Any, s: dict[str, Any]) -> int:
