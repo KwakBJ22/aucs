@@ -1120,6 +1120,7 @@ export const copy = {
     answers: "다섯 가지 답",
     risks: "걸린 것·확인할 것",
     noRisk: "큰 문제 신호는 없어요",
+    specTodo: "입찰 전 매각물건명세서에서 임차인 · 인수 권리를 확인하세요",
     todo: "직접 확인할 것",
     cash: "필요한 현금",
     bid: "입찰가",
@@ -2589,10 +2590,13 @@ export const copy = {
     fixedOk: "고친 것으로 했어요 · 다시 나면 또 보여요",
     errorSide: { web: "화면", api: "API" } as Record<string, string>,
     errorLine: (n: number, devices: number) => `${n}번 · 기기 ${devices}대`,
-    statusName: { ok: "정상", failed: "실패", stopped: "멈춤", running: "도는 중", skipped: "건너뜀" } as Record<
-      string,
-      string
-    >,
+    statusName: {
+      ok: "정상",
+      failed: "실패",
+      stopped: "멈춤",
+      running: "도는 중",
+      skipped: "건너뜀",
+    } as Record<string, string>,
     reviewTabs: { reports: "제보", fields: "읽은 칸", signals: "위험 신호" },
     points: {
       title: (n: number) => `올라온 감정평가서 확인 ${n}건 (글 없는 PDF)`,

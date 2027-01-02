@@ -98,6 +98,7 @@ def collect(x: CollectInput) -> RuleResult:
         and not unknown
         and not x.is_share
         and not x.is_special
+        and not a.get("spec_missing")  # 명세서를 못 본 물건은 「위험 신호 없음」이라 하지 않음(1/2)
         and not deep  # 많이 유찰된 물건은 초보용에서 뺌(11/9, 11/26 시세가 있어도)
     ):
         tenants = a.get("tenant_count") or 0

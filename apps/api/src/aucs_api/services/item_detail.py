@@ -53,7 +53,7 @@ select i.*, c.court_code, c.case_no, c.claim_deadline, c.dept_name,
        a.result -> 'top' as top, a.result -> 'signals' as signals, a.result -> 'sale_rate' as sale_rate, a.result -> 'market_view' as market_view,
        a.result -> 'bid_deposit' as bid_deposit, a.result -> 'court_cell' as court_cell, a.result -> 'local_peers' as local_peers,
        a.result -> 'new_item' as new_item, a.result -> 'market' as market, a.result -> 'near_market' as near_market, a.result -> 'land_value' as land_value, a.result -> 'redev' as redev,
-       a.result ->> 'plan_zone' as plan_zone, a.result -> 'land_plan' as land_plan,
+       a.result ->> 'plan_zone' as plan_zone, a.result -> 'spec_missing' as spec_missing, a.result -> 'land_plan' as land_plan,
        a.result -> 'area_stats' as area_stats, a.result -> 'nearby_stores' as nearby_stores,
        a.result -> 'land_trades' as land_trades,
        a.result -> 'building' as building, a.computed_at,
@@ -180,10 +180,11 @@ def build_detail(
     return {
         **c,
         "outcome": out_come,
-        "verdict": (CLOSED_LINE if out_come and out_come["closed"] else verdict(signals, len(todo)))
+        "verdict": (CLOSED_LINE if out_come and out_come["closed"] else verdict(signals, len(todo), bool(r.get("spec_missing"))))
         if analyzed
         else PENDING,
         "analyzed": analyzed,
+        "spec_missing": bool(r.get("spec_missing")),
         "fatal": GONE_LINE
         if r.get("status_code") == "gone"
         else next((s["title"] for s in signals if s.get("level") == "fatal"), None),

@@ -156,7 +156,7 @@ function Report() {
                 ))}
               </ul>
             ) : (
-              <p>{t.noRisk}</p>
+              <p>{"spec_missing" in d && d.spec_missing ? t.specTodo : t.noRisk}</p>
             )}
             {todo.length > 0 && (
               <>
@@ -194,8 +194,8 @@ function Report() {
                 {calc.cap_parts?.rate_krw
                   ? t.capRate(won(calc.cap_krw))
                   : calc.cap_parts?.failed_krw
-                  ? t.capFailed(won(calc.cap_krw))
-                  : t.cap(won(calc.cap_krw))}
+                    ? t.capFailed(won(calc.cap_krw))
+                    : t.cap(won(calc.cap_krw))}
               </p>
             )}
             {s && <p className="report-note">{t.loanWho(s.loan.who, s.loan.pct)}</p>}

@@ -349,6 +349,7 @@ export type SameHouse = {
 
 export type ItemDetail = ItemCard & {
   verdict: string;
+  spec_missing?: boolean; // 명세서를 못 본 물건 — 「큰 문제 신호는 없어요」를 안 냄
   fatal: string | null;
   address: string | null;
   pnu?: string | null; // 첫 필지 번호 19자리(토지이음 바로 가기, 11/20)

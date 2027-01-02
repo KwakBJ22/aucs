@@ -1107,6 +1107,11 @@ def analyze_item(
         # 현황조사서가 「폐문부재 · 점유관계 미상」(11/26 대표님 홈 추천 3건 — 「위험 신호 없음」 옆에 「점유는 현장 확인」)
         "possession_unknown": bool(POSS_UNKNOWN.search(poss or "")),
         "tenants_missing": not has_sr and sr_due,
+        # 명세서(spec_N)도 작성일 있는 물건상세도 없음 — 「위험 신호 없음」이라 하지 않음(1/2)
+        "spec_missing": spec is None and not cur.execute(
+            "select 1 from raw.court_doc_raw where case_id = %s and doc_kind = %s limit 1",
+            (item["case_id"], f"spec_{item.get('item_no')}"),
+        ).fetchone(),
         "rules_used": rules_used,
         "redev": redev,
         "plan_zone": plan_z,

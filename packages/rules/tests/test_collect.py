@@ -75,3 +75,7 @@ def test_special_only_real_rights_11_30() -> None:
     assert "special" not in collect(_x(analysis=a)).value
     a = {"market": {"price_krw": 600_000_000}, "signals": [lease, lien]}
     assert collect(_x(analysis=a)).value["special"]["reason"] == "유치권 신고"
+
+
+def test_no_spec_is_not_safe_1_2() -> None:
+    assert "safe" not in collect(_x(analysis={"spec_missing": True, "signals": []})).value

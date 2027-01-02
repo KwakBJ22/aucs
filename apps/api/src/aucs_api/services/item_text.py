@@ -121,7 +121,12 @@ PENDING = "오늘 오후 분석이 끝나면 보여요"
 GONE_LINE = "법원 목록에서 빠졌어요 · 기일 변경이나 취하일 수 있어요 · 법원에서 확인하세요"
 
 
-def verdict(signals: list[dict[str, Any]], n_check: int | None = None) -> str:
+SPEC_TODO = "입찰 전 매각물건명세서에서 임차인 · 인수 권리를 확인하세요"
+
+
+def verdict(
+    signals: list[dict[str, Any]], n_check: int | None = None, spec_missing: bool = False
+) -> str:
     """맨 위 한 줄 판정. 치명 > 주의 > 모름 > 문제 없음.
 
     n_check: 「무엇을 확인하나」의 남은 확인 수 — 주면 그 수를 씀(두 곳 숫자가 어긋나지 않게, 10/19 점검)."""
@@ -132,6 +137,8 @@ def verdict(signals: list[dict[str, Any]], n_check: int | None = None) -> str:
     n = len([s for s in signals if s.get("status") == "모름"]) if n_check is None else n_check
     if warn:
         return f"{warn[0]['title']}" + (f" · 확인할 것 {n}가지" if n else "")
+    if spec_missing:  # 명세서를 못 본 물건은 「큰 문제 신호는 없어요」라고 하지 않음(1/2)
+        return SPEC_TODO
     if n:
         return f"큰 문제 신호는 없어요. 확인할 것 {n}가지만 보면 돼요"
     return "큰 문제 신호는 없어요"
