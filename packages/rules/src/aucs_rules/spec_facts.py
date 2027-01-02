@@ -209,6 +209,14 @@ _PLEDGE_ANY = re.compile(
 _PLEDGE_VOID = re.compile(r"허가하지\s*(아니|않)|불허|포기하지")
 
 
+# 1/2 정비구역 신호가 있어도 따로 알릴 비고 글 — 「현금청산 여부 확인」처럼 묻기만 한 글은 아님
+_REDEV_CASH = re.compile(
+    r"현금\s*청산\s*(의\s*)?대상(?!\s*(자\s*)?(인지\s*)?(여부|인지))|다\s*물권(?!\S*\s*여부)"
+    r"|다른\s*(부동산|주택|물건)\s*(도|을|를)\s*(함께\s*)?소유|\d+\s*(개|채)의?\s*(구분\s*건물|부동산|주택)을?\s*소유"
+)
+_REDEV_LEVY = re.compile(r"분담금(?!\s*(은|이)?\s*없)|조합원\s*분양\s*가")
+
+
 def redev_level(text: str) -> str | None:
     """비고 글의 정비사업 단계 → 'high' / 'info' / None(사업 없음 · 말 없음)."""
     text = re.sub(r"도로\s*정비\s*사업", "", text)
@@ -234,6 +242,11 @@ def note_facts(note: str | None, have: dict[str, Any] | None = None) -> dict[str
         out["fraud_first"] = True
     if lv := redev_level(text):
         out["redev_note"] = lv
+    if _REDEV.search(text):
+        if _REDEV_CASH.search(text):
+            out["redev_cash"] = True
+        if _REDEV_LEVY.search(text):
+            out["redev_levy"] = True
     if _NO_MOVE.search(text):
         out["no_relocation"] = True
     released = bool(have.get("lease_reg_released"))

@@ -53,3 +53,19 @@ def test_pledge_said_adds_line_only():
     sig = signals({"pledge_said": True, "lease_registration_with_power": True})
     assert [(s.rule_id, s.level) for s in sig] == [("risk.lease_reg", "fatal"), ("risk.pledge_said", "info")]
     assert signals({"pledge_said": True}) == []
+
+
+def test_redev_cash_and_levy_beside_zone_signal():
+    zone = {"biz_type": "재개발", "stage": "조합설립인가", "dates": {}}
+    for note in (
+        "감정평가는 현금청산 대상임을 전제로 함. 신림5구역 재개발사업구역, 소유자는 다물권자",
+        "재개발사업 대상지이며 소유자는 구역 내 다른 부동산도 소유하고 있음",
+    ):
+        f = {**note_facts(note), "in_redev_zone": zone, "regulated_area": True}
+        got = {s.rule_id: s for s in signals(f)}
+        assert got["risk.redev_cash"].level == "high" and "risk.redev_note" not in got, note
+        assert got["risk.redev_member"].title == "재개발 구역(조합설립인가) — 조합원 자격은 조합에 확인", note
+    got = {s.rule_id for s in signals({**note_facts("재개발정비사업 예상 분담금은 413,261,855원"), "in_redev_zone": zone})}
+    assert {"risk.redev_member", "risk.redev_levy"} <= got
+    asked = note_facts("가로주택정비사업 구역. 조합원의 지위승계 및 현금청산 대상여부는 조합에 확인이 필요함")
+    assert "redev_cash" not in asked and "redev_levy" not in asked

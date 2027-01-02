@@ -52,7 +52,7 @@ RULE_TYPE = {
     "risk.late_claim": "T2", "risk.commercial_over": "T3", "risk.tax_first": "T4",
     "risk.small_base_mortgage": "T5", "risk.stop": "T5", "risk.resale": "T6",
     "risk.duplicate": "T5", "risk.plan_facility": "T11",  # 11/15 중복경매 · 도시계획시설
-    "risk.redev_member": "T7", "risk.redev_note": "T7", "risk.no_relocation": "T7", "risk.partial": "T8", "risk.land_right": "T8",
+    "risk.redev_member": "T7", "risk.redev_note": "T7", "risk.redev_cash": "T7", "risk.redev_levy": "T7", "risk.no_relocation": "T7", "risk.partial": "T8", "risk.land_right": "T8",
     "risk.superficies": "T8", "risk.share": "T8", "risk.farmland": "T9", "risk.special_corp": "T9",
     "risk.illegal": "T10", "risk.grave": "T8", "risk.neighborhood_villa": "T10", "risk.old": "T10", "risk.lien": "T10",
     "risk.over_cost": "T11", "risk.no_loan": "T11",
@@ -445,6 +445,9 @@ def signals(f: dict[str, Any]) -> list[Signal]:
             else None
         )
         if mt and mt.value:
+            # 비고가 현금청산 · 여러 채 소유라고 하면 「조합원이 될 수 있어요」는 말하지 않음(1/2)
+            if f.get("redev_cash") and "조합원이 될 수 있어요" in mt.value["title"]:
+                mt.value["title"] = mt.value["title"].split(" — ")[0] + " — 조합원 자격은 조합에 확인"
             add(
                 "risk.redev_member",
                 "high" if mt.value["blocked"] else "mid",
@@ -464,8 +467,15 @@ def signals(f: dict[str, Any]) -> list[Signal]:
                 Status.NEEDS_CHECK,
                 **({"zone": z} if isinstance(z, dict) else {}),
             )
-    # 1/2: 비고의 정비사업 글 — 정비구역 신호(redev_member)가 이미 있으면 두 번 내지 않음
-    if (lv := f.get("redev_note")) and not any(s.rule_id == "risk.redev_member" for s in out):
+    # 1/2: 현금청산 · 분담금 글은 정비구역 신호가 있어도 따로
+    if f.get("redev_cash"):
+        add("risk.redev_cash", "high", "낙찰받아도 조합원이 못 되거나 권리가 줄 수 있어요 — 조합에 확인", Status.NEEDS_CHECK)
+    if f.get("redev_levy"):
+        add("risk.redev_levy", "high", "분담금을 더 내야 할 수 있어요 — 금액은 매각물건명세서와 조합에 확인", Status.NEEDS_CHECK)
+    # 그 밖의 정비사업 글 — 정비구역 신호나 위 두 글이 이미 있으면 두 번 내지 않음
+    if (lv := f.get("redev_note")) and not any(
+        s.rule_id in ("risk.redev_member", "risk.redev_cash", "risk.redev_levy") for s in out
+    ):
         add(
             "risk.redev_note",
             lv,
