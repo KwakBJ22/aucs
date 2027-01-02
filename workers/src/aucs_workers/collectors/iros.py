@@ -11,7 +11,7 @@
     cd D:\\Auction\\auction-platform\\workers
     uv run python -m aucs_workers.collectors.iros --cart 3      # 3건 담기(하루 건수는 .env IROS_CART_DAILY, 기본 0)
     uv run python -m aucs_workers.collectors.iros --fetch       # 결제된 것 받기
-    uv run python -m aucs_workers.collectors.iros --cart 0 --fetch
+    uv run python -m aucs_workers.collectors.iros --day --cart 2  # 하루 창: 로그인 1번 → 담기 → 결제하시면 받기 → 22시 로그아웃
 """
 
 import argparse
@@ -59,7 +59,7 @@ def lot_form(shown: str) -> str:
     lot = re.sub(r"\s*외\s*\d+\s*필지", "", m.group(1)).strip()
     head = " ".join(w for w in base.split()[:3] if re.search(r"(?:시|도|군|구)$", w))
     road = re.search(r"\S+(?:로|길)(?:\d+\S*)?\s+[\d-]+,?\s*", base)
-    rest = base[road.end():] if road else ""
+    rest = base[road.end() :] if road else ""
     return re.sub(r"\s+", " ", f"{head} {lot} {rest}").strip()
 
 
@@ -105,7 +105,11 @@ def targets(conn: Any, s: dict[str, Any], n: int) -> list[tuple[str, str, int, s
     """(물건, 사건번호, 물건번호, 주소) — 입찰 2주 안 · 등기부 없는 물건, 회원이 많이 연 것 · 관심 먼저 · 입찰 가까운 것."""
     skip = {v["item_id"] for v in s["cart"].values()}
     today = date.today()
-    skip |= {k for k, v in s["miss"].items() if (today - date.fromisoformat(v["at"][:10])).days < MISS_DAYS}
+    skip |= {
+        k
+        for k, v in s["miss"].items()
+        if (today - date.fromisoformat(v["at"][:10])).days < MISS_DAYS
+    }
     rows = conn.execute(
         """select i.item_id, c.case_no, coalesce(i.item_no, 1), i.address
              from core.items i join core.cases c using (case_id)
@@ -199,7 +203,13 @@ def cart_one(page: Any, address: str) -> tuple[str | None, str]:
     for cells in rows:
         pid = next((c for c in cells if PID.fullmatch(c)), "")
         k = cells.index(pid) if pid else 0
-        rows3.append((pid, cells[k + 1] if len(cells) > k + 1 else "", cells[k + 2] if len(cells) > k + 2 else ""))
+        rows3.append(
+            (
+                pid,
+                cells[k + 1] if len(cells) > k + 1 else "",
+                cells[k + 2] if len(cells) > k + 2 else "",
+            )
+        )
     i, why = pick_row(address, rows3)
     if i is None:
         return None, why
@@ -256,7 +266,11 @@ def fetch_all(page: Any, s: dict[str, Any]) -> int:
         for n in range(rows.count()):
             t = rows.nth(n).inner_text()
             m = PID.search(t)
-            if m and m.group(0) not in s["got"] and rows.nth(n).get_by_role("button", name="열람").count():
+            if (
+                m
+                and m.group(0) not in s["got"]
+                and rows.nth(n).get_by_role("button", name="열람").count()
+            ):
                 todo = (n, m.group(0))
                 break
         if not todo:
@@ -280,19 +294,109 @@ def fetch_all(page: Any, s: dict[str, Any]) -> int:
     return got
 
 
+def cart_today(page: Any, s: dict[str, Any], left: int) -> int:
+    """오늘 몫 담기 — 담은 건수. 담았으면 휴대폰으로 「결제해 주세요」."""
+    from aucs_workers.db import connect
+
+    today = date.today().isoformat()
+    with connect() as conn:
+        items = targets(conn, s, left)
+    added: list[str] = []
+    for item_id, case_no, item_no, addr in items:
+        try:
+            pid, why = cart_one(page, addr)
+        except Exception as e:  # noqa: BLE001 — 한 건 탈이 나머지를 막지 않게
+            pid, why = None, fail_shot(page, f"오류 {type(e).__name__}")
+        now = datetime.now().isoformat(timespec="seconds")
+        if pid:
+            s["cart"][pid] = {"item_id": item_id, "case_no": case_no, "item_no": item_no, "at": now}
+            s["days"][today] = int(s["days"].get(today, 0)) + 1
+            added.append(f"{case_no}-{item_no}")
+            print(f"   담음 {case_no}-{item_no} {pid} ({why})", flush=True)
+        else:
+            s["miss"][item_id] = {"why": why, "at": now, "address": addr}
+            print(f"   못 담음 {case_no}-{item_no}: {why} — {search_text(addr)}", flush=True)
+        save_state(s)
+        page.wait_for_timeout(random.uniform(5000, 10000))
+    if added:
+        notify(
+            "등기부 결제해 주세요",
+            f"등기부 떼기 창(인터넷등기소)에 {len(added)}건 · {len(added) * FEE:,}원 담았어요. 일괄결제해 주시면 받아 둘게요.",
+        )
+    return len(added)
+
+
+def log_out(page: Any) -> None:
+    try:
+        open_page(page, HOME)
+        page.get_by_text("로그아웃", exact=True).filter(visible=True).first.click()
+        page.wait_for_timeout(3000)
+        print("   로그아웃", flush=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def run_day(
+    page: Any, s: dict[str, Any], left: int, until: int, every: int, login_wait: int
+) -> None:
+    """1/2 대표님: 하루 한 번 로그인 → 정한 시각(until 시)까지 창을 띄워 두고 로그인을 이어 둠.
+    담기는 처음 한 번, 받기는 every 분마다(결제하시면 다음 차례에 받음). 받기 화면을 여는 것이 곧 로그인 이어 두기.
+    사이트가 「연장」을 묻는 창을 띄우면 「연장」. 끝나는 시각에 로그아웃하고 창을 닫음."""
+    if left:
+        cart_today(page, s, left)
+    while datetime.now().hour < until:
+        if not ensure_login(page, login_wait):
+            print("   로그인이 풀려 기다렸지만 안 됨 — 그만둠", flush=True)
+            return
+        n = fetch_all(page, s)
+        if n:
+            print(f"   {datetime.now():%H:%M} 받음 {n}건", flush=True)
+        end = time.time() + every * 60
+        while time.time() < end and datetime.now().hour < until:
+            page.wait_for_timeout(30000)
+            try:
+                ext = page.get_by_text("연장", exact=True).filter(visible=True)
+                if ext.count():
+                    ext.first.click()
+                    print(f"   {datetime.now():%H:%M} 이용시간 연장", flush=True)
+            except Exception:  # noqa: BLE001
+                pass
+    log_out(page)
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="인터넷등기소 등기부 담기 · 받기(결제는 대표님이 직접)")
-    ap.add_argument("--cart", type=int, default=None, help="오늘 담을 건수(없으면 .env IROS_CART_DAILY, 기본 0)")
-    ap.add_argument("--fetch", action="store_true", help="결제된 미열람 건 받기")
-    ap.add_argument("--login-wait", type=int, default=15, help="로그인 기다리는 분")
+    ap = argparse.ArgumentParser(
+        description="인터넷등기소 등기부 담기 · 받기(결제는 대표님이 직접)"
+    )
+    ap.add_argument(
+        "--cart", type=int, default=None, help="오늘 담을 건수(없으면 .env IROS_CART_DAILY, 기본 0)"
+    )
+    ap.add_argument("--fetch", action="store_true", help="결제된 미열람 건 받기(한 번)")
+    ap.add_argument(
+        "--day", action="store_true", help="하루 창: 로그인 한 번 → --until 시까지 이어 두며 받기"
+    )
+    ap.add_argument(
+        "--until",
+        type=int,
+        default=int(os.getenv("IROS_UNTIL", "22") or 22),
+        help="하루 창 끝 시각(기본 22시)",
+    )
+    ap.add_argument("--every", type=int, default=10, help="하루 창에서 받기 · 로그인 확인 간격(분)")
+    ap.add_argument(
+        "--login-wait", type=int, default=15, help="로그인 기다리는 분(하루 창은 기본 120)"
+    )
     a = ap.parse_args()
     s = load_state()
     today = date.today().isoformat()
     want = a.cart if a.cart is not None else int(os.getenv("IROS_CART_DAILY", "0") or 0)
     left = max(0, want - int(s["days"].get(today, 0)))
-    if not left and not a.fetch:
-        print(f"   오늘 담을 것 없음(정한 건수 {want} · 담은 것 {s['days'].get(today, 0)})", flush=True)
+    if not left and not a.fetch and not a.day:
+        print(
+            f"   오늘 담을 것 없음(정한 건수 {want} · 담은 것 {s['days'].get(today, 0)})",
+            flush=True,
+        )
         return
+    wait = a.login_wait if (a.login_wait != 15 or not a.day) else 120
 
     from playwright.sync_api import sync_playwright
 
@@ -302,36 +406,14 @@ def main() -> None:
         )
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         try:
-            if not ensure_login(page, a.login_wait):
+            if not ensure_login(page, wait):
                 print("   로그인이 안 돼 그만둠", flush=True)
                 return
-            added: list[str] = []
+            if a.day:
+                run_day(page, s, left, a.until, a.every, wait)
+                return
             if left:
-                from aucs_workers.db import connect
-
-                with connect() as conn:
-                    items = targets(conn, s, left)
-                for item_id, case_no, item_no, addr in items:
-                    try:
-                        pid, why = cart_one(page, addr)
-                    except Exception as e:  # noqa: BLE001 — 한 건 탈이 나머지를 막지 않게
-                        pid, why = None, f"오류 {type(e).__name__}"
-                    now = datetime.now().isoformat(timespec="seconds")
-                    if pid:
-                        s["cart"][pid] = {"item_id": item_id, "case_no": case_no, "item_no": item_no, "at": now}
-                        s["days"][today] = int(s["days"].get(today, 0)) + 1
-                        added.append(f"{case_no}-{item_no}")
-                        print(f"   담음 {case_no}-{item_no} {pid} ({why})", flush=True)
-                    else:
-                        s["miss"][item_id] = {"why": why, "at": now, "address": addr}
-                        print(f"   못 담음 {case_no}-{item_no}: {why} — {search_text(addr)}", flush=True)
-                    save_state(s)
-                    page.wait_for_timeout(random.uniform(5000, 10000))
-                if added:
-                    notify(
-                        "등기부 결제해 주세요",
-                        f"인터넷등기소 결제대상에 {len(added)}건 · {len(added) * FEE:,}원 담았어요(오늘 밤 12시까지).",
-                    )
+                cart_today(page, s, left)
             if a.fetch:
                 print(f"   받기 끝: {fetch_all(page, s)}건", flush=True)
         finally:
