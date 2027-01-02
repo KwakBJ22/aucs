@@ -171,13 +171,38 @@ def open_result(page: Any) -> None:
     open_page(page, RESULT)
 
 
+USER_SEEN: dict[str, str] = {
+    "id": ""
+}  # 사이트가 부르는 주소에 붙는 USER_ID__ 값(로그인하면 아이디, 아니면 비거나 null)
+_UID = re.compile(r"[?&]USER_ID__=([^&]*)")
+
+
+def watch_user(page: Any) -> None:
+    """1/2: 화면 글자(「로그아웃」)로는 프로그램 창의 로그인을 못 알아봄 → 사이트가 매번 부르는 주소의 USER_ID__ 로 판단."""
+
+    def on_req(req: Any) -> None:
+        m = _UID.search(req.url)
+        if m:
+            USER_SEEN["id"] = "" if m.group(1) in ("", "null", "undefined") else m.group(1)
+
+    page.on("request", on_req)
+
+
 def logged_in(page: Any) -> bool:
+    USER_SEEN["id"] = "?"
     open_page(page, HOME)
-    try:
-        page.get_by_text("로그아웃").filter(visible=True).first.wait_for(timeout=15000)
-        return True
-    except Exception:  # noqa: BLE001 — 로그인 안 됨
+    for _ in range(15):  # 30초까지
+        if USER_SEEN["id"] not in ("?",):
+            break
+        page.wait_for_timeout(2000)
+    if USER_SEEN["id"] in ("", "?"):
+        shot = ROOT / "logs" / "iros_login.png"
+        try:
+            page.screenshot(path=str(shot))
+        except Exception:  # noqa: BLE001
+            pass
         return False
+    return True
 
 
 def ensure_login(page: Any, wait_min: int) -> bool:
@@ -193,7 +218,7 @@ def ensure_login(page: Any, wait_min: int) -> bool:
         page.wait_for_timeout(15000)
         try:
             close_cart_popup(page)
-            if page.get_by_text("로그아웃").filter(visible=True).count():
+            if USER_SEEN["id"] not in ("", "?"):
                 return True
         except Exception:  # noqa: BLE001 — 로그인 중 화면이 바뀜
             pass
@@ -428,6 +453,7 @@ def main() -> None:
             str(PROFILE), channel="chrome", headless=False, accept_downloads=True
         )
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        watch_user(page)
         try:
             if not ensure_login(page, wait):
                 print("   로그인이 안 돼 그만둠", flush=True)
