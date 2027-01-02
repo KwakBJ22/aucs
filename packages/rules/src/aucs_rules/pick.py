@@ -46,6 +46,7 @@ class PickInput:
 
 OVERVALUED_FAILS = 5  # 이만큼 유찰되면 추천하지 않음(11/26: 시세가 있어도)
 YIELD_MAX = 0.15  # 월세 수익률이 이보다 높게 나오면 믿지 않음(셈에서 뺌)
+COMP_MIN_N = 5  # 「경쟁이 덜함」에 쓰는 법원별 낙찰가율의 최소 표본
 OVERVALUED_RATE = 30  # 최저가가 감정가의 이 %보다 낮으면 추천하지 않음(11/26: 시세가 있어도)
 
 
@@ -266,7 +267,9 @@ def pick_score(x: PickInput, purpose: str | None = None) -> RuleResult:
 
     # ── 경쟁이 덜함: 같은 법원 비슷한 물건 낙찰가율 가운데값이 낮을수록
     cc = a.get("court_cell") or {}
-    r_comp = _clamp((110 - float(cc["p50"])) / 40) if cc.get("p50") else 0.5
+    # 표본 5건 미만의 가운데값은 한두 건에 흔들림(1/2) → 자료 없을 때와 같은 0.5
+    enough = cc.get("p50") and (cc.get("n") or 0) >= COMP_MIN_N
+    r_comp = _clamp((110 - float(cc["p50"])) / 40) if enough else 0.5
 
     # ── 때: 유찰 뒤 0.4 · 새 물건 0.2 · 준비 시간 넉넉(14~35일) 0.4
     d = x.d_day

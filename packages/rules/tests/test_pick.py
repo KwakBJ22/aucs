@@ -8,7 +8,7 @@ def _x(**kw: object) -> PickInput:
         usage="아파트", appraisal_krw=500_000_000, min_price_krw=350_000_000, failed_count=1,
         area_m2=84.0, is_share=False, is_special=False, d_day=20,
         analysis={"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80},
-                  "court_cell": {"p50": 85}, "signals": [], "tenant_count": 0},
+                  "court_cell": {"p50": 85, "n": 40}, "signals": [], "tenant_count": 0},
     )  # fmt: skip
     base.update(kw)
     return PickInput(**base)  # type: ignore[arg-type]
@@ -183,3 +183,13 @@ def test_new_1_2_signals_block_safe_reason() -> None:
         a = {"market": {"price_krw": 520_000_000, "level": 1, "n": 5}, "sale_rate": {"p50": 80},
              "signals": sig, "tenant_count": 0}  # fmt: skip
         assert "위험 신호 없음" not in pick_score(_x(analysis=a), "live").value["reasons"], fact
+
+
+def test_comp_needs_five_samples_1_2() -> None:
+    def comp(cell: dict[str, object]) -> float:
+        a = {**_x().analysis, "court_cell": cell}
+        return float(pick_score(_x(analysis=a), "live").value["parts"]["comp"])
+
+    none = comp({})
+    assert comp({"p50": 70, "n": 4}) == none
+    assert comp({"p50": 70, "n": 5}) > none
