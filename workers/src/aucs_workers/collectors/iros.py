@@ -1,0 +1,294 @@
+"""인터넷등기소 등기부 떼기(1/2 대표님 「작업해」 — 11/29 「우리가 직접 스크래핑」 · 테스트 단계라 결제는 최소로).
+
+흐름: ① 담기(무료) 진행 물건을 주소로 찾아 1건으로 맞으면 「결제대상」에 담음(그날 밤 12시까지 남음)
+      ② 결제는 대표님이 인터넷등기소에서 직접(일괄결제 10만 원 미만) — 프로그램은 결제하지 않음
+      ③ 받기(무료) 결제된 미열람 건을 열람 → 「저장」 → 글자 PDF 를 등기부등본 폴더에
+         → 「관리자_요청」 작업(5분마다)의 registry_folder 가 물건에 붙임(파일 이름 = 사건번호-물건번호_고유번호)
+
+로그인은 이 프로그램이 띄운 크롬 창에서 대표님이 직접(아이디 · 비밀번호 · 보안 문자는 프로그램이 넣지 않음).
+로그인이 필요하면 휴대폰(ntfy)으로 알리고 창을 앞으로 꺼내 기다림.
+
+    cd D:\\Auction\\auction-platform\\workers
+    uv run python -m aucs_workers.collectors.iros --cart 3      # 3건 담기(하루 건수는 .env IROS_CART_DAILY, 기본 0)
+    uv run python -m aucs_workers.collectors.iros --fetch       # 결제된 것 받기
+    uv run python -m aucs_workers.collectors.iros --cart 0 --fetch
+"""
+
+import argparse
+import json
+import os
+import random
+import re
+import time
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+from aucs_rules.address_match import compare
+
+ROOT = Path(__file__).resolve().parents[4]
+PROFILE = ROOT / "logs" / "iros_profile"  # 이 프로그램 전용 크롬 프로필(로그인 유지)
+STATE = ROOT / "logs" / "iros_state.json"
+INBOX = Path(os.getenv("REGISTRY_INBOX", "").strip() or r"D:\Auction\등기부등본")
+HOME = "https://www.iros.go.kr/index.jsp"
+# 1/2: 화면마다 바로 여는 주소(머리 · 메뉴 없이 그 화면만 — 요소 id 가 「mf_…」)
+SEARCH = HOME + "?w2xPath=/ui/pr20/via/Pr20ViaRlrgApplSrch.xml"
+RESULT = HOME + "?w2xPath=/ui/pr20/vip/Pr20VipRealViewIssue.xml"
+PID = re.compile(r"\d{4}-\d{4}-\d{6}")
+FEE = 1100  # 열람 1건(1/2 화면에서 확인)
+MISS_DAYS = 14  # 못 찾은 물건은 14일 뒤 다시
+
+
+# ---------- 순수 함수 ----------
+def search_text(address: str) -> str:
+    """법원 주소 → 인터넷등기소 간편검색 글(시 · 도 · 층 · 「제」 · 뒤 괄호를 뗌). 1/2 「도봉구 방학동 735 성원아파트 101동 401호」 → 1건."""
+    s = re.sub(r"\s*\([^)]*\)\s*$", "", address or "").strip()
+    s = re.sub(r"^\S+(?:특별시|광역시|특별자치시|특별자치도|도)\s+", "", s)
+    s = re.sub(r"제\s*(?=[\d비지])", "", s)
+    s = re.sub(r"(?:지하|비|\d+)\s*층\s*", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def lot_form(shown: str) -> str:
+    """인터넷등기소 결과 줄(「…구 방학로7길 16 성원아파트 제101동 제4층 제401호 [방학동 735 외 3필지]」)을
+    지번 꼴(「…구 방학동 735 성원아파트 제101동 제4층 제401호」)로 — 주소 맞추기(compare)가 도로명 번호를 지번으로 읽지 않게."""
+    m = re.search(r"\[([^\]]*)\]\s*$", shown or "")
+    if not m:
+        return shown or ""
+    base = shown[: m.start()].strip()
+    lot = re.sub(r"\s*외\s*\d+\s*필지", "", m.group(1)).strip()
+    head = " ".join(w for w in base.split()[:3] if re.search(r"(?:시|도|군|구)$", w))
+    road = re.search(r"\S+(?:로|길)(?:\d+\S*)?\s+[\d-]+,?\s*", base)
+    rest = base[road.end():] if road else ""
+    return re.sub(r"\s+", " ", f"{head} {lot} {rest}").strip()
+
+
+def pick_row(address: str, rows: list[tuple[str, str, str]]) -> tuple[int | None, str]:
+    """(고른 줄 번호, 까닭). rows = (고유번호, 구분, 부동산표시). 동 · 호까지 같은 줄이 하나일 때만 고름."""
+    if not rows:
+        return None, "검색 결과 없음"
+    same = [i for i, r in enumerate(rows) if compare(lot_form(r[2]), address)["result"] == "same"]
+    if len(same) == 1:
+        return same[0], "주소"
+    if len(same) > 1:
+        flat = [i for i in same if rows[i][1] == "집합건물"]
+        if len(flat) == 1:
+            return flat[0], "주소 + 집합건물"
+        return None, f"주소 맞는 등기 {len(same)}건(토지 · 건물 따로 등)"
+    return None, f"주소 맞는 등기 없음(결과 {len(rows)}건)"
+
+
+def file_name(pid: str, rec: dict[str, Any] | None, suggested: str) -> str:
+    """받은 PDF 이름 — 담은 물건이면 「사건번호-물건번호_고유번호.pdf」(registry_folder 가 파일 이름으로 바로 붙임)."""
+    if rec and rec.get("case_no"):
+        return f"{rec['case_no']}-{rec.get('item_no') or 1}_{pid}.pdf"
+    return suggested or f"{pid}.pdf"
+
+
+# ---------- 기록 ----------
+def load_state() -> dict[str, Any]:
+    try:
+        s = json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        s = {}
+    for k in ("cart", "miss", "got", "days"):
+        s.setdefault(k, {})
+    return s
+
+
+def save_state(s: dict[str, Any]) -> None:
+    STATE.parent.mkdir(exist_ok=True)
+    STATE.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def targets(conn: Any, s: dict[str, Any], n: int) -> list[tuple[str, str, int, str]]:
+    """(물건, 사건번호, 물건번호, 주소) — 입찰 2주 안 · 등기부 없는 물건, 회원이 많이 연 것 · 관심 먼저 · 입찰 가까운 것."""
+    skip = {v["item_id"] for v in s["cart"].values()}
+    today = date.today()
+    skip |= {k for k, v in s["miss"].items() if (today - date.fromisoformat(v["at"][:10])).days < MISS_DAYS}
+    rows = conn.execute(
+        """select i.item_id, c.case_no, coalesce(i.item_no, 1), i.address
+             from core.items i join core.cases c using (case_id)
+            where i.sale_date between current_date and current_date + 14
+              and i.status_code is distinct from 'gone' and i.address is not null
+              and not exists (select 1 from app.uploaded_registries u where u.item_id = i.item_id)
+            order by (select count(*) from app.detail_views v where v.item_id = i.item_id) desc,
+                     (select count(*) from app.watch_items w where w.item_id = i.item_id) desc,
+                     i.sale_date
+            limit %s""",
+        (n + len(skip) + 20,),
+    ).fetchall()
+    return [r for r in rows if r[0] not in skip][:n]
+
+
+# ---------- 화면 ----------
+def notify(title: str, msg: str) -> None:
+    from aucs_workers.collectors.kapa_pdf import notify_phone
+
+    notify_phone(title, msg, high=True)
+
+
+def logged_in(page: Any) -> bool:
+    page.goto(HOME, wait_until="domcontentloaded")
+    page.wait_for_timeout(4000)
+    return page.locator("a:visible", has_text="로그아웃").count() > 0
+
+
+def ensure_login(page: Any, wait_min: int) -> bool:
+    if logged_in(page):
+        return True
+    from aucs_workers.collectors.kapa_pdf import show_window
+
+    show_window(page)
+    notify("인터넷등기소 로그인", "등기부 떼기 창에서 로그인해 주세요(크롬 창이 앞에 떠 있어요).")
+    print(f"   로그인을 기다림(최대 {wait_min}분) — 띄운 크롬 창에서 로그인해 주세요", flush=True)
+    end = time.time() + wait_min * 60
+    while time.time() < end:
+        page.wait_for_timeout(15000)
+        try:
+            if page.locator("a:visible", has_text="로그아웃").count() > 0:
+                return True
+        except Exception:  # noqa: BLE001 — 로그인 중 화면이 바뀜
+            pass
+    return False
+
+
+def _click(page: Any, suffix: str, wait: int = 3500) -> None:
+    page.locator(f'[id$="{suffix}"]:visible').first.click()
+    page.wait_for_timeout(wait)
+
+
+def cart_one(page: Any, address: str) -> tuple[str | None, str]:
+    """(담은 고유번호, 까닭)."""
+    page.goto(SEARCH, wait_until="domcontentloaded")
+    box = page.locator('[id$="sbx_smpl_swrd___input"]')
+    box.wait_for(timeout=20000)
+    box.click()
+    box.type(search_text(address), delay=40)
+    _click(page, "btn_smpl_srch", 4000)
+    rows = page.evaluate(
+        """() => [...document.querySelectorAll('table[id$="grd_smpl_srch_rslt_body_table"] tr')]
+              .filter(r => r.offsetParent && /\\d{4}-\\d{4}-\\d{6}/.test(r.innerText))
+              .map(r => [...r.cells].map(c => c.innerText.trim()))"""
+    )
+    rows3 = []
+    for cells in rows:
+        pid = next((c for c in cells if PID.fullmatch(c)), "")
+        k = cells.index(pid) if pid else 0
+        rows3.append((pid, cells[k + 1] if len(cells) > k + 1 else "", cells[k + 2] if len(cells) > k + 2 else ""))
+    i, why = pick_row(address, rows3)
+    if i is None:
+        return None, why
+    # 고른 줄만 체크(한 건이면 이미 체크돼 있음)
+    boxes = page.locator('input[id*="grd_smpl_srch_rslt___checkbox_chk_sel_"]')
+    for n in range(boxes.count()):
+        b = boxes.nth(n)
+        if b.is_checked() != (n == i):
+            b.click()
+    _click(page, "btn_next")  # 소재지번 선택
+    _click(page, "btn_next")  # 용도(열람 · 전부 · 말소사항포함 — 기본값)
+    _click(page, "btn_next")  # (주민)등록번호 미공개(기본값)
+    _click(page, "btn_next", 4500)  # → 결제대상 확인
+    ok = page.locator('[id$="btn_all_bpay"]:visible').count() > 0
+    return (rows3[i][0], why) if ok else (None, "결제대상 화면까지 못 감")
+
+
+def fetch_all(page: Any, s: dict[str, Any]) -> int:
+    """미열람(결제됨) 건을 하나씩 열람 → 저장."""
+    got = 0
+    for _ in range(30):  # 한 번에 30건까지
+        page.goto(RESULT, wait_until="domcontentloaded")
+        page.wait_for_timeout(4000)
+        if page.locator('[id$="btn_rcent_1month"]:visible').count():
+            _click(page, "btn_rcent_1month", 800)
+        _click(page, "btn_srch", 4000)
+        rows = page.locator('table[id$="grd_nview_nissue_list_body_table"] tr:visible')
+        todo = None
+        for n in range(rows.count()):
+            t = rows.nth(n).inner_text()
+            m = PID.search(t)
+            if m and m.group(0) not in s["got"] and rows.nth(n).get_by_role("button", name="열람").count():
+                todo = (n, m.group(0))
+                break
+        if not todo:
+            return got
+        n, pid = todo
+        rows.nth(n).get_by_role("button", name="열람").first.click()
+        save = page.get_by_role("button", name="저장")
+        save.first.wait_for(timeout=60000)
+        page.wait_for_timeout(3000)  # 뷰어가 PDF 를 다 그린 뒤
+        with page.expect_download(timeout=120000) as d:
+            save.first.click()
+        dl = d.value
+        INBOX.mkdir(parents=True, exist_ok=True)
+        name = file_name(pid, s["cart"].get(pid), dl.suggested_filename)
+        dl.save_as(str(INBOX / name))
+        s["got"][pid] = datetime.now().isoformat(timespec="seconds")
+        save_state(s)
+        got += 1
+        print(f"   받음 {pid} → {name}", flush=True)
+        page.wait_for_timeout(random.uniform(4000, 8000))
+    return got
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="인터넷등기소 등기부 담기 · 받기(결제는 대표님이 직접)")
+    ap.add_argument("--cart", type=int, default=None, help="오늘 담을 건수(없으면 .env IROS_CART_DAILY, 기본 0)")
+    ap.add_argument("--fetch", action="store_true", help="결제된 미열람 건 받기")
+    ap.add_argument("--login-wait", type=int, default=15, help="로그인 기다리는 분")
+    a = ap.parse_args()
+    s = load_state()
+    today = date.today().isoformat()
+    want = a.cart if a.cart is not None else int(os.getenv("IROS_CART_DAILY", "0") or 0)
+    left = max(0, want - int(s["days"].get(today, 0)))
+    if not left and not a.fetch:
+        print(f"   오늘 담을 것 없음(정한 건수 {want} · 담은 것 {s['days'].get(today, 0)})", flush=True)
+        return
+
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        ctx = p.chromium.launch_persistent_context(
+            str(PROFILE), channel="chrome", headless=False, accept_downloads=True
+        )
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        try:
+            if not ensure_login(page, a.login_wait):
+                print("   로그인이 안 돼 그만둠", flush=True)
+                return
+            added: list[str] = []
+            if left:
+                from aucs_workers.db import connect
+
+                with connect() as conn:
+                    items = targets(conn, s, left)
+                for item_id, case_no, item_no, addr in items:
+                    try:
+                        pid, why = cart_one(page, addr)
+                    except Exception as e:  # noqa: BLE001 — 한 건 탈이 나머지를 막지 않게
+                        pid, why = None, f"오류 {type(e).__name__}"
+                    now = datetime.now().isoformat(timespec="seconds")
+                    if pid:
+                        s["cart"][pid] = {"item_id": item_id, "case_no": case_no, "item_no": item_no, "at": now}
+                        s["days"][today] = int(s["days"].get(today, 0)) + 1
+                        added.append(f"{case_no}-{item_no}")
+                        print(f"   담음 {case_no}-{item_no} {pid} ({why})", flush=True)
+                    else:
+                        s["miss"][item_id] = {"why": why, "at": now, "address": addr}
+                        print(f"   못 담음 {case_no}-{item_no}: {why} — {search_text(addr)}", flush=True)
+                    save_state(s)
+                    page.wait_for_timeout(random.uniform(5000, 10000))
+                if added:
+                    notify(
+                        "등기부 결제해 주세요",
+                        f"인터넷등기소 결제대상에 {len(added)}건 · {len(added) * FEE:,}원 담았어요(오늘 밤 12시까지).",
+                    )
+            if a.fetch:
+                print(f"   받기 끝: {fetch_all(page, s)}건", flush=True)
+        finally:
+            save_state(s)
+            ctx.close()
+
+
+if __name__ == "__main__":
+    main()
