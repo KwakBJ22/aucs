@@ -45,10 +45,11 @@ def _val(c: str, extra: dict[str, str] | None = None) -> str:
     return (extra or {}).get(c) or _VALUE.get(c, f"%({c})s")
 
 
-def _keep(c: str) -> str:
+def _keep(c: str, table: str = "core.items") -> str:
     """덮어쓸 값. 지분은 분석이 법원 지분 칸으로 true 를 넣으므로 목록 비고만 보고 되돌리지 않음(1/2).
+    매각결과도 같음(jobs.sale_share).
     shortcut: 한 번 true 면 내려가지 않음 — 물건의 매각 목록은 바뀌지 않음."""
-    return "core.items.is_share or excluded.is_share" if c == "is_share" else f"excluded.{c}"
+    return f"{table}.is_share or excluded.is_share" if c == "is_share" else f"excluded.{c}"
 
 
 _ITEM = (
@@ -131,7 +132,7 @@ _RESULT = (
     f"insert into core.sale_results ({', '.join(_RESULT_COLS)}, origin, fetched_at) values ("
     + ", ".join(_val(c) for c in _RESULT_COLS)
     + ", 'court_collect', now()) on conflict (court_code, case_no, item_no, sale_date) do update set "
-    + ", ".join(f"{c} = excluded.{c}" for c in _RESULT_COLS[4:])
+    + ", ".join(f"{c} = {_keep(c, 'core.sale_results')}" for c in _RESULT_COLS[4:])
     + ", origin = 'court_collect', fetched_at = now()"
 )
 # 결과를 회차에도: 없던 회차(우리 목록에 늦게 들어온 물건)는 새로 넣음(11/8 — 예전엔 있는 회차만 고쳐

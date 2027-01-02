@@ -18,6 +18,7 @@ import psycopg
 
 STEPS = [
     ("매각결과", ["aucs_workers.collectors.court_results"]),
+    ("지난 낙찰 지분", ["aucs_workers.jobs.sale_share"]),  # 1/2 — 표본에서 지분 빼기(법원에 안 물음)
     (
         "낙찰 순간 기록",
         ["aucs_workers.jobs.sale_snapshot"],
