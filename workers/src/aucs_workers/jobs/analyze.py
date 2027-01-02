@@ -1162,7 +1162,9 @@ def analyze_item(
                **({"appr_pdf": [apr["firm"], apr["points"]]} if (apr["firm"] or apr["points"]) else {}),
                # 12/20: 현황조사서가 새로 들어와도 임차인 · 신호가 같으면 「같다」고 보고 옛 결과(「못 받음」 · 점유 글)를 두었음
                #   (의정부 2026타경70030 등 4건이 추천에서 빠져 있었음) → 받았는지 · 점유 글도 넣음
-               **({"sr": [True, poss]} if has_sr else {})})  # fmt: skip
+               **({"sr": [True, poss]} if has_sr else {}),
+               # 1/2: 명세서 없음 표시도 결과의 일부 — 명세서가 들어오면 다시 씀
+               **({"spec_missing": True} if result["spec_missing"] else {})})  # fmt: skip
     if share == "all":  # 수집기 저장(store._ITEM)은 true 를 false 로 되돌리지 않음
         cur.execute("update core.items set is_share = true where item_id = %s", (item_id,))
     last = cur.execute(
