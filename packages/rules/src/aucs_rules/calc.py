@@ -114,6 +114,20 @@ def tax_kind(usage: str | None) -> str:
     return "unknown"
 
 
+def usage_by_code(code: str | None, lists: int) -> str:
+    """용도 글로 못 가린 물건(「기타」)의 법원 세부 용도 코드 → 취득세 종류를 가를 글(1/2). 못 가리면 ''.
+    목록 1개만: 10101 · 10102(전 · 답) 전답 / 그 밖 101xx 땅 토지 / 211xx · 221xx 상가.
+    201xx(주거)는 건축물대장 · 건물 글이 주택이라고 해야 해서 여기서 정하지 않음. 선박 · 광업권 · 기계도 그대로."""
+    c = code or ""
+    if lists != 1:
+        return ""
+    if c in ("10101", "10102"):
+        return "전답"
+    if c.startswith("101"):
+        return "토지"
+    return "상가" if c.startswith(("211", "221")) else ""
+
+
 def usage_for_kind(
     court: str | None, desc: str | None, unit_use: str | None, main_use: str | None
 ) -> str:

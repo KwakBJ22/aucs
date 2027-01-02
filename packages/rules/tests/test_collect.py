@@ -79,3 +79,12 @@ def test_special_only_real_rights_11_30() -> None:
 
 def test_no_spec_is_not_safe_1_2() -> None:
     assert "safe" not in collect(_x(analysis={"spec_missing": True, "signals": []})).value
+
+
+def test_usage_by_code_1_2() -> None:
+    from aucs_rules.calc import tax_kind, usage_by_code
+
+    got = {c: tax_kind(usage_by_code(c, 1)) for c in ("10101", "10114", "21101", "22101", "20104", "40201")}
+    assert got == {"10101": "farm", "10114": "other", "21101": "other", "22101": "other",
+                   "20104": "unknown", "40201": "unknown"}  # fmt: skip
+    assert usage_by_code("10114", 2) == ""

@@ -1652,6 +1652,7 @@ export const copy = {
       expect: "예상 낙찰",
       expectAssume: "떠안는 돈 빼고",
       atMin: "최저가에 사면 필요한 현금",
+      noTax: "취득세는 빠진 금액이에요",
       priceSub: (app: string, rate: number | null, pc: boolean) =>
         `${pc ? "최저가 · " : ""}감정가 ${app}의 ${rate ?? "-"}%`,
       min: "최저가",

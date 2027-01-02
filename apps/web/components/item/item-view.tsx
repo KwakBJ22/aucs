@@ -119,7 +119,17 @@ export function ItemView({ d, reg, pc }: { d: ItemDetail; reg: MyReg; pc: boolea
                 ],
               ]
             : []),
-          ...(top.d?.at_min_cash_krw != null ? [[t.pc.atMin, won(top.d.at_min_cash_krw)]] : []),
+          ...(top.d?.at_min_cash_krw != null
+            ? [
+                [
+                  t.pc.atMin,
+                  <>
+                    {won(top.d.at_min_cash_krw)}
+                    {top.d.notax && <span className="sub fs-xs d-block">{t.pc.noTax}</span>}
+                  </>,
+                ],
+              ]
+            : []),
           [
             t.nextRound,
             d.next_round.min_price_krw ? (

@@ -31,7 +31,14 @@ from aucs_rules.appraisal_points import (
 from aucs_rules.area_stats import area_stats
 from aucs_rules.bid_deposit import bid_deposit, unpaid_in
 from aucs_rules.building import lot_key, market_usage, parse_jibun, summarize, unit_use
-from aucs_rules.calc import CASH_TABLE_KEYS, area_class, cash_at_min, usage_for_kind
+from aucs_rules.calc import (
+    CASH_TABLE_KEYS,
+    area_class,
+    cash_at_min,
+    tax_kind,
+    usage_by_code,
+    usage_for_kind,
+)
 from aucs_rules.costs import commercial_over_limit
 from aucs_rules.land_value import HouseTrade, land_value
 from aucs_rules.market_rate import MarketSale, market_view, rates_from_view
@@ -1069,6 +1076,11 @@ def analyze_item(
         min_rate=min_rate, review_p50=review_p50,
     )  # fmt: skip
     top = top_signal(sig)
+    # 1/2: 용도 글로 취득세 종류를 못 가리는 「기타」 — 법원 세부 용도 코드로(목록 1개만)
+    code_usage = ""
+    if tax_kind(_kind_text(item, bldg)) == "unknown":
+        code_usage = usage_by_code(item.get("usage_code"), len(load_share_lists(cur, item, pre)))
+        item = {**item, "code_usage": code_usage}
     cash_need, law_change, rules_used = _cash_plan(
         item, market, cash_tables, bldg, cash_rows, today
     )
@@ -1102,6 +1114,7 @@ def analyze_item(
         "bid_deposit": facts["bid_deposit"],
         # 최저가에 낙찰받을 때 필요한 현금(집 수별) — 찾기·추천의 「가진 현금」 기준(11/9)
         "cash_need": cash_need,
+        "code_usage": code_usage or None,
         # 잔금 기간에 기준표(세율 · 대출 비율 · 규제지역)가 바뀌면 한 줄(11/25) — 금액이 달라질 때만
         "law_change": law_change,
         # 현황조사서가 「폐문부재 · 점유관계 미상」(11/26 대표님 홈 추천 3건 — 「위험 신호 없음」 옆에 「점유는 현장 확인」)
@@ -1315,6 +1328,12 @@ def _cash_plan(
     return cash, note, rules_key(p)
 
 
+def _kind_text(item: dict[str, Any], bldg: dict[str, Any] | None) -> str:
+    """취득세 · 대출 종류를 가를 글(usage_for_kind) — 건축물대장 전유 용도 → 법원 용도 → 대장 주용도."""
+    b = bldg or {}
+    return usage_for_kind(item.get("usage_name"), item.get("building_desc"), b.get("unit_use"), b.get("main_use"))
+
+
 def _cash_need(
     item: dict[str, Any],
     market: dict[str, Any] | None,
@@ -1329,7 +1348,7 @@ def _cash_need(
             market_krw=(market or {}).get("price_krw"),
             area_m2=float(item["building_area_m2"]) if item.get("building_area_m2") else None,
             sido=item.get("sido"), address=item.get("address"), tables=tables,
-            usage=usage_for_kind(item.get("usage_name"), item.get("building_desc"), (bldg or {}).get("unit_use"), (bldg or {}).get("main_use")),  # fmt: skip
+            usage=_kind_text(item, bldg) or item.get("code_usage") or "",
         )  # fmt: skip
     except Exception:  # noqa: BLE001 — 기준표 모양이 바뀌어도 분석은 계속(이 칸만 비움)
         return None

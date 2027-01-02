@@ -69,7 +69,7 @@ select i.item_id, i.sido, i.address, i.appraisal_krw, i.min_price_krw, i.buildin
        a.result -> 'sale_rate' as sale_rate, a.result -> 'market_view' as market_view, a.result -> 'court_cell' as court_cell,
        a.result -> 'local_peers' as local_peers, a.result -> 'new_item' as new_item,
        a.result -> 'market' as market, a.result -> 'signals' as signals, a.result -> 'building' as building,
-       a.result -> 'bid_deposit' as bid_deposit
+       a.result -> 'bid_deposit' as bid_deposit, a.result ->> 'code_usage' as code_usage
 from core.items i
 left join lateral (select result from analysis.item_analysis x where x.item_id = i.item_id order by version desc limit 1) a on true
 where i.item_id = %s and i.display_policy = 'public'
@@ -212,7 +212,7 @@ def build_calc(
     assume_krw: int | None = None,
 ) -> dict[str, Any]:
     """CALC-01 묶음(순수 함수): 세 경우·고른 입찰가의 필요한 현금·이 금액 넘으면 시세보다 비싸게 사는 선."""
-    from aucs_rules.calc import area_class, bid_cases, cash_needed, usage_for_kind
+    from aucs_rules.calc import area_class, bid_cases, cash_needed, tax_kind, usage_for_kind
     from aucs_rules.costs import move_out_cost, rent_returns, repair_cost
 
     app, mn = r["appraisal_krw"], r["min_price_krw"]
@@ -239,7 +239,7 @@ def build_calc(
         "selling": selling, "income_krw": income_krw, "other_monthly_krw": other_monthly_krw,
         "move_out_krw": move["mid_krw"] if move else 0, "repair_krw": repair["mid_krw"] if repair else 0,
         # 취득세 · 대출 종류(11/17): 그 호 전유 용도 → 법원 용도 + 물건 설명 → 대장 주용도 순(usage_for_kind)
-        "usage": usage_for_kind(r.get("usage_name"), r.get("building_desc"), b.get("unit_use"), b.get("main_use")),
+        "usage": usage_for_kind(r.get("usage_name"), r.get("building_desc"), b.get("unit_use"), b.get("main_use")) or r.get("code_usage") or "",
     }  # fmt: skip
     # 11/27: 상세와 같은 범위로 — 법원 저감률을 넘겨 「지난 회차 최저가(이미 유찰된 값)」 위로 안 올라가게.
     # 예전엔 계산 화면만 이 값을 안 넘겨, 많이 유찰된 물건(최저가 8%)에 감정가의 46%를 입찰가로 냈음(진행 98건)
@@ -281,6 +281,7 @@ def build_calc(
         "cases": cases,
         "selected": sel,
         "at_min_cash_krw": at_min,
+        "notax": tax_kind(common["usage"]) == "unknown",  # 취득세가 빠진 금액(1/2)
         "rent": _rent(sel, cls, leases or [], area, tables, rent_returns),
         "move_out": move,
         "repair": repair,
